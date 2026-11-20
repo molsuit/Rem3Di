@@ -352,16 +352,17 @@ def test_compute_layouts_give_the_same_features(
 ):
     """The layout the operations compute in is internal: the features are mul_ir
     either way."""
-    ir_mul_featurizer = load_featurizer(
+    other_layout = "mul_ir" if mace_off_featurizer.layout == "ir_mul" else "ir_mul"
+    other_featurizer = load_featurizer(
         mace_off_featurizer_directory,
         device=torch.device("cpu"),
         dtype=torch.float64,
         use_kernels=False,
-        layout="ir_mul",
+        layout=other_layout,
     )
-    assert ir_mul_featurizer.layout == "ir_mul" != mace_off_featurizer.layout
+    assert other_featurizer.layout == other_layout
     _assert_matches(
-        _featurize(ir_mul_featurizer, structures),
+        _featurize(other_featurizer, structures),
         _featurize(mace_off_featurizer, structures),
         tolerance=1e-12,
     )

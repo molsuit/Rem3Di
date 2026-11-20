@@ -36,9 +36,11 @@ from remedi.model.featurizer.export_format import (
 FeatureLayout = Literal["mul_ir", "ir_mul"]
 
 #: The layout the equivariant operations compute in; the featurizer's output is
-#: ``mul_ir`` either way. Provisional: to be chosen by the GPU benchmark of the
-#: compiled featurizer (``scripts/gpu_checks/featurizer.sh``, ``--layout``).
-COMPUTE_LAYOUT: FeatureLayout = "mul_ir"
+#: ``mul_ir`` either way. ``ir_mul`` was the faster one in the GPU benchmark of the
+#: compiled featurizer (``scripts/gpu_checks/featurizer.sh``, B200, 2026-11-20):
+#: 0.87x / 0.97x the time of 3508e5c on small / large batches, against 1.09x /
+#: 1.16x for ``mul_ir``.
+COMPUTE_LAYOUT: FeatureLayout = "ir_mul"
 
 
 class E3nnOrderedO3(cue.O3):
