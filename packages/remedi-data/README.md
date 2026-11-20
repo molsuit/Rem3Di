@@ -33,7 +33,7 @@ downstream heads, training from scratch, and concepts) are online at
 Install with [uv](https://docs.astral.sh/uv/) (requires Python >=3.12):
 
 ```bash
-uv pip install remedi                     # PyTorch + MACE, descriptors on CPU or GPU
+uv pip install remedi                     # PyTorch + cuEquivariance, descriptors on CPU or GPU
 uv pip install "remedi[cuda]"             # adds the cuEquivariance GPU kernels
 uv pip install "remedi[telemetry]"        # adds Weights & Biases logging of training runs
 uv pip install "remedi-eval[descriptor-analysis]"  # tmQM chemistry and chemiscope exports
@@ -46,6 +46,18 @@ pip install remedi
 ```
 
 See the [installation docs](https://molsuit.github.io/Rem3Di/) for extras, GPU builds, and full detail.
+
+## The MACE featurizer
+Rem3Di reads the atoms' MACE node features from an exported MACE model: a directory
+with `featurizer.yaml` and `weights.pt` that `mace_config.model_path` names. Export a
+mace-torch model file (MACE-OFF23, MACE-POLAR-1) once, in the workspace (its `mace`
+dependency group holds mace-torch):
+
+```bash
+uv run python scripts/export_mace_featurizer.py MACE-POLAR-1-M.model featurizers/mace_polar_1_m
+```
+
+The export checks that the featurizer's features equal the full model's (float64).
 
 ## Raw dataset download
 We work with a number of different datasets for benchmarking Rem3Di.

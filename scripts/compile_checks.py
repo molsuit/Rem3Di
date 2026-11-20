@@ -202,9 +202,10 @@ def smoke_configs(
     architecture_path = configs_directory / "architecture_config.yaml"
     architecture_path.write_text(yaml.safe_dump(architecture, sort_keys=False))
     model_path = Path(architecture["mace_config"]["model_path"])
-    if not model_path.is_file():
+    if not (model_path / "featurizer.yaml").is_file():
         raise FileNotFoundError(
-            f"MACE model {model_path} not found: set MACE_MODEL_PATH"
+            f"exported MACE featurizer {model_path} not found: set MACE_MODEL_PATH "
+            "(scripts/export_mace_featurizer.py writes one)"
         )
 
     training = yaml.safe_load(base_config.read_text())

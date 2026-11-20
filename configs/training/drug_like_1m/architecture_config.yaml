@@ -44,7 +44,7 @@ mace_config:
   dtype: float32
   enable_cueq: true
   model_path:
-    /dais/u/wedigs/graph_electrostatics/MACE-POLAR-1-M.model
+    /dais/fs/scratch/wedigs/remedi/featurizers/mace_polar_1_m
 positional_encoding_config:
   # Gaussians every 0.25 A up to 16 A: resolves bonded distances; pairs
   # beyond the cutoff get all-zero features.
