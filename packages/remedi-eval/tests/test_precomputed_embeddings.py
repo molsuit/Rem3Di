@@ -86,6 +86,22 @@ def test_a_shuffled_file_is_returned_in_structure_order(tmp_path: Path) -> None:
     assert embeddings.metadata.embedding_dimension == 3
 
 
+def test_the_matrix_carries_the_pairs_descriptor_identity(tmp_path: Path) -> None:
+    """The identity is what produced the numbers (the pair's recorded
+    ``descriptor_identity``), not the file location the config names."""
+    dataset_dir = _dataset(tmp_path)
+    ids = _structure_ids(dataset_dir)
+    _write(tmp_path / "emb", dataset_dir, ids, np.ones((N_ROWS, 2), dtype=np.float32))
+    config = PrecomputedEmbeddingsConfig(
+        name="frozen", embeddings_root=tmp_path / "emb"
+    )
+
+    matrix = config.load_matrix(Dataset.open(dataset_dir), "toy", tmp_path / "unused")
+
+    assert (matrix.name, matrix.identity) == ("frozen", "checkpoint-sha")
+    assert matrix.values.shape == (N_ROWS, 2)
+
+
 def test_embeddings_for_another_build_are_refused(tmp_path: Path) -> None:
     dataset_dir = _dataset(tmp_path)
     ids = _structure_ids(dataset_dir)

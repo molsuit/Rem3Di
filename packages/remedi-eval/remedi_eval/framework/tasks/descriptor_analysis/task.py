@@ -61,7 +61,7 @@ class DescriptorAnalysisConfig(BaseModel):
         dataset = Dataset.open(self.dataset_path)
         descriptors = ctx.descriptor_matrix(
             ctx.model, dataset, read_spec(self.dataset_path).dataset_id
-        )
+        ).values
         if self.max_structures is not None:
             descriptors = descriptors[: self.max_structures]
 

@@ -22,6 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from remedi_data.chemistry.fingerprints import morgan_fingerprints
 from remedi_data.dataset import Dataset
 from remedi_eval.descriptors.embeddings_file import ensure_embeddings, producer_record
+from remedi_eval.descriptors.matrix import DescriptorMatrix
 
 
 def smiles_per_structure(dataset: Dataset) -> list[str]:
@@ -71,14 +72,14 @@ class EcfpConfig(BaseModel):
 
     def load_matrix(
         self, dataset: Dataset, dataset_id: str, cache_root: Path
-    ) -> np.ndarray:
+    ) -> DescriptorMatrix:
         """The fingerprint matrix in structure order, cached under ``cache_root``.
 
         Raises:
             FileNotFoundError: if the dataset directory carries no
                 ``provenance.yaml`` to identify its contents by.
         """
-        return ensure_embeddings(
+        ensured = ensure_embeddings(
             cache_root,
             dataset,
             dataset_id=dataset_id,
@@ -86,4 +87,7 @@ class EcfpConfig(BaseModel):
             descriptor_identity=self.identity(),
             compute=lambda: self.calculate(dataset),
             producer=producer_record("remedi-eval"),
-        ).embedding
+        )
+        return DescriptorMatrix(
+            name=self.name, identity=self.identity(), values=ensured.embedding
+        )

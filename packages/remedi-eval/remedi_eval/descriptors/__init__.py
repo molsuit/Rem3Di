@@ -21,10 +21,12 @@ from remedi_eval.descriptors.embeddings_file import (
     read_metadata,
     write_embeddings,
 )
+from remedi_eval.descriptors.matrix import DescriptorMatrix
 from remedi_eval.descriptors.precomputed import PrecomputedEmbeddingsConfig
 
 __all__ = [
     "DescriptorConfig",
+    "DescriptorMatrix",
     "EcfpConfig",
     "EmbeddingsFile",
     "EmbeddingsFileError",

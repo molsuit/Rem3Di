@@ -21,6 +21,7 @@ from remedi_eval.descriptors.embeddings_file import (
     embeddings_aligned_to,
     read_embeddings,
 )
+from remedi_eval.descriptors.matrix import DescriptorMatrix
 
 
 class PrecomputedEmbeddingsConfig(BaseModel):
@@ -42,8 +43,11 @@ class PrecomputedEmbeddingsConfig(BaseModel):
 
     def load_matrix(
         self, dataset: Dataset, dataset_id: str, cache_root: Path
-    ) -> np.ndarray:
+    ) -> DescriptorMatrix:
         """The embeddings in structure order; ``cache_root`` is unused (the files are the cache).
+
+        The identity is the pair's recorded ``descriptor_identity`` (what produced
+        the numbers), not :meth:`identity`, which only names the files.
 
         Raises:
             FileNotFoundError: if there are no embeddings for this dataset.
@@ -52,8 +56,13 @@ class PrecomputedEmbeddingsConfig(BaseModel):
         """
         del cache_root
         embeddings = read_embeddings(self.embeddings_root, dataset_id, self.name)
-        return embeddings_aligned_to(
+        values = embeddings_aligned_to(
             embeddings,
             Path(dataset.path),
             dataset.table(["structure_id"])["structure_id"].to_numpy().astype(np.int64),
+        )
+        return DescriptorMatrix(
+            name=self.name,
+            identity=embeddings.metadata.descriptor_identity,
+            values=values,
         )

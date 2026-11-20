@@ -13,9 +13,10 @@ import numpy as np
 import pandas as pd
 
 from remedi_data.format import EvalMetric
-from remedi_eval.benchmark.cells import BenchmarkCell, evaluate_pairwise_cell
+from remedi_eval.benchmark.cells import BenchmarkCell, evaluate_cell
 from remedi_eval.benchmark.learners import LinearLearner
 from remedi_eval.benchmark.pairwise import pair_ranking_accuracy
+from remedi_eval.descriptors import DescriptorMatrix, ProducerRecord
 from remedi_eval.protocol import Partition
 
 MISSING = pd.NA
@@ -98,7 +99,7 @@ def test_a_pair_split_across_folds_is_skipped() -> None:
     assert (accuracy, n_pairs) == (1.0, 1)
 
 
-def test_evaluate_pairwise_cell_end_to_end() -> None:
+def test_pairwise_cell_end_to_end() -> None:
     """The runner cell fits a real Ridge probe then ranks the test pairs.
 
     Four constitutions (two train, two test), two enantiomers each, two
@@ -137,21 +138,23 @@ def test_evaluate_pairwise_cell_end_to_end() -> None:
     )
     cell = BenchmarkCell(
         dataset_id="chiral_docking",
+        structures_sha256="0" * 64,
         metric=EvalMetric.pair_ranking_accuracy,
         split_column="split",
         seed=0,
     )
-    rows = evaluate_pairwise_cell(
+    evaluation = evaluate_cell(
         LinearLearner(ridge_alpha=0.01),
+        "regression",
         partition,
-        X,
+        DescriptorMatrix(name="score_oracle", identity="oracle", values=X),
         Y,
-        stereoisomers,
-        "docking_top_score",
+        ["docking_top_score"],
         cell,
-        "score_oracle",
+        ProducerRecord(package="tests", version="0"),
+        stereoisomers=stereoisomers,
     )
-    (row,) = rows
+    (row,) = evaluation.rows
     assert row.metric_name == "pair-ranking-accuracy"
     assert row.target_col == "docking_top_score"
     assert row.n_test == 2  # two enantiomer pairs scored
