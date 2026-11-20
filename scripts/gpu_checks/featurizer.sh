@@ -1,33 +1,41 @@
 #!/usr/bin/env bash
-# GPU checks of the neighbour-list MACE featurizer (branch compiled_featurizer), on any
-# machine with one CUDA GPU; no SLURM. Run it from anywhere; it works in the
-# repository root given by --repo (default: the checkout this script is in).
+# GPU checks of the MACE featurizer against a baseline revision, on any machine with
+# one CUDA GPU; no SLURM. Run it from anywhere; it works in the repository root given
+# by --repo (default: the checkout this script is in).
 #
 #   1. GPU tests: the featurizer tests incl. cuequivariance + torch.compile on CUDA and
 #      MACE-POLAR-1-M exactness (test_mace_featurizer.py, test_assembled_model.py,
 #      test_featurizer_gpu_checks.py).
 #   2. Benchmark: MACE-POLAR-1-M node features per ~5250-atom batch, float32 + cueq,
-#      small (PCQM4Mv2) and large (GEOM-drugs, 60-120 atoms) molecule batches, dense
-#      graph (every intra-molecule pair, the featurizer before this branch) against the
-#      neighbour list, eager and compiled: ms, peak memory, max feature difference.
-#   3. Pretraining smoke run, compile off, 400 training and 20 validation batches
+#      small (PCQM4Mv2) and large (GEOM-drugs, 60-120 atoms) molecule batches, eager
+#      and compiled: ms, first call (compilation) s, peak memory, graphs. The same for
+#      the baseline revision (--baseline), whose remedi package and benchmark script
+#      are exported with `git archive` and run in this environment (PYTHONPATH), on
+#      the same batches: the summary gives the time ratio and the largest feature
+#      difference to the baseline.
+#   3. Profile: scripts/profile_pretraining_step.py --compile on the drug_like_1m
+#      configuration (the paths below), with this revision's remedi and with the
+#      baseline's: step time and the featurizer's share of a training step.
+#   4. Pretraining smoke run, compile off, 400 training and 20 validation batches
 #      (configs/training/drug_like_small with the paths below): throughput windows
-#      next to the dense baseline, and the recompiles logged.
-#   Then a summary table. Every step runs even if an earlier one failed.
+#      and the recompiles logged.
+#   Then a summary. Every step runs even if an earlier one failed.
 #
 # Options (each defaults to the environment variable named in brackets, then to the
 # DAIS path):
 #   --repo DIR          repository root                     [REPO_ROOT]
+#   --baseline REV      the revision to compare with        [BASELINE, 3508e5c]
 #   --model_path FILE   MACE-POLAR-1-M.model                [MACE_POLAR_MODEL_PATH]
 #   --pcqm4mv2 DIR      pretraining dataset pcqm4mv2        [PCQM4MV2_PATH]
-#                       (table.parquet, structures.atp, selections/diverse_100k)
+#                       (table.parquet, structures.atp, selections/diverse_100k and
+#                       selections/diverse_1m)
 #   --geom_drugs DIR    pretraining dataset geom_drugs      [GEOM_DRUGS_PATH]
 #                       (table.parquet, structures.atp, selections/top1)
-#   --output_dir DIR    benchmark files, smoke configs, runs, logs
-#                       [OUTPUT_DIR, default ${TMPDIR:-/tmp}/neighbor_list_gpu_checks/<time>]
-#   --num_workers N     data-loader workers of the smoke run [NUM_WORKERS, 12]
+#   --output_dir DIR    benchmark files, configs, profiles, runs, logs
+#                       [OUTPUT_DIR, default ${TMPDIR:-/tmp}/featurizer_gpu_checks/<time>]
+#   --num_workers N     data-loader workers of the profile and smoke run [NUM_WORKERS, 12]
 #   --stage_directory DIR  copy the datasets there first (node-local disk) [STAGE_DIRECTORY]
-#   --skip STEPS        comma list of tests,benchmark,smoke to skip
+#   --skip STEPS        comma list of tests,benchmark,profile,smoke to skip
 # Environment:
 #   UV_RUN              how to run Python (default "uv run"; on DAIS's shared venv use
 #                       UV_PROJECT_ENVIRONMENT=... UV_RUN="uv run --no-sync")
@@ -39,15 +47,17 @@
 # downloaded first if missing (they are skipped if that fails).
 #
 # Example:
-#   bash scripts/gpu_checks/neighbor_list.sh --repo ~/Rem3Di --model_path ~/models/MACE-POLAR-1-M.model \
+#   bash scripts/gpu_checks/featurizer.sh --repo ~/Rem3Di --baseline 3508e5c \
+#       --model_path ~/models/MACE-POLAR-1-M.model \
 #       --pcqm4mv2 /data/remedi/pretraining/pcqm4mv2 --geom_drugs /data/remedi/pretraining/geom_drugs
 set -uo pipefail
 
 REPO_ROOT="${REPO_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
+BASELINE="${BASELINE:-3508e5c}"
 MODEL_PATH="${MACE_POLAR_MODEL_PATH:-/dais/u/wedigs/graph_electrostatics/MACE-POLAR-1-M.model}"
 PCQM4MV2="${PCQM4MV2_PATH:-/dais/fs/scratch/wedigs/remedi/pretraining/pcqm4mv2}"
 GEOM_DRUGS="${GEOM_DRUGS_PATH:-/dais/fs/scratch/wedigs/remedi/pretraining/geom_drugs}"
-OUTPUT_DIR="${OUTPUT_DIR:-${TMPDIR:-/tmp}/neighbor_list_gpu_checks/$(date +%Y%m%d_%H%M%S)}"
+OUTPUT_DIR="${OUTPUT_DIR:-${TMPDIR:-/tmp}/featurizer_gpu_checks/$(date +%Y%m%d_%H%M%S)}"
 NUM_WORKERS="${NUM_WORKERS:-12}"
 STAGE_DIRECTORY="${STAGE_DIRECTORY:-}"
 SKIP=""
@@ -56,6 +66,7 @@ UV_RUN="${UV_RUN:-uv run}"
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --repo) REPO_ROOT="$2"; shift 2 ;;
+        --baseline) BASELINE="$2"; shift 2 ;;
         --model_path) MODEL_PATH="$2"; shift 2 ;;
         --pcqm4mv2) PCQM4MV2="$2"; shift 2 ;;
         --geom_drugs) GEOM_DRUGS="$2"; shift 2 ;;
@@ -63,7 +74,7 @@ while [ "$#" -gt 0 ]; do
         --num_workers) NUM_WORKERS="$2"; shift 2 ;;
         --stage_directory) STAGE_DIRECTORY="$2"; shift 2 ;;
         --skip) SKIP="$2"; shift 2 ;;
-        -h|--help) sed -n '2,45p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,52p' "$0"; exit 0 ;;
         *) echo "unknown option $1 (see --help)" >&2; exit 2 ;;
     esac
 done
@@ -91,13 +102,28 @@ CHECKS=(scripts/featurizer_gpu_checks.py)
 declare -A STATUS
 
 skipped() { [[ ",$SKIP," == *",$1,"* ]]; }
-log() { echo "[run_gpu_checks $(date +%H:%M:%S)] $*"; }
+log() { echo "[featurizer_gpu_checks $(date +%H:%M:%S)] $*"; }
 
-log "repository $REPO_ROOT ($(git rev-parse --short HEAD 2>/dev/null || echo 'no git'))"
+log "repository $REPO_ROOT ($(git rev-parse --short HEAD 2>/dev/null || echo 'no git')), baseline $BASELINE"
 log "output $OUTPUT_DIR"
 nvidia-smi --query-gpu=name,driver_version --format=csv,noheader || true
 "${UV[@]}" python -c "import torch; assert torch.cuda.is_available(), 'no CUDA device'; print('torch', torch.__version__, torch.cuda.get_device_name())" \
     || { echo "PyTorch sees no CUDA device" >&2; exit 1; }
+
+# The baseline's remedi package and scripts, run in this environment: its directory
+# goes first on PYTHONPATH, before the editable install of this checkout.
+BASELINE_SOURCE="$OUTPUT_DIR/baseline_source"
+if ! skipped benchmark || ! skipped profile; then
+    mkdir -p "$BASELINE_SOURCE"
+    git archive "$BASELINE" packages/remedi/remedi scripts | tar -x -C "$BASELINE_SOURCE" \
+        || { echo "git archive $BASELINE failed" >&2; exit 2; }
+    BASELINE_REMEDI="$(PYTHONPATH="$BASELINE_SOURCE/packages/remedi" "${UV[@]}" python -c 'import remedi; print(remedi.__file__)')"
+    case "$BASELINE_REMEDI" in
+        "$BASELINE_SOURCE"/*) log "baseline remedi: $BASELINE_REMEDI" ;;
+        *) echo "the baseline's remedi does not shadow this checkout's ($BASELINE_REMEDI)" >&2; exit 2 ;;
+    esac
+fi
+in_baseline() { PYTHONPATH="$BASELINE_SOURCE/packages/remedi${PYTHONPATH:+:$PYTHONPATH}" "$@"; }
 
 # ---------------------------------------------------------------- 1. GPU tests
 if skipped tests; then
@@ -109,7 +135,7 @@ else
             > "$OUTPUT_DIR/mace_off_download.log" 2>&1 \
             || log "download failed: the MACE-OFF tests will be skipped"
     fi
-    log "1/3 GPU tests"
+    log "1/4 GPU tests"
     "${UV[@]}" python -m pytest \
         packages/remedi/tests/model/test_mace_featurizer.py \
         packages/remedi/tests/model/test_assembled_model.py \
@@ -122,29 +148,74 @@ fi
 
 # ---------------------------------------------------------------- 2. benchmark
 BENCHMARK_DIR="$OUTPUT_DIR/benchmark"
+BASELINE_BENCHMARK_DIR="$OUTPUT_DIR/benchmark_baseline"
 if skipped benchmark; then
     STATUS[benchmark]="skipped"
 else
-    log "2/3 benchmark (each mode in its own process)"
-    mkdir -p "$BENCHMARK_DIR"
+    log "2/4 benchmark (each mode in its own process)"
+    mkdir -p "$BENCHMARK_DIR" "$BASELINE_BENCHMARK_DIR"
     FAILED_MODES=""
-    for MODE in neighbor_eager neighbor_compiled dense_eager dense_compiled; do
+    BENCHMARK_DATA=(--model_path "$MODEL_PATH" --pcqm4mv2 "$PCQM4MV2" --geom_drugs "$GEOM_DRUGS")
+    for MODE in eager compiled; do
         log "  $MODE"
-        "${UV[@]}" python "${CHECKS[@]}" benchmark --mode "$MODE" \
-            --model_path "$MODEL_PATH" --pcqm4mv2 "$PCQM4MV2" --geom_drugs "$GEOM_DRUGS" \
+        "${UV[@]}" python "${CHECKS[@]}" benchmark --mode "$MODE" "${BENCHMARK_DATA[@]}" \
             --output_dir "$BENCHMARK_DIR" > "$BENCHMARK_DIR/$MODE.log" 2>&1 \
             || { FAILED_MODES="$FAILED_MODES $MODE"; tail -20 "$BENCHMARK_DIR/$MODE.log"; }
+    done
+    # The baseline script's own mode names (neighbor_* before the flat graph).
+    BASELINE_MODES=(eager compiled)
+    if grep -q '"neighbor_compiled"' "$BASELINE_SOURCE/scripts/featurizer_gpu_checks.py"; then
+        BASELINE_MODES=(neighbor_eager neighbor_compiled)
+    fi
+    for MODE in "${BASELINE_MODES[@]}"; do
+        log "  baseline $MODE"
+        in_baseline "${UV[@]}" python "$BASELINE_SOURCE/scripts/featurizer_gpu_checks.py" benchmark \
+            --mode "$MODE" "${BENCHMARK_DATA[@]}" --output_dir "$BASELINE_BENCHMARK_DIR" \
+            > "$BASELINE_BENCHMARK_DIR/$MODE.log" 2>&1 \
+            || { FAILED_MODES="$FAILED_MODES baseline_$MODE"; tail -20 "$BASELINE_BENCHMARK_DIR/$MODE.log"; }
     done
     STATUS[benchmark]="${FAILED_MODES:+failed:$FAILED_MODES}"
     STATUS[benchmark]="${STATUS[benchmark]:-ok}"
 fi
 
-# ---------------------------------------------------------------- 3. smoke run
+# ---------------------------------------------------------------- 3. profile
+if skipped profile; then
+    STATUS[profile]="skipped"
+else
+    log "3/4 profile of a compiled drug_like_1m training step, this revision and the baseline"
+    PROFILE_CONFIG="$("${UV[@]}" python "${CHECKS[@]}" smoke-config --template configs/training/drug_like_1m \
+        --model_path "$MODEL_PATH" --pcqm4mv2 "$PCQM4MV2" --geom_drugs "$GEOM_DRUGS" \
+        --output_base "$OUTPUT_DIR/profile_runs" --config_dir "$OUTPUT_DIR/profile_config" \
+        --num_workers "$NUM_WORKERS" 2> "$OUTPUT_DIR/profile_config.log" | tail -1)"
+    if [ -z "$PROFILE_CONFIG" ] || [ ! -f "$PROFILE_CONFIG" ]; then
+        STATUS[profile]="config failed (see $OUTPUT_DIR/profile_config.log)"
+        tail -20 "$OUTPUT_DIR/profile_config.log"
+    else
+        FAILED_PROFILES=""
+        for REVISION in current baseline; do
+            PROFILE_DIR="$OUTPUT_DIR/profile_$REVISION"
+            mkdir -p "$PROFILE_DIR"
+            RUN=("${UV[@]}")
+            [ "$REVISION" = baseline ] && RUN=(in_baseline "${UV[@]}")
+            log "  $REVISION"
+            # This revision's profiling script in both: it only needs the
+            # preprocessor's mace_featurizer, which the baseline has too.
+            "${RUN[@]}" python scripts/profile_pretraining_step.py --training_config "$PROFILE_CONFIG" \
+                --output_dir "$PROFILE_DIR" --compile --num_workers "$NUM_WORKERS" \
+                > "$PROFILE_DIR/profile.log" 2>&1 \
+                || { FAILED_PROFILES="$FAILED_PROFILES $REVISION"; tail -20 "$PROFILE_DIR/profile.log"; }
+        done
+        STATUS[profile]="${FAILED_PROFILES:+failed:$FAILED_PROFILES}"
+        STATUS[profile]="${STATUS[profile]:-ok}"
+    fi
+fi
+
+# ---------------------------------------------------------------- 4. smoke run
 RUN_DIRECTORY=""
 if skipped smoke; then
     STATUS[smoke]="skipped"
 else
-    log "3/3 pretraining smoke run (compile off, 400 + 20 batches)"
+    log "4/4 pretraining smoke run (compile off, 400 + 20 batches)"
     SMOKE_LOG="$OUTPUT_DIR/smoke.log"
     CONFIG="$("${UV[@]}" python "${CHECKS[@]}" smoke-config \
         --model_path "$MODEL_PATH" --pcqm4mv2 "$PCQM4MV2" --geom_drugs "$GEOM_DRUGS" \
@@ -179,13 +250,21 @@ fi
 echo
 echo "================================ summary ================================"
 SUMMARY_ARGUMENTS=()
-skipped benchmark || SUMMARY_ARGUMENTS+=(--benchmark_dir "$BENCHMARK_DIR")
+skipped benchmark || SUMMARY_ARGUMENTS+=(--benchmark_dir "$BENCHMARK_DIR" --baseline_dir "$BASELINE_BENCHMARK_DIR")
 [ -n "$RUN_DIRECTORY" ] && SUMMARY_ARGUMENTS+=(--run_directory "$RUN_DIRECTORY")
 if [ "${#SUMMARY_ARGUMENTS[@]}" -gt 0 ]; then
     "${UV[@]}" python "${CHECKS[@]}" summary "${SUMMARY_ARGUMENTS[@]}" | tee "$OUTPUT_DIR/summary.txt"
 fi
+if ! skipped profile; then
+    for REVISION in current baseline; do
+        if [ -f "$OUTPUT_DIR/profile_$REVISION/summary.txt" ]; then
+            echo "profile ($REVISION):" | tee -a "$OUTPUT_DIR/summary.txt"
+            sed -n '1,3p' "$OUTPUT_DIR/profile_$REVISION/summary.txt" | tee -a "$OUTPUT_DIR/summary.txt"
+        fi
+    done
+fi
 echo
-for STEP in tests benchmark smoke; do
+for STEP in tests benchmark profile smoke; do
     printf '%-10s %s\n' "$STEP" "${STATUS[$STEP]}" | tee -a "$OUTPUT_DIR/summary.txt"
 done
 echo "everything is in $OUTPUT_DIR"
