@@ -5,8 +5,9 @@ training config's data and architecture.
 Warms up (compilation, loader workers) for ``--warmup_steps``, then profiles
 ``--profile_steps`` steps and prints, per phase (forward, backward, clip,
 optimizer), the host wall time and the GPU kernel time, the GPU's idle share of
-the step, the host-device synchronisations, and the kernels with the most GPU
-time. Writes a Chrome trace (``trace.json``, open in https://ui.perfetto.dev).
+the step, the MACE featurizer's share of the step (CUDA events around its
+forward, as in the training run's throughput records), the host-device
+synchronisations, and the kernels with the most GPU time. Writes a Chrome trace (``trace.json``, open in https://ui.perfetto.dev).
 
     uv run python scripts/profile_pretraining_step.py \\
         --training_config <training_config.yaml> --output_dir <dir> [--compile]
@@ -35,6 +36,7 @@ from remedi.training.data.mixture import resolve_mixture
 from remedi.training.data.training_dataset import atoms_getitem
 from remedi.training.optimization import parameter_groups
 from remedi.training.pretraining import denoising_step
+from remedi.training.telemetry import ForwardTimer
 from remedi_data.yaml_io import read_model
 
 PHASES = ("forward", "backward", "clip", "optimizer")
@@ -143,6 +145,19 @@ def report_synchronisations(step, steps: int) -> None:
             print(f"      {frame.split('site-packages/')[-1]}")
 
 
+def prepare_featurizer(
+    preprocessor: torch.nn.Module, compile_config, device: torch.device
+) -> ForwardTimer | None:
+    """Pad and compile as the training run does; a timer of the MACE featurizer's
+    forward calls (None without a featurizer)."""
+    if not isinstance(preprocessor, PreprocessorWithAtomicEmbedding):
+        return None
+    preprocessor.pad_multiple = compile_config.pad_multiple
+    if compile_config.enabled:
+        preprocessor.mace_featurizer.compile_features()
+    return ForwardTimer(preprocessor.mace_featurizer, device)
+
+
 def main() -> None:
     arguments = parse_arguments()
     if not torch.cuda.is_available():
@@ -176,10 +191,7 @@ def main() -> None:
     decoder = bundle.decoder.to(device)
     compile_config = training_config.compile
     torch._dynamo.config.cache_size_limit = compile_config.dynamo_cache_size_limit
-    if isinstance(preprocessor, PreprocessorWithAtomicEmbedding):
-        preprocessor.pad_multiple = compile_config.pad_multiple
-        if compile_config.enabled:
-            preprocessor.mace_featurizer.compile_features()
+    featurizer_timer = prepare_featurizer(preprocessor, compile_config, device)
     groups = parameter_groups((encoder, decoder, preprocessor))
     parameters = groups.all
     optimizer = torch.optim.AdamW(
@@ -236,6 +248,8 @@ def main() -> None:
     if arguments.find_synchronisations:
         report_synchronisations(step, steps=2)
 
+    if featurizer_timer is not None:
+        featurizer_timer.reset()
     atoms = 0
     with profile(
         activities=[ProfilerActivity.CPU, ProfilerActivity.CUDA],
@@ -248,10 +262,19 @@ def main() -> None:
         torch.cuda.synchronize()
         wall_seconds = time.perf_counter() - started
     profiler.export_chrome_trace(str(arguments.output_dir / "trace.json"))
-    report(profiler, wall_seconds, atoms, arguments)
+    featurizer_seconds = (
+        None if featurizer_timer is None else featurizer_timer.take_seconds()[0]
+    )
+    report(profiler, wall_seconds, atoms, featurizer_seconds, arguments)
 
 
-def report(profiler, wall_seconds: float, atoms: int, arguments) -> None:
+def report(
+    profiler,
+    wall_seconds: float,
+    atoms: int,
+    featurizer_seconds: float | None,
+    arguments,
+) -> None:
     steps = arguments.profile_steps
     events = profiler.events()
     phase_host_us: dict[str, float] = defaultdict(float)
@@ -276,6 +299,14 @@ def report(profiler, wall_seconds: float, atoms: int, arguments) -> None:
         f"(GPU idle {100.0 * max(0.0, 1.0 - busy_ms / step_ms):.0f} %), "
         f"{atoms / wall_seconds:,.0f} atoms/s, "
         f"{synchronisations / steps:.1f} host-device synchronisations per step",
+    ]
+    if featurizer_seconds is not None:
+        featurizer_ms = 1000.0 * featurizer_seconds / steps
+        lines.append(
+            f"featurizer {featurizer_ms:.1f} ms per step "
+            f"({100.0 * featurizer_ms / step_ms:.0f} % of the step)"
+        )
+    lines += [
         "",
         # Host time only: backward kernels are launched from autograd's own
         # thread, so they cannot be attributed to the phases on the device side.
