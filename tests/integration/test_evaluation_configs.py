@@ -1,4 +1,4 @@
-"""Every evaluation and dataset-analysis yaml under configs/ parses."""
+"""Every evaluation, arm-comparison and dataset-analysis yaml under configs/ parses."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ import pytest
 
 from remedi.embedding.pipeline import EmbedAndEvaluateConfig
 from remedi_data.yaml_io import read_model
+from remedi_eval.aggregate import ComparisonConfig
 from remedi_eval.dataset_analysis.config import DatasetComparisonConfig
 from remedi_eval.framework import EvalManifest
 
@@ -28,6 +29,15 @@ def test_the_evaluation_manifests_parse(path: Path) -> None:
 )
 def test_the_descriptor_analysis_configs_parse(path: Path) -> None:
     read_model(path, EmbedAndEvaluateConfig)
+
+
+@pytest.mark.parametrize(
+    "path",
+    sorted((CONFIGS / "evaluation" / "arm_comparison").glob("*.yaml")),
+    ids=lambda path: path.name,
+)
+def test_the_arm_comparison_configs_parse(path: Path) -> None:
+    read_model(path, ComparisonConfig)
 
 
 def test_the_dataset_comparison_config_parses() -> None:
