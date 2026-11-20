@@ -27,7 +27,6 @@ from remedi.training.optimization import parameter_groups
 from remedi.training.pretraining import (
     FiniteStepGuard,
     denoising_step,
-    descriptor_statistics,
 )
 from remedi.training.telemetry import (
     ForwardTimer,
@@ -39,6 +38,7 @@ from remedi.training.training_state import (
     load_training_state,
     save_training_state,
 )
+from remedi.training.validation import run_validation
 from remedi_data.yaml_io import read_model, write_model
 
 device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -463,102 +463,31 @@ def main():  # noqa: C901 - one training loop
             # outputs zero, lower is learned structure.
             avg_train_loss = (running / training_batches).item()
 
-            validation_loss_sum = torch.zeros((), device=device)
-            # The same batches with every molecule given its neighbour's
-            # descriptor: the excess over the real loss is what the decoder
-            # takes from the descriptor.
-            shuffled_loss_sum = torch.zeros((), device=device)
-            shuffled_batches = 0
-            matching_real_loss_sum = torch.zeros((), device=device)
-            validation_batches = 0
-            validation_descriptors: list[torch.Tensor] = []
-            per_component_metrics: dict[str, float] = {}
-            encoder.eval()
-            decoder.eval()
-            preprocessor.eval()
-
-            # The same noise levels and noise every validation pass, so the
-            # epochs' validation losses (and the best-epoch checkpoint) compare
-            # like with like.
-            validation_generator = torch.Generator(device=device).manual_seed(
-                training_config.seed
+            validation = run_validation(
+                validation_loaders=validation_loaders,
+                preprocessor=preprocessor,
+                encoder=encoder,
+                decoder=decoder,
+                noise=noise,
+                device=device,
+                seed=training_config.seed,
+                max_batches=args.max_val_batches,
             )
-            with torch.no_grad():
-                for component_name, validation_loader in validation_loaders.items():
-                    component_loss = torch.zeros((), device=device)
-                    component_batches = 0
-                    for val_samples in validation_loader:
-                        if (
-                            args.max_val_batches is not None
-                            and component_batches >= args.max_val_batches
-                        ):
-                            break
-                        val_samples.to_(device)
-                        validation_step = denoising_step(
-                            val_samples,
-                            preprocessor=preprocessor,
-                            encoder=encoder,
-                            decoder=decoder,
-                            noise=noise,
-                            generator=validation_generator,
-                            with_shuffled_descriptor=True,
-                        )
-                        if validation_step.shuffled_descriptor_loss is not None:
-                            shuffled_loss_sum += (
-                                validation_step.shuffled_descriptor_loss
-                            )
-                            matching_real_loss_sum += validation_step.denoising_loss
-                            shuffled_batches += 1
-                        validation_descriptors.append(
-                            validation_step.molecular_descriptor.flat.cpu()
-                        )
-                        component_loss += validation_step.denoising_loss.detach()
-                        component_batches += 1
+            avg_validation_loss = validation.denoising_loss
+            extra_metrics = validation.metrics()
 
-                    validation_loss_sum += component_loss
-                    validation_batches += component_batches
-                    per_component_metrics[f"denoising_val_loss/{component_name}"] = (
-                        component_loss / max(component_batches, 1)
-                    ).item()
+            telemetry.log_pretraining_epoch(
+                epoch,
+                avg_train_loss,
+                avg_validation_loss,
+                current_lr=lr_scheduler.get_last_lr()[0],
+                extra_metrics=extra_metrics,
+            )
 
-                # Every validation batch weighs the same, whichever component
-                # it comes from.
-                avg_validation_loss = (
-                    validation_loss_sum / max(validation_batches, 1)
-                ).item()
-                if not np.isfinite(avg_validation_loss):
-                    raise FloatingPointError(
-                        f"Non-finite validation loss in epoch {epoch}."
-                    )
-
-                # Collapse check on the descriptors themselves, over the whole
-                # validation set (training batches are too uniform in size).
-                extra_metrics: dict[str, float] = dict(per_component_metrics)
-                if shuffled_batches:
-                    shuffled_loss = (shuffled_loss_sum / shuffled_batches).item()
-                    extra_metrics["denoising_val_loss_shuffled_descriptor"] = (
-                        shuffled_loss
-                    )
-                    extra_metrics["descriptor_gap"] = (
-                        shuffled_loss
-                        - (matching_real_loss_sum / shuffled_batches).item()
-                    )
-                all_descriptors = torch.cat(validation_descriptors)
-                if all_descriptors.shape[0] >= 2:
-                    extra_metrics.update(descriptor_statistics(all_descriptors))
-
-                telemetry.log_pretraining_epoch(
-                    epoch,
-                    avg_train_loss,
-                    avg_validation_loss,
-                    current_lr=lr_scheduler.get_last_lr()[0],
-                    extra_metrics=extra_metrics,
-                )
-
-                if telemetry.best_epoch:
-                    # The bundle holds the uncompiled encoder, which shares its
-                    # parameters with the torch.compile wrapper trained above.
-                    save_checkpoint(bundle, training_data_dir)
+            if telemetry.best_epoch:
+                # The bundle holds the uncompiled encoder, which shares its
+                # parameters with the torch.compile wrapper trained above.
+                save_checkpoint(bundle, training_data_dir)
 
             # After the checkpoint: a job killed from here on resumes at the
             # next epoch with the best-epoch files already in place.
