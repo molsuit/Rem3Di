@@ -45,7 +45,7 @@ from remedi.latent_evaluation.mace_invariant_stats import (
     summarise_layer,
     summarise_total,
 )
-from remedi.model.featurizer import MaceFeaturizer, pad_molecules
+from remedi.model.featurizer import MaceFeaturizer
 from remedi.training.data import worker_init_fn
 from remedi.training.data.sample import MoleculeCollator, Sample
 from remedi.training.data.training_dataset import (
@@ -94,8 +94,13 @@ def _setup_logging(output_dir: Path) -> None:
 
 def _run_mace_on_sample(featurizer: MaceFeaturizer, sample: Sample) -> torch.Tensor:
     """MACE node features ``(atoms, C)`` of a flat batch's atoms, in its order."""
-    molecules = pad_molecules(sample)
-    return featurizer(molecules)[~molecules.padding_mask]
+    if (
+        sample.atomic_numbers is None
+        or sample.atomic_positions is None
+        or sample.edge_index is None
+    ):
+        raise ValueError("expected a collated batch with its neighbour list")
+    return featurizer(sample.atomic_numbers, sample.atomic_positions, sample.edge_index)
 
 
 def main() -> None:

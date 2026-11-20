@@ -226,7 +226,7 @@ def main():  # noqa: C901 - one training loop
 
     noise = training_config.noise
     # The neighbour list of every batch is built in the loader workers at the
-    # MACE model's cutoff; the featurizer rejects batches built for another one.
+    # MACE model's cutoff; the preprocessor rejects batches built for another one.
     collate_molecules = architecture_config.molecule_collator()
     training_loader = training_config.dataloader.build(
         train_dataset,

@@ -24,8 +24,9 @@
 #                    [$HOME/remedi_compile_checks/<timestamp>]
 #   DATASET_ROOT     directory holding pcqm4mv2/ and geom_drugs/ [the paths in
 #                    configs/training/drug_like_small/training_config.yaml]
-#   MACE_MODEL_PATH  MACE-POLAR-1-M.model [the path in the drug_like_small
-#                    architecture config]
+#   MACE_MODEL_PATH  the exported MACE-POLAR-1-M featurizer directory
+#                    (scripts/export_mace_featurizer.py) [the path in the
+#                    drug_like_small architecture config]
 #   STAGE_DIRECTORY  copy the datasets to this local directory first [unset: read
 #                    them in place]
 #   TRAIN_BATCHES [400], VALIDATION_BATCHES [20]

@@ -99,13 +99,14 @@ class MoleculeCollator:
     The batch holds the per-atom positions, atomic numbers and molecule index
     (``system_index``), the per-molecule charge and multiplicity, the padding mask
     ``(molecules, longest molecule)`` (True on padding) of the padded layout the
-    features are computed in (its shape gives the padded length without a host
-    read on the device), and the neighbour list: the ordered atom pairs of a
-    molecule closer than ``cutoff``, as flat atom indices ``[2, pairs]``.
+    encoder takes the features in (its shape gives the padded length without a
+    host read on the device), and the neighbour list: the ordered atom pairs of a
+    molecule closer than ``cutoff``, as flat atom indices ``[2, pairs]``, the graph
+    the MACE features are computed on.
 
     ``cutoff`` must be the MACE model's ``r_max`` (``MaceConfig.r_max`` or
     ``MaceFeaturizer.r_max``): the batch records it as ``neighbor_cutoff`` and the
-    featurizer rejects a batch built for another cutoff. ``with_regression_targets``
+    preprocessor rejects a batch built for another cutoff. ``with_regression_targets``
     also stacks each molecule's scalar ``regression_targets`` into a ``(molecules,)``
     tensor (supervised training from raw atoms).
 

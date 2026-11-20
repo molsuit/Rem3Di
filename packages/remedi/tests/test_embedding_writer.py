@@ -33,7 +33,11 @@ from remedi_eval.descriptors import (
     read_metadata,
 )
 from remedi_eval.framework import BenchmarkPanelConfig, EvalManifest
-from testing import ACHIRAL_TEN_SMILES, write_small_dataset
+from testing import (
+    ACHIRAL_TEN_SMILES,
+    write_small_dataset,
+    write_stand_in_featurizer,
+)
 
 N_ROWS = len(ACHIRAL_TEN_SMILES)
 
@@ -55,15 +59,24 @@ def stub_encoder(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     return _EcfpStandIn.calls
 
 
+def _mace_config(tmp_path: Path) -> str:
+    """The architecture yaml's mace_config naming a stand-in featurizer."""
+    featurizer = write_stand_in_featurizer(tmp_path / "featurizer")
+    return f"mace_config: {{model_path: {featurizer}}}\n"
+
+
 def _checkpoint(
     tmp_path: Path,
     weights: bytes = b"weights-v1",
-    architecture: str = "mace_config: {model_path: null}\n",
+    architecture: str | None = None,
     name: str = "checkpoint",
 ) -> Path:
-    """A checkpoint directory with stand-in files; only their bytes are hashed."""
+    """A checkpoint directory with stand-in files (and featurizer); only their
+    bytes are hashed."""
     model_dir = tmp_path / name
     model_dir.mkdir(exist_ok=True)
+    if architecture is None:
+        architecture = _mace_config(tmp_path)
     (model_dir / ARCHITECTURE_FILENAME).write_text(architecture)
     for filename in ENCODER_WEIGHT_FILES:
         (model_dir / filename).write_bytes(weights + filename.encode())
@@ -239,16 +252,15 @@ def test_the_remedi_identity_covers_the_architecture_and_the_mace_model(
 
     other_architecture = _checkpoint(
         tmp_path,
-        architecture="mace_config: {model_path: null}\nn_layers: 3\n",
+        architecture=_mace_config(tmp_path) + "n_layers: 3\n",
         name="other_architecture",
     )
     assert RemediConfig(name="remedi", model_dir=other_architecture).identity() != (
         baseline
     )
 
-    first_mace, second_mace = tmp_path / "first.model", tmp_path / "second.model"
-    first_mace.write_bytes(b"mace-a")
-    second_mace.write_bytes(b"mace-b")
+    first_mace = write_stand_in_featurizer(tmp_path / "first", b"mace-a")
+    second_mace = write_stand_in_featurizer(tmp_path / "second", b"mace-b")
     with_first = RemediConfig(
         name="remedi", model_dir=_checkpoint(tmp_path), mace_model_path=first_mace
     ).identity()
@@ -264,8 +276,8 @@ def test_the_remedi_identity_covers_the_architecture_and_the_mace_model(
         name="named_in_yaml",
     )
     assert RemediConfig(name="remedi", model_dir=named_in_yaml).identity() != baseline
-    first_mace.unlink()
-    with pytest.raises(FileNotFoundError, match=r"first\.model"):
+    (first_mace / "weights.pt").unlink()
+    with pytest.raises(FileNotFoundError, match=r"weights\.pt"):
         RemediConfig(name="remedi", model_dir=named_in_yaml).identity()
 
 
@@ -299,8 +311,8 @@ def test_the_mace_mean_identity_ignores_the_encoder_weights(tmp_path: Path) -> N
     selection only: retraining the encoder must not force a re-embedding, and
     it must never share embeddings with the Rem3Di descriptor."""
     architecture = (
-        "mace_config: {model_path: null}\n"
-        "embedding_preprocess_config: {mace_layer_indices: [1]}\n"
+        _mace_config(tmp_path)
+        + "embedding_preprocess_config: {mace_layer_indices: [1]}\n"
     )
     first = _checkpoint(tmp_path, b"weights-v1", architecture=architecture)
     retrained = _checkpoint(

@@ -1,22 +1,20 @@
-"""MACE node features of padded molecule batches, from the local MACE layers alone."""
+"""MACE node features of flat molecule batches, from the local MACE layers of an
+exported model, and the padded layout the encoder takes them in."""
 
-from remedi.model.featurizer.building import (
-    build_mace_featurizer,
-    check_distant_pairs_are_inert,
-    permutes_edge_vectors,
+from remedi.model.featurizer.export_format import (
+    FeaturizerExport,
+    featurizer_identity,
+    read_featurizer_export,
 )
-from remedi.model.featurizer.mace_featurizer import (
-    MaceFeaturizer,
-    ir_mul_to_mul_ir_index,
-)
+from remedi.model.featurizer.mace_featurizer import MaceFeaturizer, load_featurizer
 from remedi.model.featurizer.padding import PaddedMolecules, pad_molecules
 
 __all__ = [
+    "FeaturizerExport",
     "MaceFeaturizer",
     "PaddedMolecules",
-    "build_mace_featurizer",
-    "check_distant_pairs_are_inert",
-    "ir_mul_to_mul_ir_index",
+    "featurizer_identity",
+    "load_featurizer",
     "pad_molecules",
-    "permutes_edge_vectors",
+    "read_featurizer_export",
 ]
