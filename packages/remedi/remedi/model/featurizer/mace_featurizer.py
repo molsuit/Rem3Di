@@ -1,4 +1,4 @@
-"""MACE node features of padded molecule batches from the local MACE layers alone.
+"""MACE node features of a flat batch of atoms from the local MACE layers alone.
 
 A MACE model's node features are the outputs of its product layers. In PolarMACE the
 charges, the self-consistent field and the electrostatics only read them, so the
@@ -6,40 +6,33 @@ features need neither those nor the readouts or the forces. The featurizer runs 
 embedding, the edge harmonics and radial basis, and the interaction and product
 layers, sharing the model's parameters, without gradients.
 
-The graph of a padded batch ``(molecules, atoms)`` is its neighbour list: the ordered
-atom pairs of a molecule within the model's cutoff, built on the CPU when the batch
-is collated (``MoleculeCollator``), so the pair count is an input shape and the
-computation has no data-dependent sizes and no host reads. ``torch.compile`` captures
-it whole, as one graph for every ``(molecules, atoms, pairs)`` shape. The features
-equal those of the model's own radius graph: pairs beyond the cutoff, and the inert
-pairs the featurizer may add (placed beyond the cutoff), carry exactly nothing for
-the supported models (``check_distant_pairs_are_inert``).
+Its input is the flat batch ``MoleculeCollator`` builds: the atoms of every molecule
+concatenated, and the neighbour list, the ordered atom pairs of a molecule within
+the model's cutoff as flat atom indices. That is the model's own radius graph, so
+the features equal the model's. The pair count is an input shape and the computation
+has no data-dependent sizes and no host reads: ``torch.compile`` captures it whole,
+as one graph for every ``(atoms, pairs)`` shape (batches with 0 or 1 atoms or pairs
+may add one more).
 """
 
 from __future__ import annotations
 
-import math
 from collections.abc import Callable
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 import torch
 from e3nn.o3 import Irreps
 from torch import nn
 
-from remedi.model.featurizer.padding import PaddedMolecules
 from remedi.utils.model_utils import concatenate_irreps
+
+if TYPE_CHECKING:
+    from mace.modules.models import MACE
 
 NodeFeatureLayout = Literal["mul_ir", "ir_mul"]
 
-# The element lookup covers atomic numbers 0 (padding) to 118.
+# The element lookup covers atomic numbers 0 to 118.
 _LARGEST_ATOMIC_NUMBER = 118
-# torch.compile specialises (and recompiles for) dimensions of size 0 and 1: a batch
-# with fewer pairs (single atoms, or atoms beyond the cutoff of each other) gets inert
-# pairs up to this count.
-MINIMUM_PAIRS = 2
-# The cutoff of a batch's neighbour list and the model's agree up to the rounding of
-# the model's r_max to float32.
-_CUTOFF_RELATIVE_TOLERANCE = 1e-6
 
 
 def ir_mul_to_mul_ir_index(irreps: Irreps) -> torch.Tensor:
@@ -57,29 +50,20 @@ def ir_mul_to_mul_ir_index(irreps: Irreps) -> torch.Tensor:
     return torch.tensor(index, dtype=torch.long)
 
 
-def _submodule(model: nn.Module, name: str) -> nn.Module:
-    submodule = getattr(model, name, None)
-    if not isinstance(submodule, nn.Module):
-        raise ValueError(f"the MACE model has no module {name!r}")
-    return submodule
-
-
-def _layer_list(model: nn.Module, name: str) -> nn.ModuleList:
-    layers = getattr(model, name, None)
-    if not isinstance(layers, nn.ModuleList):
-        raise ValueError(f"the MACE model has no layer list {name!r}")
-    return layers
-
-
-def _tensor(model: nn.Module, name: str) -> torch.Tensor:
-    value = getattr(model, name, None)
-    if not isinstance(value, torch.Tensor):
-        raise ValueError(f"the MACE model has no tensor {name!r}")
-    return value.detach()
+def _require_full_float32_matmuls() -> None:
+    """TF32 (or bfloat16) matmuls shift float32 features by ~1e-3 relative. A host
+    setting, read without a device synchronisation."""
+    precision = torch.get_float32_matmul_precision()
+    if precision != "highest":
+        raise RuntimeError(
+            "the MACE featurizer needs full float32 matmuls, but "
+            f"torch.get_float32_matmul_precision() is {precision!r}: keep it "
+            "'highest' and use autocast for the trained modules instead"
+        )
 
 
 class MaceFeaturizer(nn.Module):
-    """The node features of a MACE model on padded molecule batches.
+    """The node features of a MACE model on a flat batch of atoms.
 
     ``model`` is a MACE model prepared for ``torch.compile`` (built without e3nn code
     generation; see ``build_mace_featurizer``); the featurizer keeps references to its
@@ -91,37 +75,32 @@ class MaceFeaturizer(nn.Module):
     """
 
     element_index: torch.Tensor
-    inert_pair_vector: torch.Tensor
     model_atomic_numbers: torch.Tensor
     mul_ir_index: torch.Tensor
 
     def __init__(
         self,
-        model: nn.Module,
+        model: MACE,
         *,
         per_layer_irreps: list[Irreps],
         layout: NodeFeatureLayout,
         permute_edge_vectors: bool,
     ):
         super().__init__()
-        self.node_embedding = _submodule(model, "node_embedding")
-        self.spherical_harmonics = _submodule(model, "spherical_harmonics")
-        self.radial_embedding = _submodule(model, "radial_embedding")
-        self.interactions = _layer_list(model, "interactions")
-        self.products = _layer_list(model, "products")
+        self.node_embedding = model.node_embedding
+        self.spherical_harmonics = model.spherical_harmonics
+        self.radial_embedding = model.radial_embedding
+        self.interactions = model.interactions
+        self.products = model.products
         if len(per_layer_irreps) != len(self.products):
             raise ValueError(
                 f"{len(per_layer_irreps)} layer irreps for {len(self.products)} layers"
             )
         self.per_layer_irreps = list(per_layer_irreps)
         self.permute_edge_vectors = permute_edge_vectors
-        self.r_max = float(_tensor(model, "r_max"))
-        # Inert pairs (an atom with itself, or a pair with a padding atom) are placed
-        # this far apart: beyond the cutoff, so they carry nothing, at a finite length
-        # (a zero vector would give NaN harmonics).
-        self.inert_pair_distance = 2.0 * self.r_max
+        self.r_max = float(model.get_buffer("r_max"))
 
-        atomic_numbers = _tensor(model, "atomic_numbers")
+        atomic_numbers = model.get_buffer("atomic_numbers").detach()
         model_atomic_numbers = atomic_numbers.to(torch.long).cpu()
         if int(model_atomic_numbers.max()) > _LARGEST_ATOMIC_NUMBER:
             raise ValueError("the model lists atomic numbers beyond 118")
@@ -135,14 +114,6 @@ class MaceFeaturizer(nn.Module):
         # The radial embedding takes the model's atomic numbers (distance transforms).
         self.register_buffer(
             "model_atomic_numbers", atomic_numbers.clone(), persistent=False
-        )
-
-        # A buffer, built once: a tensor made from Python numbers in forward is
-        # copied host-to-device on every call, which blocks the host.
-        self.register_buffer(
-            "inert_pair_vector",
-            torch.tensor([self.inert_pair_distance, 0.0, 0.0], device=device),
-            persistent=False,
         )
         self.layout = layout
         self.register_buffer(
@@ -162,8 +133,8 @@ class MaceFeaturizer(nn.Module):
 
     def compile_features(self) -> None:
         """Evaluate the features through ``torch.compile`` from now on (whole graph,
-        dynamic shapes): one graph for every ``(molecules, atoms, pairs)`` shape,
-        built on the first call."""
+        dynamic shapes): one graph for every ``(atoms, pairs)`` shape, built on the
+        first call."""
         if self._compiled_features is None:
             self._compiled_features = torch.compile(
                 self.features, fullgraph=True, dynamic=True
@@ -174,59 +145,23 @@ class MaceFeaturizer(nn.Module):
         """The dtype of the features: the parameters' (follows ``.to``)."""
         return next(self.parameters()).dtype
 
-    def forward(self, molecules: PaddedMolecules) -> torch.Tensor:
-        """Node features ``(molecules, atoms, channels)`` in ``mul_ir`` layout, zero on
-        padding atoms, of a padded batch (``pad_molecules``) whose neighbour list was
-        built with the model's cutoff."""
-        atomic_numbers, positions = molecules.atomic_numbers, molecules.positions
-        edge_index = molecules.edge_index
-        if atomic_numbers.dim() != 2 or positions.shape != (*atomic_numbers.shape, 3):
-            raise ValueError(
-                f"expected atomic numbers (molecules, atoms) and positions "
-                f"(molecules, atoms, 3), got {tuple(atomic_numbers.shape)} and "
-                f"{tuple(positions.shape)}"
-            )
-        if edge_index.dim() != 2 or edge_index.shape[0] != 2:
-            raise ValueError(
-                f"expected the neighbour list as [2, pairs], got "
-                f"{tuple(edge_index.shape)}"
-            )
-        if not math.isclose(
-            molecules.neighbor_cutoff,
-            self.r_max,
-            rel_tol=_CUTOFF_RELATIVE_TOLERANCE,
-        ):
-            raise ValueError(
-                f"the batch's neighbour list was built with cutoff "
-                f"{molecules.neighbor_cutoff}, the MACE model's is {self.r_max}: "
-                f"collate with MoleculeCollator(cutoff=<the model's r_max>)"
-            )
-        missing_pairs = MINIMUM_PAIRS - edge_index.shape[1]
-        if missing_pairs > 0:
-            # Pairs of the first atom with itself: inert.
-            edge_index = torch.cat(
-                [edge_index, edge_index.new_zeros((2, missing_pairs))], dim=1
-            )
-        if self.dtype == torch.float32 and torch.get_float32_matmul_precision() != (
-            "highest"
-        ):
-            # TF32 (or bfloat16) matmuls shift the features by ~1e-3 relative.
-            raise RuntimeError(
-                "the MACE featurizer needs full float32 matmuls, but "
-                f"torch.get_float32_matmul_precision() is "
-                f"{torch.get_float32_matmul_precision()!r}: keep it 'highest' and "
-                "use autocast for the trained modules instead"
-            )
-        positions = positions.to(self.dtype)
+    def forward(
+        self,
+        atomic_numbers: torch.Tensor,
+        positions: torch.Tensor,
+        edge_index: torch.Tensor,
+    ) -> torch.Tensor:
+        """Node features ``(atoms, channels)`` in ``mul_ir`` layout of a flat batch:
+        atomic numbers ``(atoms,)``, positions ``(atoms, 3)`` and the neighbour list
+        ``[2, pairs]`` (sender, receiver) of flat atom indices, built with the
+        model's cutoff (``MoleculeCollator``)."""
+        if self.dtype == torch.float32:
+            _require_full_float32_matmuls()
         # Frozen and exact: no gradients, and never in an autocast dtype (a caller
         # may run the trained modules under autocast).
         with torch.no_grad(), torch.autocast(positions.device.type, enabled=False):
             if self._compiled_features is None:
                 return self.features(atomic_numbers, positions, edge_index)
-            for tensor in (atomic_numbers, positions):
-                torch._dynamo.maybe_mark_dynamic(tensor, 0)
-                torch._dynamo.maybe_mark_dynamic(tensor, 1)
-            torch._dynamo.maybe_mark_dynamic(edge_index, 1)
             return self._compiled_features(atomic_numbers, positions, edge_index)
 
     def features(
@@ -235,34 +170,22 @@ class MaceFeaturizer(nn.Module):
         positions: torch.Tensor,
         edge_index: torch.Tensor,
     ) -> torch.Tensor:
-        """The computation of ``forward`` (the compiled region): ``edge_index``
-        indexes the flattened padded atoms (``molecule * atoms + slot``)."""
-        molecules, atoms = atomic_numbers.shape
-        flat_atomic_numbers = atomic_numbers.reshape(-1)
-        real_atom = flat_atomic_numbers > 0
-        element = self.element_index[
-            flat_atomic_numbers.clamp(0, _LARGEST_ATOMIC_NUMBER)
-        ]
+        """The computation of ``forward`` (the compiled region)."""
+        # Datasets may store the atomic numbers as uint8, which would index as a mask.
+        atomic_numbers = atomic_numbers.long()
+        element = self.element_index[atomic_numbers.clamp(0, _LARGEST_ATOMIC_NUMBER)]
         torch._assert_async(
-            ((element >= 0) | ~real_atom).all()
-            & (flat_atomic_numbers <= _LARGEST_ATOMIC_NUMBER).all(),
+            (element >= 0).all() & (atomic_numbers <= _LARGEST_ATOMIC_NUMBER).all(),
             "an atom's element is not one the MACE model was trained on",
         )
         node_attrs = torch.nn.functional.one_hot(
             element.clamp_min(0), self.number_of_elements
-        ).to(self.dtype) * real_atom[:, None].to(self.dtype)
+        ).to(self.dtype)
 
         sender, receiver = edge_index[0], edge_index[1]
-        torch._assert_async(
-            (sender // atoms == receiver // atoms).all(),
-            "a pair of the neighbour list joins atoms of different molecules",
-        )
-        real_pair = real_atom[sender] & real_atom[receiver] & (sender != receiver)
-        flat_positions = positions.reshape(-1, 3)
-        vectors = flat_positions[receiver] - flat_positions[sender]
-        vectors = torch.where(
-            real_pair[:, None], vectors, self.inert_pair_vector.to(vectors.dtype)
-        )
+        # The differences in the positions' own dtype, then the features' dtype: no
+        # cancellation in a float32 featurizer far from the origin.
+        vectors = (positions[receiver] - positions[sender]).to(self.dtype)
         lengths = torch.linalg.vector_norm(vectors, dim=-1, keepdim=True)
 
         if self.permute_edge_vectors:
@@ -293,5 +216,4 @@ class MaceFeaturizer(nn.Module):
         features = torch.cat(layer_features, dim=-1)
         if self.layout == "ir_mul":
             features = features.index_select(-1, self.mul_ir_index)
-        features = features * real_atom[:, None].to(features.dtype)
-        return features.reshape(molecules, atoms, -1)
+        return features

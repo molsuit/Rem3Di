@@ -12,12 +12,6 @@ from collections.abc import Generator
 from contextlib import contextmanager
 
 import torch
-from e3nn.nn import FullyConnectedNet
-from mace.modules.blocks import (
-    RealAgnosticInteractionBlock,
-    RealAgnosticResidualInteractionBlock,
-    RealAgnosticResidualNonLinearInteractionBlock,
-)
 from mace.modules.models import MACE
 from mace.modules.polar.model import PolarMACE
 from mace.tools.compile import disable_e3nn_codegen, simplified_view
@@ -27,64 +21,27 @@ from torch import nn
 from remedi.model.featurizer.mace_featurizer import MaceFeaturizer
 from remedi.utils.model_utils import mace_per_layer_irreps
 
-# Interactions that multiply their convolution by the cutoff passed to them: with a
-# radial embedding that returns the cutoff separately (apply_cutoff=False), a pair
-# beyond r_max carries nothing.
-_CUTOFF_MULTIPLYING_INTERACTIONS = (
-    RealAgnosticInteractionBlock,
-    RealAgnosticResidualInteractionBlock,
-    RealAgnosticResidualNonLinearInteractionBlock,
-)
-# Interactions whose convolution weights are a function of the radial features alone:
-# with the cutoff folded into those features (apply_cutoff=True), a pair beyond r_max
-# has zero radial features, and a bias-free network maps them to zero weights.
-_RADIAL_ONLY_INTERACTIONS = (
-    RealAgnosticInteractionBlock,
-    RealAgnosticResidualInteractionBlock,
-)
-
 
 def permutes_edge_vectors(model: nn.Module) -> bool:
-    """Whether ``model`` feeds its edge vectors to the spherical harmonics as
-    ``(y, z, x)``: PolarMACE does, MACE and ScaleShiftMACE do not. Other model
-    classes are not supported."""
-    if isinstance(model, PolarMACE):
-        return True
-    if isinstance(model, MACE):
-        return False
-    raise ValueError(f"the featurizer does not support {type(model).__name__} models")
+    """Whether ``model``, a model the featurizer supports, feeds its edge vectors to
+    the spherical harmonics as ``(y, z, x)``: PolarMACE does, MACE and
+    ScaleShiftMACE do not.
 
-
-def check_distant_pairs_are_inert(model: nn.Module) -> None:
-    """Raise unless every pair beyond the model's cutoff carries exactly nothing.
-
-    The featurizer's graph is the neighbour list plus inert pairs (an atom with
-    itself, or a pair with a padding atom) placed beyond the cutoff, so its features
-    equal the model's only when those add nothing to any message, density or weight.
+    Raises:
+        ValueError: for any other model class, and for a model that embeds the
+            total charge and spin into its node features (MACE-OMOL's
+            ``joint_embedding``): the featurizer does not supply them.
     """
     if hasattr(model, "joint_embedding"):
         raise ValueError(
             "the model embeds the total charge and spin into its node features; "
             "the featurizer does not supply them"
         )
-    cutoff_returned_separately = (
-        getattr(model.radial_embedding, "apply_cutoff", True) is False
-    )
-    for index, interaction in enumerate(model.interactions):
-        name = type(interaction).__name__
-        if cutoff_returned_separately:
-            if not isinstance(interaction, _CUTOFF_MULTIPLYING_INTERACTIONS):
-                raise ValueError(
-                    f"interaction {index} ({name}) is not known to apply the cutoff "
-                    "it is given: pairs beyond the cutoff may contribute"
-                )
-        elif not isinstance(interaction, _RADIAL_ONLY_INTERACTIONS) or not isinstance(
-            interaction.conv_tp_weights, FullyConnectedNet
-        ):
-            raise ValueError(
-                f"interaction {index} ({name}) with the cutoff folded into the radial "
-                "features: its weights are not known to vanish beyond the cutoff"
-            )
+    if isinstance(model, PolarMACE):
+        return True
+    if isinstance(model, MACE):
+        return False
+    raise ValueError(f"the featurizer does not support {type(model).__name__} models")
 
 
 @contextmanager
@@ -136,7 +93,6 @@ def build_mace_featurizer(
     only). It runs eagerly; ``MaceFeaturizer.compile_features`` compiles it."""
     if enable_cueq and device.type != "cuda":
         raise ValueError("cuequivariance kernels need a CUDA device")
-    check_distant_pairs_are_inert(model)
     permute_edge_vectors = permutes_edge_vectors(model)
     per_layer_irreps = mace_per_layer_irreps(model)
     with disable_e3nn_codegen(), _default_dtype(dtype):
@@ -148,8 +104,11 @@ def build_mace_featurizer(
             prepared = _rebuild_without_codegen(model)
     prepared = prepared.to(device=device, dtype=dtype).eval()
     prepared.requires_grad_(False)
+    view = simplified_view(prepared)
+    if not isinstance(view, MACE):
+        raise TypeError(f"the prepared model is a {type(view).__name__}, not a MACE")
     return MaceFeaturizer(
-        simplified_view(prepared),
+        view,
         per_layer_irreps=per_layer_irreps,
         layout="ir_mul" if enable_cueq else "mul_ir",
         permute_edge_vectors=permute_edge_vectors,

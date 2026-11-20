@@ -23,6 +23,7 @@ from remedi.embedding.calculator import RemediCalculator
 from remedi.model.checkpoint import ARCHITECTURE_FILENAME, save_checkpoint
 from remedi.model.featurizer import MaceFeaturizer, pad_molecules
 from remedi.model.pair_block import PairTransition
+from remedi.model.preprocessing.preprocessing import PreprocessorWithAtomicEmbedding
 from remedi.training.data.sample import Sample
 from remedi_data.yaml_io import yaml_text
 
@@ -187,14 +188,13 @@ def test_float32_chiral_embedding_matches_float64(mace_off_medium: Path):
     torch.manual_seed(0)
     model = _architecture(mace_off_medium, dtype="float64").build().eval()
     preprocessor = model.preprocessor
-    molecules = pad_molecules(
-        preprocessor.molecule_collator()(
-            [_sample(CHIRAL_MOLECULE), _sample(molecule("CH3CH2OH"))]
-        ),
-        1,
+    assert isinstance(preprocessor, PreprocessorWithAtomicEmbedding)
+    batch = preprocessor.molecule_collator()(
+        [_sample(CHIRAL_MOLECULE), _sample(molecule("CH3CH2OH"))]
     )
     with torch.no_grad():
-        features = preprocessor.mace_featurizer(molecules)
+        molecules = pad_molecules(batch, preprocessor.atom_features(batch))
+    features = molecules.features
     mask = molecules.padding_mask
     float64 = _chiral_embedding_in(
         preprocessor.atomic_preprocessor, features, mask, torch.float64

@@ -1,10 +1,10 @@
 """The MACE featurizer against the full MACE model it is lifted from.
 
 MACE-OFF23 medium on the CPU in float64: the featurizer's node features on the
-collated neighbour list equal the model's own (radius graph, readouts and all), also
-for atoms without neighbours and molecules with pairs beyond the cutoff, do not
-depend on batching or padding, and compile into one graph that serves further
-shapes and pair counts without recompiling.
+collated flat batch and its neighbour list equal the model's own (radius graph,
+readouts and all), also for atoms without neighbours and molecules with pairs beyond
+the cutoff, do not depend on batching, and compile into one graph that serves
+further shapes and pair counts without recompiling.
 MACE-POLAR-1-M runs only with RUN_POLAR_TESTS=1, cuequivariance only on CUDA.
 """
 
@@ -25,10 +25,11 @@ from e3nn.o3 import Irreps
 from remedi.configuration.mace_config import MaceConfig
 from remedi.model.featurizer import (
     MaceFeaturizer,
-    check_distant_pairs_are_inert,
     ir_mul_to_mul_ir_index,
     pad_molecules,
+    permutes_edge_vectors,
 )
+from remedi.model.preprocessing.preprocessing import PreprocessorWithAtomicEmbedding
 from remedi.training.data.neighbor_list import molecule_neighbor_list
 from remedi.training.data.sample import MoleculeCollator, Sample
 
@@ -102,14 +103,21 @@ def _collate(featurizer: MaceFeaturizer, structures: list[Atoms]) -> Sample:
     )
 
 
+def _flat_features(featurizer: MaceFeaturizer, batch: Sample) -> torch.Tensor:
+    """The featurizer's features ``(atoms, C)`` of a collated batch."""
+    assert batch.atomic_numbers is not None and batch.atomic_positions is not None
+    assert batch.edge_index is not None
+    return featurizer(batch.atomic_numbers, batch.atomic_positions, batch.edge_index)
+
+
 def _featurize(
-    featurizer: MaceFeaturizer, structures: list[Atoms], pad_multiple: int = 1
+    featurizer: MaceFeaturizer, structures: list[Atoms]
 ) -> list[torch.Tensor]:
     """The featurizer's features of each structure, ``(atoms, C)``, on the CPU."""
     batch = _collate(featurizer, structures)
     batch.to_(next(featurizer.parameters()).device)
-    features = featurizer(pad_molecules(batch, pad_multiple)).cpu()
-    return [features[index, : len(atoms)] for index, atoms in enumerate(structures)]
+    features = _flat_features(featurizer, batch).cpu()
+    return list(features.split([len(atoms) for atoms in structures]))
 
 
 def _full_model_features(
@@ -235,6 +243,7 @@ def test_ir_mul_index_inverts_the_cuequivariance_layout():
     cuequivariance = pytest.importorskip("cuequivariance")
     cuequivariance_torch = pytest.importorskip("cuequivariance_torch")
     irreps = Irreps("3x0e+2x1o+4x0e+3x1o+2x2e")
+    assert isinstance(irreps, Irreps)  # e3nn types Irreps(...) as a union
     features = torch.randn(5, irreps.dim)
     to_ir_mul = cuequivariance_torch.TransposeIrrepsLayout(
         cuequivariance.Irreps("O3", str(irreps)),
@@ -250,6 +259,7 @@ def test_ir_mul_index_inverts_the_cuequivariance_layout():
 
 def test_ir_mul_index_restores_e3nn_equivariance():
     irreps = Irreps("2x0e+3x1o")
+    assert isinstance(irreps, Irreps)  # e3nn types Irreps(...) as a union
     features = irreps.randn(4, -1)
     rotation = o3.rand_matrix()
     rotated = features @ irreps.D_from_matrix(rotation).T
@@ -261,13 +271,15 @@ def test_ir_mul_index_restores_e3nn_equivariance():
     )
 
 
-def test_pad_molecules_places_and_centres_each_molecule():
+def test_pad_molecules_places_each_molecule():
     structures = [molecule("H2O"), molecule("CH4")]
     batch = MoleculeCollator(cutoff=5.0)([_sample(atoms) for atoms in structures])
-    molecules = pad_molecules(batch, pad_multiple=4)
+    features = torch.arange(8 * 2, dtype=torch.float64).reshape(8, 2) + 1.0
+    molecules = pad_molecules(batch, features, pad_multiple=4)
     assert molecules.atomic_numbers.shape == (2, 8)
+    assert molecules.features.shape == (2, 8, 2)
     assert molecules.atom_counts.tolist() == [3, 5]
-    assert molecules.neighbor_cutoff == 5.0
+    first_atom = 0
     for index, atoms in enumerate(structures):
         count = len(atoms)
         assert molecules.atomic_numbers[index, :count].tolist() == list(atoms.numbers)
@@ -275,38 +287,54 @@ def test_pad_molecules_places_and_centres_each_molecule():
         assert molecules.padding_mask[index, count:].all()
         assert not molecules.padding_mask[index, :count].any()
         positions = torch.tensor(atoms.get_positions(), dtype=torch.float64)
-        torch.testing.assert_close(
-            molecules.positions[index, :count], positions - positions.mean(dim=0)
-        )
+        torch.testing.assert_close(molecules.positions[index, :count], positions)
         assert not molecules.positions[index, count:].any()
+        torch.testing.assert_close(
+            molecules.features[index, :count],
+            features[first_atom : first_atom + count],
+        )
+        assert not molecules.features[index, count:].any()
+        first_atom += count
+
+
+def test_padded_features_equal_the_flat_features_and_vanish_on_padding(
+    mace_off_featurizer, structures
+):
+    batch = _collate(mace_off_featurizer, structures)
+    features = _flat_features(mace_off_featurizer, batch)
+    molecules = pad_molecules(batch, features, pad_multiple=8)
+    assert molecules.features.shape[1] % 8 == 0
+    assert molecules.padding_mask.any()
+    assert torch.equal(molecules.features[~molecules.padding_mask], features)
+    assert not molecules.features[molecules.padding_mask].any()
 
 
 class _PadMolecules(torch.nn.Module):
     """``pad_molecules`` on plain tensors, as an exported model calls it."""
 
-    def forward(self, atomic_numbers, positions, system_index, padding_mask, edges):
+    def forward(self, atomic_numbers, positions, system_index, padding_mask, features):
         sample = Sample(
             atomic_positions=positions,
             atomic_numbers=atomic_numbers,
             system_index=system_index,
             padding_mask=padding_mask,
-            edge_index=edges,
-            neighbor_cutoff=5.0,
         )
-        molecules = pad_molecules(sample)
-        return molecules.positions, molecules.edge_index
+        molecules = pad_molecules(sample, features)
+        return molecules.positions, molecules.features
 
 
 def _flat(batch: Sample) -> tuple[torch.Tensor, ...]:
+    """A flat batch's fields and random per-atom features, as the featurizer
+    gives them."""
     fields = (
         batch.atomic_numbers,
         batch.atomic_positions,
         batch.system_index,
         batch.padding_mask,
-        batch.edge_index,
     )
-    assert all(field is not None for field in fields)
-    return tuple(field for field in fields if field is not None)
+    present = tuple(field for field in fields if field is not None)
+    assert len(present) == len(fields)
+    return (*present, torch.randn(present[0].shape[0], 4))
 
 
 def test_pad_molecules_exports_with_dynamic_shapes():
@@ -323,7 +351,7 @@ def test_pad_molecules_exports_with_dynamic_shapes():
         {0: atoms},
         {0: atoms},
         {0: torch.export.Dim("molecules", min=2), 1: torch.export.Dim("slots", min=2)},
-        {1: torch.export.Dim("pairs", min=2)},
+        {0: atoms},
     )
     exported = torch.export.export(
         _PadMolecules(), small, dynamic_shapes=dynamic_shapes, strict=False
@@ -335,38 +363,20 @@ def test_pad_molecules_exports_with_dynamic_shapes():
             torch.testing.assert_close(result, expected)
 
 
-def test_pad_molecules_places_the_neighbor_list_on_the_padded_atoms(structures):
-    batch = MoleculeCollator(cutoff=5.0)([_sample(atoms) for atoms in structures])
-    assert batch.edge_index is not None and batch.atomic_positions is not None
-    molecules = pad_molecules(batch, pad_multiple=8)
-    atom_slots = molecules.atomic_numbers.shape[1]
-    assert molecules.edge_index.shape == batch.edge_index.shape
-    flat_vectors = (
-        batch.atomic_positions[batch.edge_index[1]]
-        - batch.atomic_positions[batch.edge_index[0]]
-    )
-    padded_positions = molecules.positions.reshape(-1, 3)
-    sender, receiver = molecules.edge_index
-    torch.testing.assert_close(
-        padded_positions[receiver] - padded_positions[sender], flat_vectors
-    )
-    assert torch.equal(sender // atom_slots, receiver // atom_slots)
-    assert not molecules.padding_mask.reshape(-1)[sender].any()
-    assert not molecules.padding_mask.reshape(-1)[receiver].any()
-
-
 def test_pad_molecules_gives_single_atoms_two_slots():
     lone_atom = _sample(Atoms("Ne", positions=[[1.0, 2, 3]]))
-    molecules = pad_molecules(MoleculeCollator(cutoff=5.0)([lone_atom]))
+    molecules = pad_molecules(
+        MoleculeCollator(cutoff=5.0)([lone_atom]), torch.ones(1, 3)
+    )
     assert molecules.padding_mask.tolist() == [[False, True]]
-    assert molecules.edge_index.shape == (2, 0)
+    assert molecules.features.tolist() == [[[1.0, 1.0, 1.0], [0.0, 0.0, 0.0]]]
 
 
-def test_pad_molecules_needs_the_neighbor_list():
+def test_pad_molecules_needs_the_flat_batch():
     batch = MoleculeCollator(cutoff=5.0)([_sample(molecule("H2O"))])
-    batch.edge_index = None
-    with pytest.raises(ValueError, match="neighbour list"):
-        pad_molecules(batch)
+    batch.system_index = None
+    with pytest.raises(ValueError, match="system_index"):
+        pad_molecules(batch, torch.zeros(3, 2))
 
 
 def test_unsorted_system_index_is_rejected():
@@ -374,7 +384,7 @@ def test_unsorted_system_index_is_rejected():
     assert batch.system_index is not None
     batch.system_index = batch.system_index.flip(0)
     with pytest.raises(RuntimeError, match="sorted"):
-        pad_molecules(batch)
+        pad_molecules(batch, torch.zeros(6, 2))
 
 
 # ---------------------------------------------------------------- MACE-OFF, CPU
@@ -383,6 +393,7 @@ def test_unsorted_system_index_is_rejected():
 def test_featurizer_matches_the_full_model(
     mace_off_featurizer, mace_off_references, structures
 ):
+    assert not mace_off_featurizer.permute_edge_vectors
     for atoms in structures[-4:]:  # C60, the peptide, the distant waters
         if len(atoms) > 1:
             distances = torch.cdist(*(2 * [torch.tensor(atoms.positions)]))
@@ -391,13 +402,49 @@ def test_featurizer_matches_the_full_model(
     _assert_matches(features, mace_off_references, tolerance=1e-12)
 
 
-def test_featurizer_does_not_depend_on_batching_or_padding(
-    mace_off_featurizer, structures
-):
-    batched = _featurize(mace_off_featurizer, structures, pad_multiple=8)
+def test_featurizer_does_not_depend_on_batching(mace_off_featurizer, structures):
+    batched = _featurize(mace_off_featurizer, structures)
     for atoms, in_batch in zip(structures, batched, strict=True):
         alone = _featurize(mace_off_featurizer, [atoms])[0]
         torch.testing.assert_close(in_batch, alone, rtol=1e-12, atol=1e-12)
+
+
+def test_featurizer_takes_atomic_numbers_of_any_integer_dtype(
+    mace_off_featurizer, structures
+):
+    """Regression: datasets store uint8 atomic numbers, which index as a mask."""
+    batch = _collate(mace_off_featurizer, structures[:3])
+    assert batch.atomic_numbers is not None
+    expected = _flat_features(mace_off_featurizer, batch)
+    batch.atomic_numbers = batch.atomic_numbers.to(torch.uint8)
+    torch.testing.assert_close(
+        _flat_features(mace_off_featurizer, batch), expected, rtol=0.0, atol=0.0
+    )
+
+
+def _lone_atom_batches(structures: list[Atoms]) -> list[list[int]]:
+    """Batches (structure indices) of few atoms and pairs: one lone atom (one atom,
+    no pairs), two lone atoms (no pairs), and a lone atom with the distant waters."""
+    lone_atom = len(structures) - 2
+    distant_waters = len(structures) - 1
+    assert len(structures[lone_atom]) == 1
+    return [[lone_atom], [lone_atom, lone_atom], [lone_atom, distant_waters]]
+
+
+def test_featurizer_handles_lone_atoms_and_batches_without_pairs(
+    mace_off_featurizer, mace_off_references, structures
+):
+    batches = _lone_atom_batches(structures)
+    for indices in batches:
+        batch_structures = [structures[index] for index in indices]
+        batch = _collate(mace_off_featurizer, batch_structures)
+        assert batch.edge_index is not None
+        assert (batch.edge_index.shape[1] == 0) == (indices != batches[-1])
+        features = _featurize(mace_off_featurizer, batch_structures)
+        assert all(torch.isfinite(feature).all() for feature in features)
+        _assert_matches(
+            features, [mace_off_references[index] for index in indices], 1e-12
+        )
 
 
 def test_featurizer_stays_frozen_when_its_owner_trains(mace_off_featurizer):
@@ -412,22 +459,22 @@ def test_featurizer_stays_frozen_when_its_owner_trains(mace_off_featurizer):
 
 def test_featurizer_stays_in_float32_under_autocast(mace_off_featurizer, structures):
     """The trained modules may run under bfloat16 autocast; MACE never does."""
-    padded = pad_molecules(_collate(mace_off_featurizer, structures[:2]))
-    expected = mace_off_featurizer(padded)
+    batch = _collate(mace_off_featurizer, structures[:2])
+    expected = _flat_features(mace_off_featurizer, batch)
     with torch.autocast("cpu", dtype=torch.bfloat16):
-        features = mace_off_featurizer(padded)
+        features = _flat_features(mace_off_featurizer, batch)
     assert features.dtype == expected.dtype == mace_off_featurizer.dtype
     torch.testing.assert_close(features, expected, rtol=0.0, atol=0.0)
 
 
 def test_float32_featurizer_refuses_tf32_matmuls(mace_off_featurizer, structures):
     featurizer = copy.deepcopy(mace_off_featurizer).float()
-    padded = pad_molecules(_collate(featurizer, structures[:1]))
+    batch = _collate(featurizer, structures[:1])
     previous = torch.get_float32_matmul_precision()
     torch.set_float32_matmul_precision("high")
     try:
         with pytest.raises(RuntimeError, match="full float32 matmuls"):
-            featurizer(padded)
+            _flat_features(featurizer, batch)
     finally:
         torch.set_float32_matmul_precision(previous)
 
@@ -436,39 +483,38 @@ def test_featurizer_rejects_unknown_elements(mace_off_featurizer):
     helium = Atoms("CHe", positions=[[0.0, 0.0, 0.0], [1.5, 0.0, 0.0]])
     batch = _collate(mace_off_featurizer, [helium])
     with pytest.raises(RuntimeError, match="element"):
-        mace_off_featurizer(pad_molecules(batch))
+        _flat_features(mace_off_featurizer, batch)
 
 
-def test_featurizer_rejects_a_neighbor_list_of_another_cutoff(
+def test_preprocessor_rejects_a_neighbor_list_of_another_cutoff(
     mace_off_featurizer, structures
 ):
+    preprocessor = PreprocessorWithAtomicEmbedding(
+        mace_featurizer=mace_off_featurizer,
+        atomic_preprocessor=torch.nn.Identity(),
+        geometric_preprocessor=torch.nn.Identity(),  # ty: ignore[invalid-argument-type]
+    )
+    assert preprocessor.molecule_collator().cutoff == mace_off_featurizer.r_max
     batch = MoleculeCollator(cutoff=mace_off_featurizer.r_max - 1.0)(
         [_sample(atoms) for atoms in structures]
     )
     with pytest.raises(ValueError, match="cutoff"):
-        mace_off_featurizer(pad_molecules(batch))
+        preprocessor(batch)
 
 
-def test_featurizer_rejects_pairs_across_molecules(mace_off_featurizer):
-    batch = _collate(mace_off_featurizer, [molecule("H2O"), molecule("H2O")])
-    batch.edge_index = torch.tensor([[0], [3]])
-    with pytest.raises(RuntimeError, match="different molecules"):
-        mace_off_featurizer(pad_molecules(batch))
+class _ChargeAndSpinModel(torch.nn.Module):
+    """Stands in for MACE-OMOL: a model with a joint charge and spin embedding."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.joint_embedding = torch.nn.Identity()
 
 
-def test_featurizer_rejects_models_whose_distant_pairs_contribute(mace_off_medium):
-    model = _config(mace_off_medium)._load_raw_model()
-    check_distant_pairs_are_inert(model)
-    biased = type(model.interactions[0].conv_tp_weights)
-    original = model.interactions[0].conv_tp_weights
-    try:
-        # A radial network with a bias gives pairs beyond the cutoff nonzero weights.
-        model.interactions[0].conv_tp_weights = torch.nn.Linear(8, 512)
-        with pytest.raises(ValueError, match="vanish beyond the cutoff"):
-            check_distant_pairs_are_inert(model)
-    finally:
-        model.interactions[0].conv_tp_weights = original
-    assert type(model.interactions[0].conv_tp_weights) is biased
+def test_featurizer_rejects_unsupported_models():
+    with pytest.raises(ValueError, match="charge and spin"):
+        permutes_edge_vectors(_ChargeAndSpinModel())
+    with pytest.raises(ValueError, match="does not support Linear"):
+        permutes_edge_vectors(torch.nn.Linear(2, 2))
 
 
 @pytest.mark.slow
@@ -479,25 +525,30 @@ def test_compiled_featurizer_is_one_graph_for_every_shape(
     featurizer = _config(mace_off_medium).build_featurizer()
     featurizer.compile_features()
     torch._dynamo.reset()
+    torch._dynamo.utils.counters.clear()
     with torch._dynamo.config.patch(
         recompile_limit=1, fail_on_recompile_limit_hit=True
     ):
         _assert_matches(
             _featurize(featurizer, structures), mace_off_references, tolerance=1e-12
         )
-        # Fewer molecules, other atom slots and pair counts: the same graph.
+        # Fewer molecules, other atom and pair counts: the same graph.
         _assert_matches(
-            _featurize(featurizer, structures[1:4], pad_multiple=3),
+            _featurize(featurizer, structures[1:4]),
             mace_off_references[1:4],
             tolerance=1e-12,
         )
-        # No pairs at all (lone atoms): inert pairs fill in, the same graph.
-        lone_atom = structures[-2]
+    assert torch._dynamo.utils.counters["stats"]["unique_graphs"] == 1
+    # Batches with 0 or 1 atoms or pairs may compile one more graph each (dynamo
+    # specialises sizes 0 and 1): here one atom without pairs and two atoms without
+    # pairs. They too match the full model.
+    for indices in _lone_atom_batches(structures):
+        features = _featurize(featurizer, [structures[index] for index in indices])
+        assert all(torch.isfinite(feature).all() for feature in features)
         _assert_matches(
-            _featurize(featurizer, [lone_atom, lone_atom]),
-            [mace_off_references[-2]] * 2,
-            tolerance=1e-12,
+            features, [mace_off_references[index] for index in indices], 1e-12
         )
+    assert torch._dynamo.utils.counters["stats"]["unique_graphs"] <= 3
 
 
 # ---------------------------------------------------------------- MACE-POLAR
@@ -529,9 +580,12 @@ def _cueq_against_e3nn(model_path: Path, structures: list[Atoms]) -> None:
         recompile_limit=1, fail_on_recompile_limit_hit=True
     ):
         cueq_features = _featurize(featurizer, structures)
-        _featurize(featurizer, structures[1:4], pad_multiple=3)
-        _featurize(featurizer, [structures[-2]] * 2)
+        _featurize(featurizer, structures[1:4])
     _assert_matches(cueq_features, e3nn_features, tolerance=1e-4)
+    for indices in _lone_atom_batches(structures):
+        features = _featurize(featurizer, [structures[index] for index in indices])
+        assert all(torch.isfinite(feature).all() for feature in features)
+        _assert_matches(features, [e3nn_features[index] for index in indices], 1e-4)
 
 
 @pytest.mark.gpu
