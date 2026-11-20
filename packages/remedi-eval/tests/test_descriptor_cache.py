@@ -91,7 +91,7 @@ def test_the_matrix_is_written_then_read_back(
     ds = write_stub_dataset(tmp_path / "toy", "a" * 64)
     cache_dir = tmp_path / "cache"
 
-    X = cfg.load_matrix(ds, "toy", cache_dir)
+    X = cfg.load_matrix(ds, "toy", cache_dir).values
     npz_path, yaml_path = embeddings_paths(cache_dir, "toy", "ecfp_128")
     assert npz_path.exists() and yaml_path.exists()
     assert X.shape == (len(_SMILES), 128)
@@ -105,7 +105,7 @@ def test_the_matrix_is_written_then_read_back(
     monkeypatch.setattr(
         EcfpConfig, "calculate", lambda self, dataset: pytest.fail("recomputed")
     )
-    X2 = cfg.load_matrix(ds, "toy", cache_dir)
+    X2 = cfg.load_matrix(ds, "toy", cache_dir).values
     np.testing.assert_array_equal(X, X2)
     visible = [
         path.name
@@ -142,7 +142,7 @@ def test_a_mismatched_cache_entry_is_recomputed_and_overwritten(
     )
 
     second_cfg = EcfpConfig(fingerprint_size=length, name="ecfp")
-    X = second_cfg.load_matrix(second, "HIA_Hou", cache_dir)
+    X = second_cfg.load_matrix(second, "HIA_Hou", cache_dir).values
 
     assert X.shape == (len(_SMILES), length)
     metadata = read_metadata(cache_dir, "HIA_Hou", "ecfp")
@@ -239,7 +239,7 @@ def test_a_broken_cached_pair_is_recomputed(tmp_path: Path) -> None:
     cfg = EcfpConfig(fingerprint_size=64, name="ecfp")
     dataset = write_stub_dataset(tmp_path / "toy", "a" * 64)
     cache_dir = tmp_path / "cache"
-    expected = cfg.load_matrix(dataset, "toy", cache_dir)
+    expected = cfg.load_matrix(dataset, "toy", cache_dir).values
     npz_path, _ = embeddings_paths(cache_dir, "toy", "ecfp")
     np.savez_compressed(
         npz_path,
@@ -247,7 +247,7 @@ def test_a_broken_cached_pair_is_recomputed(tmp_path: Path) -> None:
         embedding=np.zeros((len(_SMILES), 64), dtype=np.float32),
     )
 
-    recomputed = cfg.load_matrix(dataset, "toy", cache_dir)
+    recomputed = cfg.load_matrix(dataset, "toy", cache_dir).values
 
     np.testing.assert_array_equal(recomputed, expected)
     np.testing.assert_array_equal(

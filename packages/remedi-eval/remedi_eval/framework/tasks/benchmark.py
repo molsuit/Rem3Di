@@ -15,6 +15,11 @@ and the panel continues with everything else (with the manifest's
 ``failures.yaml`` after every failure, so a job killed by its wall-clock limit
 keeps what it did.
 
+Every cell also writes its validation and test predictions
+(:mod:`remedi_eval.predictions`) to ``predictions/<cell>.npz`` and rewrites
+``predictions/index.csv``, so any metric and any statistic over test molecules
+can be computed later without refitting.
+
 A multiclass cell also carries a :class:`MulticlassReport`; this task is what
 serialises it, under ``benchmark/<dataset_id>/<descriptor>__<learner name>/`` as
 ``per_class.csv``, ``confusion_matrix.csv`` and ``confusion_matrix.npz``. The
@@ -34,7 +39,7 @@ import numpy as np
 import pandas as pd
 from pydantic import BaseModel, Field, field_validator
 
-from remedi_data.format import DatasetSpec, EvalMetric
+from remedi_data.format import DatasetSpec, structures_identity
 from remedi_data.runs.results import (
     ArrayResult,
     EvalResult,
@@ -47,13 +52,23 @@ from remedi_eval.benchmark.cells import (
     BenchmarkResultRow,
     discover_benchmarks,
     evaluate_cell,
-    evaluate_pairwise_cell,
+    is_pairwise,
     multiclass_labelling,
 )
 from remedi_eval.benchmark.learners import Learner
 from remedi_eval.benchmark.metrics import MulticlassReport
-from remedi_eval.descriptors import DescriptorConfig
+from remedi_eval.descriptors import (
+    DescriptorConfig,
+    DescriptorMatrix,
+    ProducerRecord,
+    producer_record,
+)
 from remedi_eval.framework.context import EvalContext
+from remedi_eval.predictions import (
+    INDEX_FILE_NAME,
+    PREDICTIONS_DIRECTORY,
+    CellPredictions,
+)
 from remedi_eval.protocol import Benchmark, Partition, TaskKind, load_benchmark
 
 logger = logging.getLogger(__name__)
@@ -128,6 +143,7 @@ class BenchmarkPanelConfig(BaseModel):
     def run(self, ctx: EvalContext) -> Iterator[EvalResult]:
         record = _PanelRecord(keep_going=ctx.keep_going)
         descriptors = [ctx.model, *self.baseline_descriptors]
+        producer = producer_record("remedi-eval")
 
         for dataset_path, spec in self.selected_benchmarks():
             logger.info("--- %s @ %s ---", spec.dataset_id, dataset_path)
@@ -159,8 +175,8 @@ class BenchmarkPanelConfig(BaseModel):
                 for learner in self.learners:
                     for split in opened.splits:
                         try:
-                            rows, results = _evaluate_one_cell(
-                                opened, split, features, descriptor.name, learner
+                            rows, predictions, results = _evaluate_one_cell(
+                                opened, split, features, learner, producer
                             )
                         except Exception as error:
                             yield from record.fail(
@@ -173,7 +189,7 @@ class BenchmarkPanelConfig(BaseModel):
                                 error,
                             )
                             continue
-                        yield record.add(rows)
+                        yield from record.add(rows, predictions)
                         yield from results
         if not record.rows:
             yield record.table()
@@ -187,12 +203,14 @@ class BenchmarkPanelConfig(BaseModel):
         unknown split column, mixed task types) before any cell is fitted.
         """
         benchmark = load_benchmark(dataset_path)
+        structures_sha256 = structures_identity(dataset_path)
         n_classes, class_names = multiclass_labelling(spec)
         splits = []
         for index, split_column in enumerate(self.split_columns or [None]):
             partition = benchmark.partition(split_column)
             cell = BenchmarkCell(
                 dataset_id=benchmark.dataset_id,
+                structures_sha256=structures_sha256,
                 metric=benchmark.headline_metric,
                 split_column=partition.split_column,
                 seed=ctx.seed + index,
@@ -200,13 +218,13 @@ class BenchmarkPanelConfig(BaseModel):
                 class_names=class_names,
             )
             splits.append(_ScoredSplit(partition=partition, cell=cell))
-        is_pairwise = benchmark.headline_metric == EvalMetric.pair_ranking_accuracy
+        pairwise = is_pairwise(benchmark.headline_metric)
         return _OpenedBenchmark(
             benchmark=benchmark,
             task_kind=benchmark.task_kind,
             targets=benchmark.targets(),
             splits=splits,
-            stereoisomers=benchmark.stereoisomers() if is_pairwise else None,
+            stereoisomers=benchmark.stereoisomers() if pairwise else None,
         )
 
 
@@ -236,12 +254,14 @@ class _OpenedBenchmark:
 class _PanelRecord:
     """The rows and failures so far.
 
-    Every change comes back as the artifact to yield, so the runner rewrites
-    ``results.csv`` or ``failures.yaml`` once per new cell or failure.
+    Every change comes back as the artifacts to yield, so the runner rewrites
+    ``results.csv`` and the predictions index, or ``failures.yaml``, once per
+    new cell or failure.
     """
 
     keep_going: bool
     rows: list[BenchmarkResultRow] = field(default_factory=list)
+    prediction_index: list[dict[str, object]] = field(default_factory=list)
     failures: list[BenchmarkFailure] = field(default_factory=list)
 
     def table(self) -> TableResult:
@@ -250,9 +270,22 @@ class _PanelRecord:
             frame=pd.DataFrame([row.model_dump() for row in self.rows]),
         )
 
-    def add(self, rows: list[BenchmarkResultRow]) -> TableResult:
+    def add(
+        self, rows: list[BenchmarkResultRow], predictions: CellPredictions
+    ) -> Iterator[EvalResult]:
+        """One cell's predictions file, then ``results.csv`` and the index.
+
+        The predictions file is yielded before the index that names it, so an
+        index row always points at a file that was written.
+        """
         self.rows.extend(rows)
-        return self.table()
+        self.prediction_index.append(predictions.index_row())
+        yield predictions.to_result()
+        yield self.table()
+        yield TableResult(
+            file_name=PREDICTIONS_DIRECTORY / INDEX_FILE_NAME,
+            frame=pd.DataFrame(self.prediction_index),
+        )
 
     def fail(self, failure: BenchmarkFailure, error: Exception) -> Iterator[EvalResult]:
         """Record ``failure`` and yield ``failures.yaml``; then re-raise
@@ -276,42 +309,36 @@ class _PanelRecord:
 def _evaluate_one_cell(
     opened: _OpenedBenchmark,
     split: _ScoredSplit,
-    features: np.ndarray,
-    descriptor_name: str,
+    descriptor: DescriptorMatrix,
     learner: Learner,
-) -> tuple[list[BenchmarkResultRow], list[EvalResult]]:
-    """One (descriptor x learner) cell: its result rows and its cell artifacts."""
+    producer: ProducerRecord,
+) -> tuple[list[BenchmarkResultRow], CellPredictions, list[EvalResult]]:
+    """One (descriptor x learner) cell: its result rows, its predictions and
+    its multiclass artifacts."""
     benchmark = opened.benchmark
-    if opened.stereoisomers is not None:
-        rows = evaluate_pairwise_cell(
-            learner=learner,
-            partition=split.partition,
-            X=features,
-            Y=opened.targets,
-            stereoisomers=opened.stereoisomers,
-            col_name=benchmark.target_columns[0],
-            cell=split.cell,
-            descriptor_name=descriptor_name,
-        )
-        return rows, []
     evaluation = evaluate_cell(
         learner=learner,
         kind=opened.task_kind,
         partition=split.partition,
-        X=features,
+        descriptor=descriptor,
         Y=opened.targets,
         col_names=benchmark.target_columns,
         cell=split.cell,
-        descriptor_name=descriptor_name,
+        producer=producer,
+        stereoisomers=opened.stereoisomers,
     )
     if evaluation.report is None:
-        return evaluation.rows, []
-    return evaluation.rows, _multiclass_artifacts(
-        evaluation.report,
-        benchmark.dataset_id,
-        descriptor_name,
-        learner.name,
-        split.cell.split_column,
+        return evaluation.rows, evaluation.predictions, []
+    return (
+        evaluation.rows,
+        evaluation.predictions,
+        _multiclass_artifacts(
+            evaluation.report,
+            benchmark.dataset_id,
+            descriptor.name,
+            learner.name,
+            split.cell.split_column,
+        ),
     )
 
 

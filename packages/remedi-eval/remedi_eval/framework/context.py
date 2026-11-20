@@ -15,11 +15,9 @@ import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import numpy as np
-
 from remedi_data.dataset import Dataset
 from remedi_data.format import structures_identity
-from remedi_eval.descriptors import DescriptorConfig
+from remedi_eval.descriptors import DescriptorConfig, DescriptorMatrix
 
 logger = logging.getLogger(__name__)
 
@@ -34,7 +32,7 @@ class EvalContext:
     # The manifest's ``keep_going``: False makes a task re-raise the first
     # failure it would otherwise record and step over (fail fast).
     keep_going: bool = True
-    _matrices: dict[tuple[str, str], np.ndarray] = field(
+    _matrices: dict[tuple[str, str], DescriptorMatrix] = field(
         default_factory=dict, init=False, repr=False
     )
 
@@ -46,7 +44,7 @@ class EvalContext:
 
     def descriptor_matrix(
         self, descriptor: DescriptorConfig, dataset: Dataset, dataset_id: str
-    ) -> np.ndarray:
+    ) -> DescriptorMatrix:
         """``descriptor``'s ``(N, D)`` matrix over ``dataset`` in structure order,
         loaded at most once per run for one descriptor and one set of structures.
 

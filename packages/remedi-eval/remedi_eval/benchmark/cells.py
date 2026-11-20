@@ -4,8 +4,11 @@ The framework's ``benchmark_panel`` task
 (:mod:`remedi_eval.framework.tasks.benchmark`) composes these into a panel. The
 partition, targets and task kind come from :mod:`remedi_eval.protocol`;
 :func:`evaluate_cell` dispatches to the matching ``Learner.fit_predict_*``
-from the task kind, passing train + valid + test (valid drives early stopping
-where applicable), and scores the test fold with the spec's headline metric.
+from the task kind, fitting on train (valid drives early stopping where
+applicable) and predicting valid and test in one call, keeps those
+predictions (:mod:`remedi_eval.predictions`), and scores the test fold with
+the spec's headline metric. :func:`score_predictions` re-scores a predictions
+file through the same code.
 
 Results are pydantic :class:`BenchmarkResultRow` objects.
 """
@@ -23,11 +26,21 @@ from remedi_data.format import DatasetSpec, EvalMetric, TaskType, discover_datas
 from remedi_eval.benchmark.learners import Learner
 from remedi_eval.benchmark.metrics import (
     MulticlassReport,
+    class_display_names,
     metric_for,
     multiclass_report,
 )
 from remedi_eval.benchmark.pairwise import pair_ranking_accuracy
-from remedi_eval.protocol import Partition, TaskKind
+from remedi_eval.descriptors.embeddings_file import ProducerRecord
+from remedi_eval.descriptors.matrix import DescriptorMatrix
+from remedi_eval.predictions import (
+    CellPredictions,
+    PredictedFold,
+    PredictionsMetadata,
+    check_predictions,
+    learner_identity,
+)
+from remedi_eval.protocol import Benchmark, Partition, TaskKind
 
 
 class BenchmarkResultRow(BaseModel):
@@ -59,14 +72,17 @@ class BenchmarkResultRow(BaseModel):
 class BenchmarkCell:
     """What identifies one scored cell, beyond the descriptor and the learner.
 
-    ``n_classes`` / ``class_names`` are the multiclass labelling the benchmark
-    spec declares (:class:`LabelColumn`). They carry no identity — they only
-    say how the cell's per-class report is shaped and headed — and both are
-    ``None`` for every other task kind. With ``n_classes`` unset the multiclass
-    path falls back to the class count observed in the labels.
+    ``structures_sha256`` identifies the data the cell was fitted on and lands
+    in its predictions file. ``n_classes`` / ``class_names`` are the multiclass
+    labelling the benchmark spec declares (:class:`LabelColumn`). They carry no
+    identity — they only say how the cell's per-class report and prediction
+    columns are shaped and headed — and both are ``None`` for every other task
+    kind. With ``n_classes`` unset the multiclass path falls back to the class
+    count observed in the labels.
     """
 
     dataset_id: str
+    structures_sha256: str
     metric: EvalMetric
     split_column: str
     seed: int
@@ -79,12 +95,14 @@ class CellEvaluation:
     """What one (descriptor x learner) cell produced.
 
     ``rows`` is what lands in ``results.csv`` — one per scored target column.
-    ``report`` is set on a multiclass cell only: the per-class table and
-    confusion matrix over the test fold, which the panel task writes out as its
-    own artifacts (the flat result row cannot carry them).
+    ``predictions`` holds the cell's validation and test predictions, written
+    to its own file. ``report`` is set on a multiclass cell only: the per-class
+    table and confusion matrix over the test fold, which the panel task writes
+    out as its own artifacts (the flat result row cannot carry them).
     """
 
     rows: list[BenchmarkResultRow]
+    predictions: CellPredictions
     report: MulticlassReport | None = None
 
 
@@ -103,21 +121,14 @@ class BenchmarkFailure(BaseModel):
     error: str
 
 
-def _fit_predict_single_column(
-    learner: Learner,
-    is_regression: bool,
-    partition: Partition,
-    X: np.ndarray,
-    y: np.ndarray,
-    seed: int,
-) -> np.ndarray:
-    """Fit one target column; the learner drops its NaN-label fit rows, and
-    ``_score`` masks the NaN test rows."""
-    tr, va, te = partition.train, partition.valid, partition.test
-    fit_predict = (
-        learner.fit_predict_regression if is_regression else learner.fit_predict_binary
-    )
-    return fit_predict(X[tr], y[tr], X[va], y[va], X[te], seed)
+@dataclass(frozen=True)
+class _Score:
+    """One scored target of a cell; ``n_test`` is what was scored (pairs for
+    the pairwise ranking task, otherwise the test fold)."""
+
+    target_col: str | None
+    value: float
+    n_test: int
 
 
 def _score(y_test: np.ndarray, y_pred: np.ndarray, metric: EvalMetric) -> float:
@@ -130,118 +141,217 @@ def _score(y_test: np.ndarray, y_pred: np.ndarray, metric: EvalMetric) -> float:
     return fn(y_test, y_pred)
 
 
-def evaluate_cell(
+def is_pairwise(metric: EvalMetric) -> bool:
+    """Whether a benchmark scores enantiomer pairs instead of structures."""
+    return metric == EvalMetric.pair_ranking_accuracy
+
+
+def multiclass_count(cell: BenchmarkCell, targets: np.ndarray) -> int:
+    """The spec's declared class count, or else the count over the whole
+    dataset (the stratified split guarantees every class is present)."""
+    return cell.n_classes or int(np.nanmax(targets[:, 0])) + 1
+
+
+def prediction_columns(
+    kind: TaskKind, cell: BenchmarkCell, targets: np.ndarray, col_names: list[str]
+) -> list[str]:
+    """The names of a cell's prediction columns: its target columns, or the
+    class names of a multiclass benchmark."""
+    if kind != "multiclass":
+        return list(col_names)
+    n_classes = multiclass_count(cell, targets)
+    return class_display_names(n_classes, cell.class_names)
+
+
+def predict_cell(
     learner: Learner,
     kind: TaskKind,
     partition: Partition,
     X: np.ndarray,
     Y: np.ndarray,
-    col_names: list[str],
     cell: BenchmarkCell,
-    descriptor_name: str,
-) -> CellEvaluation:
-    """Evaluate one (descriptor x learner) cell, one row per scored target.
+) -> np.ndarray:
+    """One fit on train (early-stopped on valid), predicting valid and test.
 
-    Regression yields one row per target column (a fresh learner per column);
-    binary, multilabel and multiclass each yield a single row. A multiclass cell
-    additionally carries its :class:`MulticlassReport` over the test fold.
+    ``(n_valid + n_test, n_prediction_columns)``: the valid rows, then the test
+    rows. Regression and binary fit a fresh learner per target column;
+    multilabel is one call over every column; multiclass predicts class
+    probabilities.
     """
     tr, va, te = partition.train, partition.valid, partition.test
+    X_predict = X[np.concatenate([va, te])]
     seed = cell.seed
-    counts = dict(n_train=len(tr), n_val=len(va), n_test=len(te))
-
-    def make_row(metric_value: float, target_col: str | None) -> BenchmarkResultRow:
-        return BenchmarkResultRow(
-            dataset_id=cell.dataset_id,
-            descriptor_name=descriptor_name,
-            learner_name=learner.name,
-            learner_kind=learner.kind,
-            target_col=target_col,
-            metric_name=str(cell.metric.value),
-            metric_value=float(metric_value),
-            split_column=cell.split_column,
-            seed=seed,
-            **counts,
-        )
-
-    rows: list[BenchmarkResultRow] = []
     if kind == "multilabel":
-        preds = learner.fit_predict_multilabel(X[tr], Y[tr], X[va], Y[va], X[te], seed)
-        rows.append(make_row(_score(Y[te], preds, cell.metric), None))
-        return CellEvaluation(rows=rows)
-
-    if kind == "multiclass":
-        # One column of integer class indices. The spec's declared class count
-        # wins; without it the count spans the whole dataset (the stratified
-        # split guarantees every class is present).
-        y = Y[:, 0]
-        n_classes = cell.n_classes or int(np.nanmax(y)) + 1
-        preds = learner.fit_predict_multiclass(
-            X[tr], y[tr], X[va], y[va], X[te], n_classes, seed
+        return learner.fit_predict_multilabel(
+            X[tr], Y[tr], X[va], Y[va], X_predict, seed
         )
-        rows.append(make_row(_score(y[te], preds, cell.metric), None))
+    if kind == "multiclass":
+        y = Y[:, 0]
+        return learner.fit_predict_multiclass(
+            X[tr], y[tr], X[va], y[va], X_predict, multiclass_count(cell, Y), seed
+        )
+    fit_predict = (
+        learner.fit_predict_regression
+        if kind == "regression"
+        else learner.fit_predict_binary
+    )
+    return np.stack(
+        [
+            fit_predict(X[tr], Y[tr, column], X[va], Y[va, column], X_predict, seed)
+            for column in range(Y.shape[1])
+        ],
+        axis=1,
+    )
+
+
+def _score_test_fold(
+    kind: TaskKind,
+    metric: EvalMetric,
+    Y_test: np.ndarray,
+    test_predictions: np.ndarray,
+    col_names: list[str],
+    test_stereoisomers: pd.DataFrame | None,
+) -> list[_Score]:
+    """The headline metric of a cell's test predictions, one entry per scored target.
+
+    Regression and binary score each target column; multilabel and multiclass
+    score once. The pairwise ranking task pools conformers per stereoisomer and
+    ranks each enantiomer pair of the test fold.
+    """
+    n_test = len(Y_test)
+    if is_pairwise(metric):
+        if test_stereoisomers is None:
+            raise ValueError("the pairwise ranking task needs the stereoisomers")
+        accuracy, n_pairs = pair_ranking_accuracy(
+            Y_test[:, 0],
+            test_predictions[:, 0],
+            test_stereoisomers["stereoisomer_id"].to_numpy(),
+            test_stereoisomers["enantiomer_of"].array,
+        )
+        return [_Score(col_names[0], float(accuracy), int(n_pairs))]
+    if kind == "multilabel":
+        return [_Score(None, _score(Y_test, test_predictions, metric), n_test)]
+    if kind == "multiclass":
+        return [_Score(None, _score(Y_test[:, 0], test_predictions, metric), n_test)]
+    return [
+        _Score(
+            name, _score(Y_test[:, column], test_predictions[:, column], metric), n_test
+        )
+        for column, name in enumerate(col_names)
+    ]
+
+
+def _result_rows(
+    scores: list[_Score],
+    metadata: PredictionsMetadata,
+    metric: EvalMetric,
+    partition: Partition,
+) -> list[BenchmarkResultRow]:
+    return [
+        BenchmarkResultRow(
+            dataset_id=metadata.dataset_id,
+            descriptor_name=metadata.descriptor_name,
+            learner_name=metadata.learner_name,
+            learner_kind=metadata.learner_kind,
+            target_col=score.target_col,
+            metric_name=str(metric.value),
+            metric_value=float(score.value),
+            split_column=metadata.split_column,
+            seed=metadata.seed,
+            n_train=len(partition.train),
+            n_val=len(partition.valid),
+            n_test=score.n_test,
+        )
+        for score in scores
+    ]
+
+
+def evaluate_cell(
+    learner: Learner,
+    kind: TaskKind,
+    partition: Partition,
+    descriptor: DescriptorMatrix,
+    Y: np.ndarray,
+    col_names: list[str],
+    cell: BenchmarkCell,
+    producer: ProducerRecord,
+    stereoisomers: pd.DataFrame | None = None,
+) -> CellEvaluation:
+    """Evaluate one (descriptor x learner) cell: its result rows and predictions.
+
+    Regression yields one row per target column (a fresh learner per column);
+    binary, multilabel, multiclass and the pairwise ranking task each yield a
+    single row. ``stereoisomers`` (:meth:`Benchmark.stereoisomers`, structure
+    order) is required by the pairwise ranking task only. A multiclass cell
+    additionally carries its :class:`MulticlassReport` over the test fold.
+    """
+    metadata = PredictionsMetadata(
+        dataset_id=cell.dataset_id,
+        structures_sha256=cell.structures_sha256,
+        descriptor_name=descriptor.name,
+        descriptor_identity=descriptor.identity,
+        learner_name=learner.name,
+        learner_kind=learner.kind,
+        learner_identity=learner_identity(learner),
+        split_column=cell.split_column,
+        seed=cell.seed,
+        target_columns=list(col_names),
+        prediction_columns=prediction_columns(kind, cell, Y, col_names),
+        producer=producer,
+    )
+    predictions = CellPredictions.from_partition(
+        metadata,
+        partition,
+        predict_cell(learner, kind, partition, descriptor.values, Y, cell),
+    )
+    _, test_predictions = predictions.of_fold(PredictedFold.test)
+    te = partition.test
+    test_stereoisomers = None if stereoisomers is None else stereoisomers.iloc[te]
+    scores = _score_test_fold(
+        kind, cell.metric, Y[te], test_predictions, col_names, test_stereoisomers
+    )
+    rows = _result_rows(scores, metadata, cell.metric, partition)
+    report = None
+    if kind == "multiclass":
         # Every multiclass cell gets the per-class picture, not just the
         # headline number the flat leaderboard can carry (§6).
         report = multiclass_report(
-            y[te].astype(int), preds, n_classes, cell.class_names
+            Y[te, 0].astype(int),
+            test_predictions,
+            test_predictions.shape[1],
+            cell.class_names,
         )
-        return CellEvaluation(rows=rows, report=report)
-
-    # regression / binary: score each target column independently.
-    for col, name in enumerate(col_names):
-        preds = _fit_predict_single_column(
-            learner, kind == "regression", partition, X, Y[:, col], seed
-        )
-        rows.append(make_row(_score(Y[te, col], preds, cell.metric), name))
-    return CellEvaluation(rows=rows)
+    return CellEvaluation(rows=rows, predictions=predictions, report=report)
 
 
-def evaluate_pairwise_cell(
-    learner: Learner,
-    partition: Partition,
-    X: np.ndarray,
-    Y: np.ndarray,
-    stereoisomers: pd.DataFrame,
-    col_name: str,
-    cell: BenchmarkCell,
-    descriptor_name: str,
+def score_predictions(
+    predictions: CellPredictions, benchmark: Benchmark
 ) -> list[BenchmarkResultRow]:
-    """Evaluate one (descriptor x learner) cell for the pairwise ranking task.
+    """Score a predictions file on its benchmark exactly as the panel scored it.
 
-    The single regression column (the docking ``top_score``) is fit as an
-    ordinary regression; the test-fold predictions are then handed to
-    :func:`pair_ranking_accuracy`, which pools conformers per stereoisomer and
-    ranks each enantiomer pair. ``stereoisomers`` is the per-structure
-    ``stereoisomer_id`` / ``enantiomer_of`` frame in structure order
-    (:meth:`Benchmark.stereoisomers`). One result row, with ``n_test`` carrying
-    the number of enantiomer pairs scored (not conformers).
+    Labels come from the benchmark (transforms applied), the metric is its
+    headline metric.
+
+    Raises:
+        PredictionsError: if the predictions do not belong to the benchmark
+            (:func:`check_predictions`).
     """
+    partition = check_predictions(predictions, benchmark)
+    metric = benchmark.headline_metric
     te = partition.test
-    y = Y[:, 0]
-    preds = _fit_predict_single_column(learner, True, partition, X, y, cell.seed)
-    test_stereoisomers = stereoisomers.iloc[te]
-    acc, n_pairs = pair_ranking_accuracy(
-        y[te],
-        preds,
-        test_stereoisomers["stereoisomer_id"].to_numpy(),
-        test_stereoisomers["enantiomer_of"].array,
+    test_stereoisomers = (
+        benchmark.stereoisomers().iloc[te] if is_pairwise(metric) else None
     )
-    return [
-        BenchmarkResultRow(
-            dataset_id=cell.dataset_id,
-            descriptor_name=descriptor_name,
-            learner_name=learner.name,
-            learner_kind=learner.kind,
-            target_col=col_name,
-            metric_name=str(cell.metric.value),
-            metric_value=float(acc),
-            split_column=cell.split_column,
-            seed=cell.seed,
-            n_train=len(partition.train),
-            n_val=len(partition.valid),
-            n_test=int(n_pairs),
-        )
-    ]
+    _, test_predictions = predictions.of_fold(PredictedFold.test)
+    scores = _score_test_fold(
+        benchmark.task_kind,
+        metric,
+        benchmark.targets(te),
+        test_predictions,
+        benchmark.target_columns,
+        test_stereoisomers,
+    )
+    return _result_rows(scores, predictions.metadata, metric, partition)
 
 
 def discover_benchmarks(root: Path) -> list[tuple[Path, DatasetSpec]]:
