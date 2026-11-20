@@ -390,6 +390,9 @@ class MeanAggregatorConfig(StrictBaseModel):
     def descriptor_seq_len(self) -> int:
         return 1
 
+    def check_widths(self, input_dim: int, output_dim: int) -> None:
+        """Any input and descriptor width works."""
+
     def build(
         self, input_dim: int, output_dim: int, output_dropout: float | None = None
     ) -> nn.Module:
@@ -404,13 +407,22 @@ class AttentionAggregatorConfig(StrictBaseModel):
     """
 
     kind: Literal["attention"] = "attention"
-    num_heads: int
-    head_dim: int | None = None
-    attn_dropout: float | None = None
+    num_heads: int = Field(gt=0)
+    head_dim: int | None = Field(default=None, gt=0)
+    attn_dropout: float | None = Field(default=None, ge=0.0, lt=1.0)
 
     @property
     def descriptor_seq_len(self) -> int:
         return 1
+
+    def check_widths(self, input_dim: int, output_dim: int) -> None:
+        """Without ``head_dim`` the keys split the input width over the heads."""
+        if self.head_dim is None and input_dim % self.num_heads != 0:
+            raise ValueError(
+                f"attention aggregator: the encoder width {input_dim} is not "
+                f"divisible by num_heads={self.num_heads}; set head_dim or change "
+                "num_heads."
+            )
 
     def build(
         self, input_dim: int, output_dim: int, output_dropout: float | None = None
@@ -437,15 +449,23 @@ class PMAAggregatorConfig(StrictBaseModel):
     """
 
     kind: Literal["pma_attention"] = "pma_attention"
-    head_dim: int
-    num_heads: int = 4
-    attn_dropout: float = 0.0
-    num_seeds: int = 16
+    head_dim: int = Field(gt=0)
+    num_heads: int = Field(default=4, gt=0)
+    attn_dropout: float = Field(default=0.0, ge=0.0, lt=1.0)
+    num_seeds: int = Field(default=16, gt=0)
     use_mlp: bool = False
 
     @property
     def descriptor_seq_len(self) -> int:
         return self.num_seeds
+
+    def check_widths(self, input_dim: int, output_dim: int) -> None:
+        """The value heads split the descriptor width."""
+        if output_dim % self.num_heads != 0:
+            raise ValueError(
+                f"pma_attention aggregator: the descriptor width {output_dim} is "
+                f"not divisible by num_heads={self.num_heads}."
+            )
 
     def build(
         self, input_dim: int, output_dim: int, output_dropout: float | None = None
@@ -471,8 +491,11 @@ AggUnion = Annotated[
 class GlobalAggregatorConfig(StrictBaseModel):
     aggregator_config: AggUnion
     # Width of one descriptor token. None: the encoder width.
-    output_dim: int | None = None
-    global_molecular_descriptor_dropout: float | None = None
+    output_dim: int | None = Field(default=None, gt=0)
+    # Element-wise dropout on the descriptor during training. 1.0 would zero it.
+    global_molecular_descriptor_dropout: float | None = Field(
+        default=None, ge=0.0, lt=1.0
+    )
 
     @property
     def descriptor_seq_len(self) -> int:
@@ -566,6 +589,15 @@ class _BaseArchitectureConfig(StrictBaseModel):
                 "no mace_config was provided to derive it from."
             )
         embedding_config.check_layer_selection()
+        return self
+
+    @model_validator(mode="after")
+    def _check_aggregator_widths(self) -> Self:
+        dimensions = self.dimensions
+        self.global_aggregator_config.aggregator_config.check_widths(
+            input_dim=dimensions.embedding_dimension,
+            output_dim=dimensions.descriptor_dimension,
+        )
         return self
 
     @property

@@ -72,3 +72,19 @@ def test_mean_pool_projects_to_d_out_when_different():
 def test_mean_pool_identity_when_d_in_equals_d_out():
     pool = MeanPool(d_in=128, d_out=128)
     assert isinstance(pool.out_proj, torch.nn.Identity)
+
+
+def test_mean_pool_molecule_without_real_atoms_is_zero():
+    states = torch.randn(2, 3, 4)
+    mask = torch.tensor([[False, True, True], [True, True, True]])
+    out = MeanPool(d_in=4)(states, mask)
+    assert torch.isfinite(out).all()
+    torch.testing.assert_close(out[0, 0], states[0, 0])
+    torch.testing.assert_close(out[1, 0], torch.zeros(4))
+
+
+def test_mean_pool_ignores_non_finite_padding():
+    states = torch.tensor([[[1.0, 2.0], [3.0, 4.0], [float("nan"), float("inf")]]])
+    mask = torch.tensor([[False, False, True]])
+    out = MeanPool(d_in=2)(states, mask)
+    torch.testing.assert_close(out, torch.tensor([[[2.0, 3.0]]]))

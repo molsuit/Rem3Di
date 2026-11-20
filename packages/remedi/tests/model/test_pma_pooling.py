@@ -234,5 +234,18 @@ def test_cuda_forward_backward_and_amp():
 
 def test_bad_configuration_raises():
     # d_out not divisible by num_heads
-    with pytest.raises(AssertionError):
+    with pytest.raises(ValueError, match="divisible"):
         _ = _make_model(d_in=16, d_out=63, num_heads=4, head_dim=16, k_seeds=2)
+
+
+def test_forward_has_no_graph_break():
+    # A data-dependent branch on the padding mask broke the compiled graph and
+    # synchronised with the device every step.
+    import torch._dynamo
+
+    model = _make_model(d_in=16, d_out=16, num_heads=4, head_dim=4, k_seeds=2).eval()
+    states = torch.randn(3, 5, 16)
+    padding_mask = torch.zeros(3, 5, dtype=torch.bool)
+    padding_mask[1, 3:] = True
+    explanation = torch._dynamo.explain(model)(states, padding_mask)
+    assert explanation.graph_break_count == 0

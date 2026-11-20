@@ -29,10 +29,10 @@ class MeanPool(nn.Module):
     def forward(self, S: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
         # mask: True for padded atoms, False for real atoms.
         # Returns (B, 1, d_out) — a length-1 descriptor sequence.
-        inverted_mask = ~mask
-        inv_mask_expanded = inverted_mask.unsqueeze(-1).to(S.dtype)
-        descriptor_sum = (S * inv_mask_expanded).sum(dim=1)
-        counts = inv_mask_expanded.sum(dim=1)
+        # Padded states are replaced, not multiplied by zero (NaN * 0 is NaN); a
+        # molecule without real atoms gets a zero descriptor, as in PMAAggregator.
+        descriptor_sum = S.masked_fill(mask[..., None], 0.0).sum(dim=1)
+        counts = (~mask).sum(dim=1, keepdim=True).clamp_min(1).to(S.dtype)
         out = descriptor_sum / counts
         out = self.out_proj(out)
         if self.output_dropout is not None:
@@ -55,7 +55,11 @@ class AttnPool(nn.Module):
         super().__init__()
         self.n_heads = n_heads
         self.d_hidden = d_hidden or d_in
-        assert self.d_hidden % n_heads == 0, "d_hidden must divide n_heads"
+        if self.d_hidden % n_heads != 0:
+            raise ValueError(
+                f"AttnPool: the key width {self.d_hidden} is not divisible by "
+                f"n_heads={n_heads}."
+            )
 
         self.d_k = self.d_hidden // n_heads
         self.d_out = d_out if d_out is not None else d_in
@@ -144,11 +148,16 @@ class PMAAggregator(nn.Module):
     ):
         super().__init__()
 
-        assert d_out % num_heads == 0, (
-            f"d_out must be divisible by num_heads "
-            f"(got d_out={d_out}, num_heads={num_heads})"
-        )
-        assert head_dim > 0 and num_heads > 0 and k_seeds > 0
+        if min(head_dim, num_heads, k_seeds) <= 0:
+            raise ValueError(
+                "PMAAggregator: head_dim, num_heads and k_seeds must be positive, "
+                f"got {head_dim}, {num_heads}, {k_seeds}."
+            )
+        if d_out % num_heads != 0:
+            raise ValueError(
+                f"PMAAggregator: d_out={d_out} is not divisible by "
+                f"num_heads={num_heads}."
+            )
 
         self.d_in = d_in
         self.d_out = d_out
@@ -214,11 +223,11 @@ class PMAAggregator(nn.Module):
         )
         # When every key is masked the softmax is uniform over padded values;
         # zero those rows so no gradient leaks back through padded V
-        # projections.
+        # projections. Unconditionally: a data-dependent branch would break the
+        # compiled graph and wait for the device every step.
         if padding_mask is not None:
             all_pad = padding_mask.all(dim=-1)
-            if all_pad.any():
-                head_out = head_out.masked_fill(all_pad[:, None, None, None], 0.0)
+            head_out = head_out.masked_fill(all_pad[:, None, None, None], 0.0)
         head_out = head_out.transpose(1, 2).contiguous().view(B, self.k_seeds, H * d_v)
 
         # MAB residual + optional pre-norm rFF residual.

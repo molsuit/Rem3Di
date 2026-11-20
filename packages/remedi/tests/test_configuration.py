@@ -335,3 +335,43 @@ def test_model_reconstruction():
     model = cfg.build()
     assert isinstance(model, torch.nn.Module)
     assert sum(parameter.numel() for parameter in model.parameters()) > 0
+
+
+@pytest.mark.parametrize(
+    ("aggregator", "output_dim", "message"),
+    [
+        # PMA value heads split the descriptor width (96 by default).
+        (
+            {"kind": "pma_attention", "num_heads": 5, "head_dim": 8},
+            None,
+            "descriptor width 96 is not divisible by num_heads=5",
+        ),
+        (
+            {"kind": "pma_attention", "num_heads": 4, "head_dim": 8},
+            30,
+            "descriptor width 30 is not divisible by num_heads=4",
+        ),
+        # Attention keys split the encoder width when head_dim is unset.
+        (
+            {"kind": "attention", "num_heads": 7},
+            None,
+            "encoder width 96 is not divisible by num_heads=7",
+        ),
+    ],
+)
+def test_aggregator_widths_are_checked_at_validation(aggregator, output_dim, message):
+    data = _build_minimal_regression_config().model_dump(mode="json")
+    data["global_aggregator_config"] = {
+        "aggregator_config": aggregator,
+        "output_dim": output_dim,
+    }
+    with pytest.raises(ValidationError, match=message):
+        RegressionArchitectureConfig.model_validate(data)
+
+
+def test_attention_aggregator_with_head_dim_takes_any_encoder_width():
+    data = _build_minimal_regression_config().model_dump(mode="json")
+    data["global_aggregator_config"] = {
+        "aggregator_config": {"kind": "attention", "num_heads": 7, "head_dim": 4}
+    }
+    RegressionArchitectureConfig.model_validate(data).build()

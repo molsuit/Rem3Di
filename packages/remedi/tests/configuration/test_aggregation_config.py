@@ -12,8 +12,8 @@ from remedi.model.pooling import AttnPool
 
 
 def test_attnpool_bad_divisibility():
-    with pytest.raises(AssertionError):
-        AttnPool(d_in=10, n_heads=4)  # 10 % 4 => assertion
+    with pytest.raises(ValueError, match="divisible"):
+        AttnPool(d_in=10, n_heads=4)
 
 
 def test_attnpool_projects_to_d_out_when_different():
@@ -117,3 +117,41 @@ def test_global_invalid_discriminant():
     }
     with pytest.raises(ValidationError):
         adapter.validate_python(bad)
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"aggregator_config": {"kind": "mean"}, "output_dim": 0},
+        {
+            "aggregator_config": {"kind": "mean"},
+            "global_molecular_descriptor_dropout": 1.0,
+        },
+        {
+            "aggregator_config": {"kind": "mean"},
+            "global_molecular_descriptor_dropout": -0.1,
+        },
+        {"aggregator_config": {"kind": "attention", "num_heads": 0}},
+        {"aggregator_config": {"kind": "attention", "num_heads": 4, "head_dim": 0}},
+        {
+            "aggregator_config": {
+                "kind": "attention",
+                "num_heads": 4,
+                "attn_dropout": -0.1,
+            }
+        },
+        {"aggregator_config": {"kind": "pma_attention", "head_dim": -1}},
+        {"aggregator_config": {"kind": "pma_attention", "head_dim": 8, "num_seeds": 0}},
+        {"aggregator_config": {"kind": "pma_attention", "head_dim": 8, "num_heads": 0}},
+        {
+            "aggregator_config": {
+                "kind": "pma_attention",
+                "head_dim": 8,
+                "attn_dropout": 1.0,
+            }
+        },
+    ],
+)
+def test_out_of_range_aggregator_settings_are_rejected(payload):
+    with pytest.raises(ValidationError):
+        adapter.validate_python(payload)
