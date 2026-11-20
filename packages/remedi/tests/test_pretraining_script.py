@@ -1,4 +1,4 @@
-"""The pretraining script end to end, on the CPU with MACE-OFF23 medium.
+"""The pretraining script end to end, on the CPU with MACE-OFF23 medium (exported).
 
 Runs ``scripts/run_online_embedding_denoising_pretraining.py`` on a twelve
 molecule corpus: the invariant statistics are estimated, an epoch trains, the
@@ -34,7 +34,6 @@ SCRIPT = (
     / "scripts"
     / "run_online_embedding_denoising_pretraining.py"
 )
-MACE_OFF_MEDIUM = Path.home() / ".cache" / "mace" / "MACE-OFF23_medium.model"
 SMILES = [
     "CCO",
     "c1ccccc1",
@@ -51,7 +50,7 @@ SMILES = [
 ]
 
 
-def _architecture(update_pair: bool) -> dict:
+def _architecture(update_pair: bool, featurizer_directory: Path) -> dict:
     attention = {
         "num_heads": 2,
         "dim_feedforward": 32,
@@ -61,7 +60,7 @@ def _architecture(update_pair: bool) -> dict:
     return {
         "kind": "encoder_decoder",
         "mace_config": {
-            "model_path": str(MACE_OFF_MEDIUM),
+            "model_path": str(featurizer_directory),
             "device": "cpu",
             "dtype": "float32",
             "enable_cueq": False,
@@ -94,7 +93,13 @@ def _architecture(update_pair: bool) -> dict:
     }
 
 
-def _write_configs(tmp_path: Path, *, epochs: int, update_pair: bool = True) -> Path:
+def _write_configs(
+    tmp_path: Path,
+    featurizer_directory: Path,
+    *,
+    epochs: int,
+    update_pair: bool = True,
+) -> Path:
     dataset = write_small_dataset(
         tmp_path,
         dataset_id="corpus",
@@ -104,7 +109,9 @@ def _write_configs(tmp_path: Path, *, epochs: int, update_pair: bool = True) -> 
         smiles=SMILES,
     )
     architecture_path = tmp_path / "architecture_config.yaml"
-    architecture_path.write_text(yaml.safe_dump(_architecture(update_pair)))
+    architecture_path.write_text(
+        yaml.safe_dump(_architecture(update_pair, featurizer_directory))
+    )
     training_path = tmp_path / "training_config.yaml"
     training_path.write_text(
         yaml.safe_dump(
@@ -195,20 +202,14 @@ def _run_script(
             logger.removeHandler(handler)
 
 
-@pytest.fixture
-def mace_off_medium() -> Path:
-    if not MACE_OFF_MEDIUM.exists():
-        pytest.skip(f"{MACE_OFF_MEDIUM} is missing")
-    return MACE_OFF_MEDIUM
-
-
-@pytest.mark.usefixtures("mace_off_medium")
 @pytest.mark.parametrize("update_pair", [True, False])
 def test_the_script_trains_checkpoints_and_resumes(
-    tmp_path: Path, monkeypatch, update_pair: bool
+    tmp_path: Path, monkeypatch, update_pair: bool, mace_off_featurizer_directory: Path
 ) -> None:
     run_directory = tmp_path / "runs" / "smoke"
-    training_config = _write_configs(tmp_path, epochs=2, update_pair=update_pair)
+    training_config = _write_configs(
+        tmp_path, mace_off_featurizer_directory, epochs=2, update_pair=update_pair
+    )
 
     with pytest.raises(_JobKilled):
         _run_script(training_config, monkeypatch, kill_after_epoch=1)
@@ -264,24 +265,31 @@ def test_the_script_trains_checkpoints_and_resumes(
     )
 
 
-@pytest.mark.usefixtures("mace_off_medium")
 def test_a_run_does_not_resume_with_a_changed_schedule(
-    tmp_path: Path, monkeypatch
+    tmp_path: Path, monkeypatch, mace_off_featurizer_directory: Path
 ) -> None:
     with pytest.raises(_JobKilled):
-        _run_script(_write_configs(tmp_path, epochs=2), monkeypatch, kill_after_epoch=1)
+        _run_script(
+            _write_configs(tmp_path, mace_off_featurizer_directory, epochs=2),
+            monkeypatch,
+            kill_after_epoch=1,
+        )
     with pytest.raises(ValueError, match="resumes only with the epochs"):
-        _run_script(_write_configs(tmp_path, epochs=3), monkeypatch)
+        _run_script(
+            _write_configs(tmp_path, mace_off_featurizer_directory, epochs=3),
+            monkeypatch,
+        )
 
 
-@pytest.mark.usefixtures("mace_off_medium")
 def test_a_non_finite_step_stops_the_run_before_any_state_is_saved(
-    tmp_path: Path, monkeypatch
+    tmp_path: Path, monkeypatch, mace_off_featurizer_directory: Path
 ) -> None:
     """The finiteness checks are deferred (no host sync per step), but a NaN loss
     still ends the run before an epoch's state or checkpoint is written."""
     run_directory = tmp_path / "runs" / "smoke"
-    training_config = _write_configs(tmp_path, epochs=2, update_pair=False)
+    training_config = _write_configs(
+        tmp_path, mace_off_featurizer_directory, epochs=2, update_pair=False
+    )
     with pytest.raises(FloatingPointError, match=r"Non-finite loss or gradient norm"):
         _run_script(training_config, monkeypatch, non_finite_loss_at_step=1)
     assert not (run_directory / TRAINING_STATE_FILENAME).exists()

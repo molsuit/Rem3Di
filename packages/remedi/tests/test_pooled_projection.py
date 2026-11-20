@@ -11,6 +11,7 @@ import pytest
 from remedi.embedding import MaceMeanConfig, MaceMeanProjectionConfig
 from remedi.embedding.projection import PooledProjection, fit_pooled_projection
 from remedi.model.checkpoint import ARCHITECTURE_FILENAME, ENCODER_WEIGHT_FILES
+from testing import write_stand_in_featurizer
 
 
 def _values(count: int = 500) -> np.ndarray:
@@ -53,7 +54,10 @@ def test_fitting_refuses_bad_input() -> None:
 def test_the_projection_identity_covers_the_projection_file(tmp_path: Path) -> None:
     model_dir = tmp_path / "checkpoint"
     model_dir.mkdir()
-    (model_dir / ARCHITECTURE_FILENAME).write_text("mace_config: {model_path: null}\n")
+    featurizer = write_stand_in_featurizer(tmp_path / "featurizer")
+    (model_dir / ARCHITECTURE_FILENAME).write_text(
+        f"mace_config: {{model_path: {featurizer}}}\n"
+    )
     for filename in ENCODER_WEIGHT_FILES:
         (model_dir / filename).write_bytes(filename.encode())
     first, second = tmp_path / "first.npz", tmp_path / "second.npz"

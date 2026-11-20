@@ -28,6 +28,7 @@ from remedi.model.checkpoint import (
     DESCRIPTOR_IDENTITY_FILES,
     load_checkpoint,
 )
+from remedi.model.featurizer.export_format import featurizer_identity
 from remedi.training.data.sample import MoleculeCollator, Sample
 from remedi.training.data.training_dataset import (
     TrainingMoleculeDataset,
@@ -237,11 +238,6 @@ class MaceMeanProjectionCalculator(MaceMeanCalculator):
         return self.projection.dimension
 
 
-#: The identity of the MACE model when the yaml names none: ``MaceConfig``
-#: then loads mace-torch's MACE-OFF medium download.
-DEFAULT_MACE_MODEL = "mace-off-medium (mace-torch default)"
-
-
 class _CheckpointEmbeddingConfig(BaseModel):
     """What both descriptors of a checkpoint directory share."""
 
@@ -253,7 +249,7 @@ class _CheckpointEmbeddingConfig(BaseModel):
     model_dir: Path
     batch_size: int = 64
     device: Literal["cuda", "cpu"] = "cuda"
-    # Optional override for the MACE foundation-model path baked into the
+    # Optional override for the exported MACE featurizer directory baked into the
     # checkpoint config (which is absolute and machine-specific). Set this when
     # running a checkpoint on a different machine than it was trained on.
     mace_model_path: Path | None = None
@@ -267,16 +263,17 @@ class _CheckpointEmbeddingConfig(BaseModel):
         """sha256 over what decides the descriptor, computed once and memoised.
 
         The architecture yaml and the encoder weights
-        (:data:`~remedi.model.checkpoint.DESCRIPTOR_IDENTITY_FILES`) and the MACE
-        model file the calculator loads (``mace_model_path`` if set, else the
-        path the yaml names; the MACE-OFF medium default when neither does).
+        (:data:`~remedi.model.checkpoint.DESCRIPTOR_IDENTITY_FILES`) and the
+        exported MACE featurizer the calculator loads (``mace_model_path`` if set,
+        else the directory the yaml names; :func:`featurizer_identity`).
         ``batch_size`` and ``device`` change nothing about the matrix and must
         not force a re-embedding, while two checkpoints under one ``name`` must
         never share embeddings.
 
         Raises:
             FileNotFoundError: if ``model_dir`` lacks one of the identity files,
-                or the MACE model file does not exist.
+                or the featurizer directory is not an exported featurizer.
+            ValueError: if neither the yaml nor ``mace_model_path`` names one.
         """
         if self.checkpoint_sha256 is None:
             self.checkpoint_sha256 = self._hash_checkpoint()
@@ -297,20 +294,18 @@ class _CheckpointEmbeddingConfig(BaseModel):
         return digest.hexdigest()
 
     def _mace_model_identity(self) -> str:
-        """sha256 of the MACE model file the calculator will load."""
+        """The identity of the exported MACE featurizer the calculator will load."""
         mace_model_path = self.mace_model_path
         if mace_model_path is None:
             architecture = read_yaml(Path(self.model_dir) / ARCHITECTURE_FILENAME)
             named = ((architecture or {}).get("mace_config") or {}).get("model_path")
-            mace_model_path = None if named is None else Path(named)
-        if mace_model_path is None:
-            return DEFAULT_MACE_MODEL
-        if not mace_model_path.is_file():
-            raise FileNotFoundError(
-                f"the MACE model {mace_model_path} of {self.name!r} does not exist; "
-                "set mace_model_path to the local copy"
-            )
-        return sha256_of_file(mace_model_path)
+            if named is None:
+                raise ValueError(
+                    f"the architecture of {self.name!r} names no MACE featurizer; "
+                    "set mace_model_path"
+                )
+            mace_model_path = Path(named)
+        return featurizer_identity(mace_model_path)
 
 
 class RemediConfig(_CheckpointEmbeddingConfig):

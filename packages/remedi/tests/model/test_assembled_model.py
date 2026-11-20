@@ -1,6 +1,7 @@
 """End-to-end checks of the assembled Rem3Di encoder with on-the-fly MACE.
 
-Uses MACE-OFF23 medium on the CPU: the descriptor is rotation invariant, the
+Uses MACE-OFF23 medium (exported; ``mace_off_featurizer_directory``) on the CPU:
+the descriptor is rotation invariant, the
 chiral (pseudoscalar) embedding flips sign under a mirror image, and a
 molecule's descriptor does not depend on what it is batched with.
 """
@@ -26,8 +27,6 @@ from remedi.model.pair_block import PairTransition
 from remedi.model.preprocessing.preprocessing import PreprocessorWithAtomicEmbedding
 from remedi.training.data.sample import Sample
 from remedi_data.yaml_io import yaml_text
-
-MACE_OFF_MEDIUM = Path.home() / ".cache" / "mace" / "MACE-OFF23_medium.model"
 
 # CHFClBr: a single stereocentre, so its mirror image is the other enantiomer.
 CHIRAL_MOLECULE = Atoms(
@@ -92,10 +91,8 @@ def _architecture(
 
 
 @pytest.fixture(scope="module")
-def mace_off_medium() -> Path:
-    if not MACE_OFF_MEDIUM.exists():
-        pytest.skip(f"{MACE_OFF_MEDIUM} is missing")
-    return MACE_OFF_MEDIUM
+def mace_off_medium(mace_off_featurizer_directory: Path) -> Path:
+    return mace_off_featurizer_directory
 
 
 @pytest.fixture(scope="module")
@@ -254,7 +251,7 @@ def test_calculator_runs_mace_on_the_requested_device(
     data = architecture.model_dump(mode="json")
     data["mace_config"]["device"] = "cuda"
     data["mace_config"]["enable_cueq"] = True
-    data["mace_config"]["model_path"] = "/nonexistent/MACE-OFF23_medium.model"
+    data["mace_config"]["model_path"] = "/nonexistent/mace_off23_medium"
     (tmp_path / ARCHITECTURE_FILENAME).write_text(yaml.safe_dump(data))
     save_checkpoint(model, tmp_path)
 
@@ -267,7 +264,7 @@ def test_calculator_runs_mace_on_the_requested_device(
     featurizer = calculator._model.preprocessor.mace_featurizer
     assert isinstance(featurizer, MaceFeaturizer)
     assert next(featurizer.parameters()).device.type == "cpu"
-    assert featurizer.layout == "mul_ir"  # no cuequivariance on the CPU
+    assert not featurizer.use_kernels  # cuequivariance's naive method on the CPU
     np.testing.assert_allclose(
         embedded, _descriptors(model, [_sample(CHIRAL_MOLECULE)]).numpy(), atol=1e-5
     )

@@ -414,3 +414,13 @@ def write_ten_structure_dataset(directory: Path, frames: Sequence[Atoms]) -> Pat
         targets=np.linspace(0.0, 1.0, len(ACHIRAL_TEN_SMILES)).reshape(-1, 1),
         structures=frames,
     )
+
+
+def write_stand_in_featurizer(directory: Path, content: bytes = b"featurizer") -> Path:
+    """A directory holding the two files of an exported MACE featurizer
+    (``featurizer.yaml``, ``weights.pt``) with stand-in bytes: enough for the
+    descriptor identities, which hash them, not for loading."""
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "featurizer.yaml").write_bytes(b"stand-in: " + content + b"\n")
+    (directory / "weights.pt").write_bytes(content)
+    return directory

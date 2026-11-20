@@ -3,10 +3,10 @@
 Three subcommands:
 
 ``benchmark``
-    MACE-POLAR node features per ~5250-atom batch, float32 + cuequivariance, of two
-    batch sets of real pretraining structures: "small" (random PCQM4Mv2 molecules)
-    and "large" (GEOM-drugs molecules of 60 to 120 atoms), eager or compiled
-    (``--mode``). One JSON line per batch set goes to ``<output_dir>/timings.jsonl``,
+    MACE-POLAR node features per ~5250-atom batch, float32 + cuequivariance's kernels,
+    of two batch sets of real pretraining structures: "small" (random PCQM4Mv2
+    molecules) and "large" (GEOM-drugs molecules of 60 to 120 atoms), eager or
+    compiled (``--mode``), computing in the ``--layout`` given. One JSON line per batch set goes to ``<output_dir>/timings.jsonl``,
     the features of each set's first batch (flat atom order) to
     ``features_<mode>_<set>.npy``. The batches depend on the datasets and seeds
     only, so the benchmark of another revision (``featurizer.sh --baseline``) runs on
@@ -36,8 +36,8 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from remedi.configuration.mace_config import MaceConfig
-from remedi.model.featurizer import MaceFeaturizer
+from remedi.model.featurizer import MaceFeaturizer, load_featurizer
+from remedi.model.featurizer.layers import COMPUTE_LAYOUT
 from remedi.training.data.sample import MoleculeCollator, Sample
 from remedi.training.data.training_dataset import (
     TrainingMoleculeDataset,
@@ -49,6 +49,7 @@ SMOKE_TEMPLATE = REPOSITORY / "configs" / "training" / "drug_like_small"
 ATOMS_PER_BATCH = 5250  # drug_like_small: max_atoms_per_batch
 BATCHES_PER_SET = 4
 MODES = ("eager", "compiled")
+LAYOUTS = ("mul_ir", "ir_mul")
 
 
 # ---------------------------------------------------------------- benchmark
@@ -160,18 +161,15 @@ def benchmark(arguments: argparse.Namespace) -> None:
     if not torch.cuda.is_available():
         raise RuntimeError("the benchmark needs a CUDA device")
     arguments.output_dir.mkdir(parents=True, exist_ok=True)
-    config = MaceConfig.model_validate(
-        {
-            "model_path": arguments.model_path,
-            "device": "cuda",
-            "dtype": "float32",
-            "enable_cueq": True,
-        }
+    featurizer = load_featurizer(
+        arguments.model_path,
+        device=torch.device("cuda"),
+        dtype=torch.float32,
+        use_kernels=True,
+        layout=arguments.layout,
     )
-    features = _features_function(
-        config.build_featurizer(), compiled=arguments.mode == "compiled"
-    )
-    collate = MoleculeCollator(cutoff=config.r_max)
+    features = _features_function(featurizer, compiled=arguments.mode == "compiled")
+    collate = MoleculeCollator(cutoff=featurizer.r_max)
     device = torch.device("cuda")
     sets = {
         "small": _batch_set(arguments.pcqm4mv2, 1, 10_000, seed=0),
@@ -190,6 +188,7 @@ def benchmark(arguments: argparse.Namespace) -> None:
         )
         record = {
             "mode": arguments.mode,
+            "layout": arguments.layout,
             "set": set_name,
             "gpu": torch.cuda.get_device_name(),
             **_batch_description(collated),
@@ -332,6 +331,7 @@ def _benchmark_summary(directory: Path, baseline_directory: Path | None) -> str:
             [
                 record["set"],
                 record["mode"],
+                record.get("layout", "-"),
                 f"{record['median_ms']:.1f}",
                 f"{record['peak_memory_gib']:.2f}",
                 f"{np.mean(record['neighbor_pairs']) / 1e3:.0f}k",
@@ -345,6 +345,7 @@ def _benchmark_summary(directory: Path, baseline_directory: Path | None) -> str:
     header = [
         "set",
         "mode",
+        "layout",
         "median ms",
         "peak GiB",
         "pairs",
@@ -402,7 +403,14 @@ def main() -> None:
 
     benchmark_parser = subcommands.add_parser("benchmark")
     benchmark_parser.add_argument("--mode", choices=MODES, required=True)
-    benchmark_parser.add_argument("--model_path", type=Path, required=True)
+    benchmark_parser.add_argument(
+        "--model_path",
+        type=Path,
+        required=True,
+        help="the exported MACE-POLAR featurizer (scripts/export_mace_featurizer.py)",
+    )
+    # The layout the cuequivariance operations compute in (the features are mul_ir).
+    benchmark_parser.add_argument("--layout", choices=LAYOUTS, default=COMPUTE_LAYOUT)
     benchmark_parser.add_argument("--pcqm4mv2", type=Path, required=True)
     benchmark_parser.add_argument("--geom_drugs", type=Path, required=True)
     benchmark_parser.add_argument("--output_dir", type=Path, required=True)
@@ -410,7 +418,9 @@ def main() -> None:
     benchmark_parser.set_defaults(run=benchmark)
 
     smoke_parser = subcommands.add_parser("smoke-config")
-    smoke_parser.add_argument("--model_path", type=Path, required=True)
+    smoke_parser.add_argument(
+        "--model_path", type=Path, required=True, help="the exported featurizer"
+    )
     smoke_parser.add_argument("--pcqm4mv2", type=Path, required=True)
     smoke_parser.add_argument("--geom_drugs", type=Path, required=True)
     smoke_parser.add_argument("--output_base", type=Path, required=True)

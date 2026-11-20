@@ -259,7 +259,7 @@ def test_mace_per_layer_irreps_checked_against_mace(monkeypatch):
         lambda self: [Irreps("128x0e+128x1o"), Irreps("128x0e")],
     )
     data = _build_minimal_regression_config().model_dump(mode="json")
-    data["mace_config"] = {"device": "cpu"}
+    data["mace_config"] = {"model_path": "/featurizers/stand_in", "device": "cpu"}
     RegressionArchitectureConfig.model_validate(data)  # matches: fine
 
     data["embedding_preprocess_config"]["mace_per_layer_irreps"] = ["64x0e"]

@@ -74,3 +74,7 @@ write_report  # remedi/latent_evaluation/mace_invariant_stats.py
 # --- Public API without an in-repository caller -----------------------------------------------
 _.embed_atoms  # RemediCalculator: embed molecules that are not in a dataset
 registered_kinds  # remedi_eval.framework.plotting: lists the plotter registry
+
+# --- Called by cuequivariance, not by name in this repository ---------------------------------
+_.__lt__  # model/featurizer/layers.py E3nnOrderedO3: cue sorts irreps with it
+_.iterator  # model/featurizer/layers.py E3nnOrderedO3: cue enumerates irreps with it

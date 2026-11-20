@@ -1,26 +1,22 @@
 from collections.abc import Iterable
 
-import torch
 from e3nn.o3 import Irreps
 
 
-def mace_per_layer_irreps(mace_model: torch.nn.Module) -> list[Irreps]:
-    """The irreps each MACE message-passing layer (product stack) emits, in order."""
-    return [
-        Irreps(str(product.linear.__dict__["irreps_out"]))
-        for product in mace_model.products  # type: ignore[union-attr]
-    ]
+def irreps_from_text(text: str) -> Irreps:
+    """e3nn irreps of a string such as ``"128x0e+128x1o"``."""
+    irreps = Irreps(text)
+    if not isinstance(irreps, Irreps):  # e3nn types its constructor as a union
+        raise TypeError(f"{text!r} is not irreps")
+    return irreps
 
 
 def concatenate_irreps(irreps: Iterable[Irreps]) -> Irreps:
     """The irreps of the concatenated features (blocks kept in order, not merged)."""
-    concatenated = Irreps()
-    for block in irreps:
-        concatenated = concatenated + block
-    return concatenated
+    return irreps_from_text("+".join(str(block) for block in irreps if len(block)))
 
 
-def get_invariant_indices(irreps: Irreps) -> Irreps:
+def get_invariant_indices(irreps: Irreps) -> tuple[list[int], Irreps]:
     """
     Gets the slices for all irreps indices, and only returns those with degree 0
     """
@@ -36,11 +32,11 @@ def get_invariant_indices(irreps: Irreps) -> Irreps:
     index_list = slices_to_index_list(
         slices=invariant_slices, sequence_length=total_dim
     )
-    return index_list, Irreps(out_irrep)
+    return index_list, irreps_from_text("+".join(str(block) for block in out_irrep))
 
 
 def get_equivariant_irreps(irreps: Irreps):
-    irreps = Irreps(irreps)  # normalise input
+    irreps = irreps_from_text(str(irreps))  # normalise input
     filtered = [
         (mul, ir)
         for mul, ir in irreps  # keep l>0

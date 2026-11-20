@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import importlib.util
 import json
-import os
 import sys
 from pathlib import Path
 
@@ -21,14 +20,6 @@ from remedi.training.data.mixture import DatasetComponent
 from remedi.training.data.sample import MoleculeCollator, Sample
 
 SCRIPT = Path(__file__).resolve().parents[3] / "scripts" / "featurizer_gpu_checks.py"
-MACE_OFF_MEDIUM = Path.home() / ".cache" / "mace" / "MACE-OFF23_medium.model"
-# The smoke template's architecture names MACE-POLAR-1-M's irreps.
-MACE_POLAR = Path(
-    os.environ.get(
-        "MACE_POLAR_MODEL_PATH",
-        "/dais/u/wedigs/graph_electrostatics/MACE-POLAR-1-M.model",
-    )
-)
 
 
 @pytest.fixture(scope="module")
@@ -53,12 +44,10 @@ def _sample(name: str) -> Sample:
     )
 
 
-def test_benchmark_features_are_the_featurizers(checks):
-    if not MACE_OFF_MEDIUM.exists():
-        pytest.skip(f"{MACE_OFF_MEDIUM} is missing")
+def test_benchmark_features_are_the_featurizers(checks, mace_off_featurizer_directory):
     featurizer = MaceConfig.model_validate(
         {
-            "model_path": MACE_OFF_MEDIUM,
+            "model_path": mace_off_featurizer_directory,
             "device": "cpu",
             "dtype": "float64",
             "enable_cueq": False,
@@ -82,6 +71,7 @@ def _write_benchmark(directory: Path, mode: str, value: float) -> None:
     directory.mkdir()
     record = {
         "mode": mode,
+        "layout": "mul_ir",
         "set": "small",
         "gpu": "test GPU",
         "median_ms": 10.0 * value,
@@ -131,16 +121,15 @@ def test_summary_compares_the_benchmark_with_a_baseline_and_shows_the_smoke_run(
         line for line in printed.splitlines() if line.strip().startswith("small")
     )
     cells = [cell.strip() for cell in benchmark_row.split("|")]
-    assert cells[1:3] == ["compiled", "15.0"]
-    assert cells[8:11] == ["10.0", "1.50", "1.0"]
-    assert cells[11] == "5.00e-01 (5.0e-01 rel)"
+    assert cells[1:4] == ["compiled", "mul_ir", "15.0"]
+    assert cells[9:12] == ["10.0", "1.50", "1.0"]
+    assert cells[12] == "5.00e-01 (5.0e-01 rel)"
     smoke_row = printed.strip().splitlines()[-1].split("|")
     assert [cell.strip() for cell in smoke_row] == ["50", "60", "20", "0.33", "nan"]
 
 
-def test_smoke_config_validates(checks, tmp_path):
-    if not MACE_POLAR.exists():
-        pytest.skip(f"{MACE_POLAR} is missing (set MACE_POLAR_MODEL_PATH)")
+def test_smoke_config_validates(checks, tmp_path, mace_polar_featurizer_directory):
+    """The smoke template's architecture names MACE-POLAR-1-M's irreps."""
     from remedi.configuration.training_config import PretrainingConfig
     from remedi_data.yaml_io import read_model
 
@@ -152,7 +141,7 @@ def test_smoke_config_validates(checks, tmp_path):
         "Arguments",
         (),
         {
-            "model_path": MACE_POLAR,
+            "model_path": mace_polar_featurizer_directory,
             "pcqm4mv2": datasets["pcqm4mv2"],
             "geom_drugs": datasets["geom_drugs"],
             "output_base": tmp_path / "runs",

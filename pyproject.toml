@@ -14,6 +14,12 @@ members = [
     "preparers/qm9or",
 ]
 
+[tool.uv]
+default-groups = ["dev", "mace"]
+
+[tool.uv.sources]
+mace-torch = { git = "https://github.com/steffen-wedig/mace.git", rev = "3b7adce92a8499efd50b3cf578031f73d3fecc3c" }
+
 [[tool.uv.index]]
 # CUDA 13.2 build: torch >= 2.15 ships only cu13x wheels, and these carry sm_100 for the B200
 # nodes. The DAIS driver (580, CUDA 13.0) runs them through minor-version compatibility.
@@ -57,6 +63,12 @@ markers = [
 pythonpath = ["tests/support"]
 
 [dependency-groups]
+# mace-torch (the fork's POLAR branch) for scripts/export_mace_featurizer.py and the
+# reference tests against the full model; remedi itself runs without it
+# (`uv sync --no-group mace` for an environment without it).
+mace = [
+    "mace-torch",
+]
 dev = [
     # Declared vs imported dependencies of every member (tests/integration/test_declared_dependencies.py).
     "deptry",
