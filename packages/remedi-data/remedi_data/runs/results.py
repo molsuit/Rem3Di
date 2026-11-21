@@ -28,9 +28,9 @@ class EvalResult(BaseModel, ABC):
     re-stat the directory.
 
     Data-bearing subclasses (:class:`TableResult`, :class:`ArrayResult`) also
-    implement ``load`` so artifacts round-trip from disk — this is what lets the
-    decoupled plotter registry re-render figures offline without re-running the
-    eval. Figure / chemiscope artifacts are terminal (no ``load``).
+    implement ``load`` so artifacts round-trip from disk — this is what lets a
+    later analysis read a run's numbers without re-running the eval. Figure /
+    chemiscope artifacts are terminal (no ``load``).
     """
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
@@ -50,7 +50,6 @@ class EvalResult(BaseModel, ABC):
 class ChemiscopeResult(EvalResult):
     result_type: Literal["chemiscope"] = "chemiscope"
     data: dict[str, Any]
-    compresslevel: int = 9
 
     def serialize_to(self, directory: Path) -> dict[str, Any]:
         output_path = directory / self.file_name
@@ -58,10 +57,7 @@ class ChemiscopeResult(EvalResult):
 
         if ".gz" in output_path.suffixes:
             with gzip.open(
-                output_path,
-                mode="wt",
-                encoding="utf-8",
-                compresslevel=self.compresslevel,
+                output_path, mode="wt", encoding="utf-8", compresslevel=9
             ) as file:
                 json.dump(self.data, file)
         else:
@@ -100,22 +96,18 @@ class ArrayResult(EvalResult):
     """One or more named numpy arrays persisted as a compressed ``.npz``.
 
     Used for plot-input data (e.g. projection coordinates + colors, similarity
-    distributions) so the plotter registry can re-render from disk.
+    distributions) so a later analysis can read them back from disk.
     """
 
     result_type: Literal["array"] = "array"
     arrays: dict[str, np.ndarray]
-    compressed: bool = True
 
     def serialize_to(self, directory: Path) -> dict[str, Any]:
         output_path = directory / self.file_name
         output_path.parent.mkdir(parents=True, exist_ok=True)
         # ty matches `**dict` against savez's named `allow_pickle: bool` param —
         # a false positive; the values are all ndarrays.
-        if self.compressed:
-            np.savez_compressed(output_path, **self.arrays)  # ty: ignore[invalid-argument-type]
-        else:
-            np.savez(output_path, **self.arrays)  # ty: ignore[invalid-argument-type]
+        np.savez_compressed(output_path, **self.arrays)  # ty: ignore[invalid-argument-type]
         return self._manifest_entry()
 
     @classmethod

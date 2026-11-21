@@ -7,8 +7,7 @@ partition, targets and task kind come from :mod:`remedi_eval.protocol`;
 from the task kind, fitting on train (valid drives early stopping where
 applicable) and predicting valid and test in one call, keeps those
 predictions (:mod:`remedi_eval.predictions`), and scores the test fold with
-the spec's headline metric. :func:`score_predictions` re-scores a predictions
-file through the same code.
+the spec's headline metric.
 
 Results are pydantic :class:`BenchmarkResultRow` objects.
 """
@@ -37,10 +36,9 @@ from remedi_eval.predictions import (
     CellPredictions,
     PredictedFold,
     PredictionsMetadata,
-    check_predictions,
     learner_identity,
 )
-from remedi_eval.protocol import Benchmark, Partition, TaskKind
+from remedi_eval.protocol import Partition, TaskKind
 
 
 class BenchmarkResultRow(BaseModel):
@@ -322,36 +320,6 @@ def evaluate_cell(
             cell.class_names,
         )
     return CellEvaluation(rows=rows, predictions=predictions, report=report)
-
-
-def score_predictions(
-    predictions: CellPredictions, benchmark: Benchmark
-) -> list[BenchmarkResultRow]:
-    """Score a predictions file on its benchmark exactly as the panel scored it.
-
-    Labels come from the benchmark (transforms applied), the metric is its
-    headline metric.
-
-    Raises:
-        PredictionsError: if the predictions do not belong to the benchmark
-            (:func:`check_predictions`).
-    """
-    partition = check_predictions(predictions, benchmark)
-    metric = benchmark.headline_metric
-    te = partition.test
-    test_stereoisomers = (
-        benchmark.stereoisomers().iloc[te] if is_pairwise(metric) else None
-    )
-    _, test_predictions = predictions.of_fold(PredictedFold.test)
-    scores = _score_test_fold(
-        benchmark.task_kind,
-        metric,
-        benchmark.targets(te),
-        test_predictions,
-        benchmark.target_columns,
-        test_stereoisomers,
-    )
-    return _result_rows(scores, predictions.metadata, metric, partition)
 
 
 def discover_benchmarks(root: Path) -> list[tuple[Path, DatasetSpec]]:

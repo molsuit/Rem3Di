@@ -132,38 +132,6 @@ class Structures:
             np.zeros((0, 3)), np.zeros(0), np.zeros(1, dtype=np.int64)
         )
 
-    @classmethod
-    def concatenate(cls, parts: Sequence[Structures]) -> Structures:
-        """The structures of ``parts`` in order, as one block.
-
-        Raises:
-            ValueError: if some parts carry charges and multiplicities and
-                others do not.
-        """
-        if not parts:
-            return cls.empty()
-        offsets = np.cumsum([0] + [int(part.ptr[-1]) for part in parts[:-1]])
-        ptr = np.concatenate(
-            [[0]]
-            + [
-                part.ptr[1:] + offset
-                for part, offset in zip(parts, offsets, strict=True)
-            ]
-        )
-        per_structure: dict[str, np.ndarray | None] = {}
-        for name in ("total_charge", "multiplicity"):
-            values = [getattr(part, name) for part in parts]
-            present = [value for value in values if value is not None]
-            if present and len(present) != len(values):
-                raise ValueError(f"only some parts carry {name}")
-            per_structure[name] = np.concatenate(present) if present else None
-        return cls.from_arrays(
-            np.concatenate([part.positions for part in parts]),
-            np.concatenate([part.atomic_numbers for part in parts]),
-            ptr,
-            **per_structure,
-        )
-
     def with_charges(
         self, total_charge: ArrayLike, multiplicity: ArrayLike
     ) -> Structures:

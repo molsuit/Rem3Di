@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pickle
 import tracemalloc
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 
 import numpy as np
@@ -33,6 +33,13 @@ def random_structures(
     )
 
 
+def concatenate_structures(parts: Sequence[Structures]) -> Structures:
+    """The structures of ``parts`` in order, as one block (test fixtures only)."""
+    return Structures.from_frames(
+        [part.frame(index) for part in parts for index in range(len(part))]
+    )
+
+
 def parts_of(structures: Structures, part_size: int) -> list[Structures]:
     return [
         structures.slice(start, start + part_size)
@@ -57,7 +64,7 @@ def test_records_keep_their_order_across_parts_with_mixed_atom_counts(
     tmp_path: Path,
 ) -> None:
     # One-atom and 300-atom structures interleaved, split into uneven parts.
-    structures = Structures.concatenate(
+    structures = concatenate_structures(
         [
             random_structures(1, seed, atoms=(1, 2) if seed % 2 else (299, 300))
             for seed in range(30)

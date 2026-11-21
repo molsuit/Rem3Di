@@ -103,7 +103,7 @@ def prepare(record: StructureRecord, smiles_filter=FILTER, limits=LIMITS):
 # ------------------------------------------------------------ Structures
 
 
-def test_structures_slice_take_concatenate_and_npz(tmp_path: Path) -> None:
+def test_structures_slice_take_and_npz(tmp_path: Path) -> None:
     frames = [
         (np.array([6, 1]), np.arange(6.0).reshape(2, 3)),
         (np.array([8]), np.ones((1, 3))),
@@ -118,14 +118,10 @@ def test_structures_slice_take_concatenate_and_npz(tmp_path: Path) -> None:
     assert taken.atomic_numbers.tolist() == [7, 1, 1, 6, 1]
     sliced = packed.slice(1, 3)
     assert sliced.ptr.tolist() == [0, 1, 4]
-    joined = Structures.concatenate([packed.slice(0, 1), sliced])
-    assert np.array_equal(joined.positions, packed.positions)
-    assert joined.ptr.tolist() == packed.ptr.tolist()
     packed.save_npz(tmp_path / "frames.npz")
     loaded = Structures.load_npz(tmp_path / "frames.npz")
     assert np.array_equal(loaded.positions, packed.positions)
     assert packed.to_atoms()[2].get_chemical_symbols() == ["N", "H", "H"]
-    assert len(Structures.concatenate([])) == 0
     with pytest.raises(ValueError, match="ptr"):
         Structures.from_arrays(np.zeros((2, 3)), np.zeros(2), np.array([1, 2]))
 

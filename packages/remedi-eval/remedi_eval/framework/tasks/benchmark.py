@@ -22,9 +22,7 @@ can be computed later without refitting.
 
 A multiclass cell also carries a :class:`MulticlassReport`; this task is what
 serialises it, under ``benchmark/<dataset_id>/<descriptor>__<learner name>/`` as
-``per_class.csv``, ``confusion_matrix.csv`` and ``confusion_matrix.npz``. The
-npz is the plot input: :mod:`framework.builtin_plotters` registers a
-row-normalised heatmap for the ``confusion_matrix`` artifact kind.
+``per_class.csv`` and ``confusion_matrix.csv``.
 """
 
 from __future__ import annotations
@@ -41,7 +39,6 @@ from pydantic import BaseModel, Field, field_validator
 
 from remedi_data.format import DatasetSpec, structures_identity
 from remedi_data.runs.results import (
-    ArrayResult,
     EvalResult,
     PydanticResult,
     TableResult,
@@ -349,14 +346,13 @@ def _multiclass_artifacts(
     learner_name: str,
     split_column: str,
 ) -> list[EvalResult]:
-    """The three per-cell artifacts of a multiclass cell's report.
+    """The two per-cell artifacts of a multiclass cell's report.
 
     They land under
     ``benchmark/<dataset_id>/<descriptor>__<learner name>/<split column>/`` so
     one panel run can hold a report per cell without any of them colliding. The
-    confusion-matrix CSV is the human-readable form (a leading ``true_class``
-    column, one column per predicted class); the npz is the machine-readable
-    one the heatmap plotter re-renders from.
+    confusion-matrix CSV carries a leading ``true_class`` column and one column
+    per predicted class.
     """
     out_rel = (
         Path("benchmark")
@@ -370,13 +366,4 @@ def _multiclass_artifacts(
     return [
         TableResult(file_name=out_rel / "per_class.csv", frame=report.per_class),
         TableResult(file_name=out_rel / "confusion_matrix.csv", frame=confusion_frame),
-        ArrayResult(
-            file_name=out_rel / "confusion_matrix.npz",
-            arrays={
-                "confusion_matrix": report.confusion_matrix,
-                # The display names, not the integer indices: they are what the
-                # registered heatmap plotter labels its axes with.
-                "labels": np.asarray(names, dtype=np.str_),
-            },
-        ),
     ]

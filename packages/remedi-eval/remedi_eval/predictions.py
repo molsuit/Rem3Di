@@ -14,7 +14,8 @@ predictions for the validation and the test fold of that cell's single fit:
 
 There is no ``y_true``: a scorer reads the labels from the dataset (transforms
 applied), so the panel's own cells and outside producers (a fine-tuned model)
-share one scoring path (:func:`remedi_eval.benchmark.cells.score_predictions`).
+share one scoring path (:func:`check_predictions` for the fold bookkeeping,
+then the scoring helpers of :mod:`remedi_eval.benchmark.cells`).
 The panel also keeps ``predictions/index.csv``, one row per file.
 """
 

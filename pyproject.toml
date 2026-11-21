@@ -107,7 +107,6 @@ ignore_decorators = [
     "@computed_field",
     "@field_serializer",
     "@model_serializer",
-    "@register_plotter",
     "@pytest.fixture",
     "@property",
     "@cached_property",

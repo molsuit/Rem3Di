@@ -67,13 +67,10 @@ pretraining_padded_collate_fn  # training/data/sample.py
 paired_sample_collate_fn
 
 # --- Latent-space analysis helpers kept for future analyses -------------------------------------
-_cluster_label_str  # remedi_eval/framework/tasks/descriptor_analysis/analysis_tasks.py
-get_descriptor_channel_distribution  # .../descriptor_analysis/capacity_diagnostic.py
 write_report  # remedi/latent_evaluation/mace_invariant_stats.py
 
 # --- Public API without an in-repository caller -----------------------------------------------
 _.embed_atoms  # RemediCalculator: embed molecules that are not in a dataset
-registered_kinds  # remedi_eval.framework.plotting: lists the plotter registry
 
 # --- Called by cuequivariance, not by name in this repository ---------------------------------
 _.__lt__  # model/featurizer/layers.py E3nnOrderedO3: cue sorts irreps with it
