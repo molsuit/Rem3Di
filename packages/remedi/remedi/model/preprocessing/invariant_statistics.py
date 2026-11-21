@@ -14,9 +14,6 @@ from itertools import islice
 
 import torch
 
-from remedi.model.preprocessing.atomic_descriptor_preprocessor import (
-    PrecomputedInvariantNormalization,
-)
 from remedi.model.preprocessing.preprocessing import PreprocessorWithAtomicEmbedding
 from remedi.training.data.sample import Sample
 
@@ -89,16 +86,14 @@ def ensure_invariant_statistics(
 ) -> InvariantStatistics | None:
     """Estimate and set the normalisation statistics unless they are in place.
 
-    Returns the estimated statistics, or None when nothing was done: the
-    normalisation is not the precomputed kind, or already has its statistics
-    (set before, or loaded from a checkpoint).
+    Returns the estimated statistics, or None when nothing was done because the
+    normalisation already has its statistics (set before, or loaded from a
+    checkpoint).
 
     Raises:
         ValueError: see :func:`estimate_invariant_statistics`.
     """
     normalization = preprocessor.atomic_preprocessor.invariant_normalization
-    if not isinstance(normalization, PrecomputedInvariantNormalization):
-        return None
     if normalization.statistics_known:
         return None
     statistics = estimate_invariant_statistics(

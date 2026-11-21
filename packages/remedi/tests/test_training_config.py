@@ -124,12 +124,6 @@ def test_the_noise_kind_is_chosen_in_the_config(tmp_path: Path) -> None:
         _pretraining_config(tmp_path, noise={"kind": "fixed", "level": 0.0})
 
 
-def test_vicreg_and_the_single_noise_level_are_gone(tmp_path: Path) -> None:
-    for removed in ({"vicreg": {"enabled": False}}, {"noise_level": 0.3}):
-        with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
-            _pretraining_config(tmp_path, **removed)
-
-
 def test_fixed_noise_levels_are_all_the_level() -> None:
     levels = FixedNoiseLevelConfig(level=0.3).sample(4, device="cpu")
     assert torch.equal(levels, torch.full((4,), 0.3))

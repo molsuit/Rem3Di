@@ -170,86 +170,6 @@ class PrecomputedInvariantNormalization(nn.Module):
         return x
 
 
-class OnTheFlyInvariantNormalization(nn.Module):
-    def __init__(
-        self,
-        invariant_dimension: int,
-        eps: float = 1e-6,
-        momentum: float = 0.1,
-        warmup_batches: int = 1000,
-    ):
-        super().__init__()
-        self.eps = eps
-        self.momentum = momentum
-        self.warmup_batches = warmup_batches
-
-        self.register_buffer("running_mean", torch.zeros(invariant_dimension))
-        self.register_buffer("running_var", torch.ones(invariant_dimension))
-        self.register_buffer("num_batches_tracked", torch.tensor(0, dtype=torch.long))
-        self.register_buffer("frozen", torch.tensor(False))
-
-    def _update_running_stats(self, x: torch.Tensor, padding_mask: torch.Tensor | None):
-        with torch.no_grad():
-            # x: (B, N, D), padding_mask: (B, N), True = padded
-            if padding_mask is not None:
-                valid = ~padding_mask.bool()
-                if not valid.any():
-                    return
-                x_valid = x[valid]  # (num_valid, D)
-            else:
-                x_valid = x.reshape(-1, x.size(-1))
-
-            if x_valid.numel() == 0:
-                return
-
-            batch_mean = x_valid.mean(dim=0)
-            batch_var = x_valid.var(dim=0, unbiased=False)
-
-            # Match the buffer dtype (float32) when the MACE features are
-            # float64: ``copy_`` casts implicitly; in-place ``lerp_`` does not
-            # and would raise on a dtype mismatch.
-            batch_mean = batch_mean.to(self.running_mean.dtype)
-            batch_var = batch_var.to(self.running_var.dtype)
-            if self.num_batches_tracked == 0:
-                self.running_mean.copy_(batch_mean)
-                self.running_var.copy_(batch_var)
-            else:
-                self.running_mean.lerp_(batch_mean, self.momentum)
-                self.running_var.lerp_(batch_var, self.momentum)
-
-            self.num_batches_tracked += 1
-            if self.num_batches_tracked >= self.warmup_batches:
-                self.frozen.fill_(True)
-
-    def forward(
-        self, x: torch.Tensor, padding_mask: torch.Tensor | None = None
-    ) -> torch.Tensor:
-        # x: (B, N, D)
-        if self.training and not bool(self.frozen):
-            self._update_running_stats(x, padding_mask)
-
-        mean = self.running_mean.view(1, 1, -1)
-        # Floor the variance so a channel with (near-)zero running variance —
-        # common early in warmup on low-diversity batches — can't produce a
-        # tiny std that amplifies inputs to overflow/NaN. eps is a hard floor,
-        # not just an additive nudge.
-        std = self.running_var.clamp_min(self.eps).sqrt().view(1, 1, -1)
-
-        x_norm = (x - mean) / std
-
-        if padding_mask is not None:
-            # True = padded → zero out normalized values there
-            mask = ~padding_mask.bool()  # (B, N)
-            x_norm = x_norm * mask.unsqueeze(-1)  # (B, N, D)
-
-        return x_norm
-
-
-InvariantNormalization = (
-    OnTheFlyInvariantNormalization | PrecomputedInvariantNormalization
-)
-
-
 class AtomicDescriptorPreprocessor(nn.Module):
     """
     Pretreats the calculated embeddings:
@@ -270,7 +190,7 @@ class AtomicDescriptorPreprocessor(nn.Module):
     def __init__(
         self,
         preprocess_config: EmbeddingPreprocessConfig,
-        invariant_normalization: InvariantNormalization,
+        invariant_normalization: PrecomputedInvariantNormalization,
         selected_channel_indices: list[int] | None = None,
     ):
         super().__init__()

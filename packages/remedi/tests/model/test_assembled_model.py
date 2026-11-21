@@ -24,6 +24,9 @@ from remedi.embedding.calculator import RemediCalculator
 from remedi.model.checkpoint import ARCHITECTURE_FILENAME, save_checkpoint
 from remedi.model.featurizer import MaceFeaturizer, pad_molecules
 from remedi.model.pair_block import PairTransition
+from remedi.model.preprocessing.invariant_statistics import (
+    ensure_invariant_statistics,
+)
 from remedi.model.preprocessing.preprocessing import PreprocessorWithAtomicEmbedding
 from remedi.training.data.sample import Sample
 from remedi_data.yaml_io import yaml_text
@@ -57,11 +60,6 @@ def _architecture(
                 "pseudoscalar_dimension": 8,
                 "chiral_embedding_dimension": 8,
                 "mace_layer_indices": [0],
-                "invariant_normalization_config": {
-                    "kind": "on_the_fly_normalization",
-                    "momentum": 0.1,
-                    "warm_up_batches": 1,
-                },
             },
             "encoder_config": {
                 "N_layers": 2,
@@ -100,10 +98,28 @@ def architecture(mace_off_medium: Path) -> EncoderOnlyArchitectureConfig:
     return _architecture(mace_off_medium)
 
 
+def _build_with_statistics(architecture: EncoderOnlyArchitectureConfig):
+    """The model with its invariant normalisation statistics estimated from a
+    few molecules, as the training scripts do before training: the precomputed
+    normalisation refuses to run without them."""
+    built = architecture.build()
+    batch = built.preprocessor.molecule_collator()(
+        [
+            _sample(CHIRAL_MOLECULE),
+            _sample(molecule("CH3CH2OH")),
+            _sample(molecule("H2O")),
+        ]
+    )
+    ensure_invariant_statistics(
+        built.preprocessor, [batch], max_batches=1, device="cpu"
+    )
+    return built
+
+
 @pytest.fixture(scope="module")
 def model(architecture):
     torch.manual_seed(0)
-    built = architecture.build()
+    built = _build_with_statistics(architecture)
     # The pair bias and the pair transition output are zero-initialised;
     # randomise them so the pair representation actually reaches the descriptor.
     for module in built.modules():
@@ -183,7 +199,9 @@ def test_float32_chiral_embedding_matches_float64(mace_off_medium: Path):
     1e-5 of the float64 one on float64 MACE features (float32 MACE features
     themselves differ by ~5e-6)."""
     torch.manual_seed(0)
-    model = _architecture(mace_off_medium, dtype="float64").build().eval()
+    model = _build_with_statistics(
+        _architecture(mace_off_medium, dtype="float64")
+    ).eval()
     preprocessor = model.preprocessor
     assert isinstance(preprocessor, PreprocessorWithAtomicEmbedding)
     batch = preprocessor.molecule_collator()(
@@ -223,7 +241,9 @@ def test_descriptor_is_batch_independent(model):
 def test_float64_mace_runs(mace_off_medium: Path):
     # Regression: build() cast the whole model with .float(), including MACE,
     # whose input dtype then no longer matched.
-    model = _architecture(mace_off_medium, dtype="float64").build().eval()
+    model = _build_with_statistics(
+        _architecture(mace_off_medium, dtype="float64")
+    ).eval()
     assert model.preprocessor.mace_featurizer.dtype == torch.float64
     # Only MACE runs in float64; the trained preprocessing is float32.
     assert {

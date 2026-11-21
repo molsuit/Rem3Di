@@ -46,8 +46,6 @@ MolecularDifferenceRegressor  # model/molecule_difference_regressor.py
 MultiHeadSelfAttention  # model/multihead_self_attention.py
 PairCrossAttentionBlock  # model/pair_block.py
 FusedMultiHeadRegression  # model/regression_models.py
-OddMLP  # alternative output MLP of ChiralEmbeddingModel (commented-out use)
-_.d_cutoff  # GeometricPreprocessor
 chiral_difference_loss  # training/regression_training.py, enantiomer-difference losses (CMRT work)
 direct_difference_loss
 BaseMultitaskLoss

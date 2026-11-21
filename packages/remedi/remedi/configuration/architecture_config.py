@@ -3,7 +3,6 @@ from enum import Enum
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Literal, Self
 
-import torch
 import torch.nn as nn
 from e3nn.o3 import Irreps
 from pydantic import ConfigDict, Field, model_validator
@@ -12,10 +11,7 @@ from remedi.configuration.config_utils import IrrepType, StrictBaseModel
 from remedi.configuration.mace_config import MaceConfig
 from remedi.model.checkpoint import ARCHITECTURE_FILENAME
 from remedi.model.pooling import AttnPool, MeanPool, PMAAggregator
-from remedi.model.preprocessing.radial_basis_functions import (
-    BesselBasisFunctions,
-    GaussianBasisFunctions,
-)
+from remedi.model.preprocessing.radial_basis_functions import GaussianBasisFunctions
 from remedi.training.data.sample import MoleculeCollator
 from remedi.utils.model_utils import concatenate_irreps, get_invariant_indices
 from remedi_data.yaml_io import read_yaml
@@ -23,11 +19,14 @@ from remedi_data.yaml_io import read_yaml
 if TYPE_CHECKING:
     from remedi.model.preprocessing.atomic_descriptor_preprocessor import (
         AtomicDescriptorPreprocessor,
+        PrecomputedInvariantNormalization,
     )
     from remedi.model.preprocessing.geometric_preprocessor import (
         PairDistanceMatrixGeometricPreprocessor,
     )
-    from remedi.model.preprocessing.preprocessing import Preprocessor
+    from remedi.model.preprocessing.preprocessing import (
+        PreprocessorWithAtomicEmbedding,
+    )
     from remedi.model.regression_models import MultiTaskRegressionModel
     from remedi.model.remedi_model import REM3DIModel
 
@@ -162,9 +161,13 @@ class RegressionHeadConfig(StrictBaseModel):
 
 
 class PrecomputedInvariantNormalizationConfig(StrictBaseModel):
+    """The only invariant normalisation: statistics estimated once before
+    training (``ensure_invariant_statistics``) and saved with the checkpoint.
+    They must not move, because they define the denoising target."""
+
     kind: Literal["precomputed_normalization"] = "precomputed_normalization"
 
-    def build(self, invariant_dimension: int) -> nn.Module:
+    def build(self, invariant_dimension: int) -> "PrecomputedInvariantNormalization":
         from remedi.model.preprocessing.atomic_descriptor_preprocessor import (
             PrecomputedInvariantNormalization,
         )
@@ -174,35 +177,13 @@ class PrecomputedInvariantNormalizationConfig(StrictBaseModel):
         )
 
 
-class OnTheFlyInvariantNormalizationConfig(StrictBaseModel):
-    kind: Literal["on_the_fly_normalization"] = "on_the_fly_normalization"
-    momentum: float
-    warm_up_batches: int
-
-    def build(self, invariant_dimension: int) -> nn.Module:
-        from remedi.model.preprocessing.atomic_descriptor_preprocessor import (
-            OnTheFlyInvariantNormalization,
-        )
-
-        return OnTheFlyInvariantNormalization(
-            invariant_dimension=invariant_dimension,
-            momentum=self.momentum,
-            warmup_batches=self.warm_up_batches,
-        )
-
-
-InvNormConfig = Annotated[
-    PrecomputedInvariantNormalizationConfig | OnTheFlyInvariantNormalizationConfig,
-    Field(discriminator="kind"),
-]
-
-
 class EmbeddingPreprocessConfig(StrictBaseModel):
     model_config = ConfigDict(extra="forbid", arbitrary_types_allowed=True)
 
     # Irreps emitted by each MACE message-passing layer (product stack), in
     # order. Filled from the architecture's MaceConfig (and checked against it
-    # when given); required when the model consumes precomputed embeddings.
+    # when given); set explicitly only by a config without a mace_config, which
+    # describes the encoder and the decoder but builds no model.
     # The full input irreps are their concatenation (`input_irreps`).
     mace_per_layer_irreps: list[IrrepType] | None = None
     # Subset of MACE message-passing layers to use. None = all layers.
@@ -213,7 +194,7 @@ class EmbeddingPreprocessConfig(StrictBaseModel):
     # Chiral (pseudoscalar) embedding of the equivariant features, preceded by
     # an RMS norm of the l=1 blocks. Off: only the invariants are used.
     pseudoscalars: bool = True
-    invariant_normalization_config: InvNormConfig = (
+    invariant_normalization_config: PrecomputedInvariantNormalizationConfig = (
         PrecomputedInvariantNormalizationConfig()
     )
 
@@ -321,60 +302,17 @@ class EmbeddingPreprocessConfig(StrictBaseModel):
         _, irreps = get_invariant_indices(self.input_irreps)
         return irreps
 
-    def _slice_stats_to_selection(self, stats: torch.Tensor) -> torch.Tensor:
-        """Slice precomputed (full-invariant) stats down to the channels
-        corresponding to the selected layers' invariants.
-
-        Accepts the user-supplied tensor sized either to
-        `selected_invariant_dimension` (already sliced) or to
-        `invariant_irreps.dim` (full invariants — gets sliced here).
-        """
-        full_dimension = self.invariant_irreps.dim
-        selected_dimension = self.selected_invariant_dimension
-        last = stats.shape[-1]
-        if last == selected_dimension:
-            return stats
-        if last != full_dimension:
-            raise ValueError(
-                f"Precomputed stats trailing dim {last} matches neither the "
-                f"selected invariant dim ({selected_dimension}) nor the full "
-                f"invariant dim ({full_dimension})."
-            )
-
-        # The slice indices in *invariant-only* coordinates.
-        selected = self._selected_channels(
-            [
-                get_invariant_indices(layer_irreps)[1].dim
-                for layer_irreps in self.per_layer_irreps
-            ]
-        )
-        index_tensor = torch.tensor(selected, dtype=torch.long, device=stats.device)
-        return stats.index_select(-1, index_tensor)
-
-    def build(
-        self,
-        mean_atomic_embedding: torch.Tensor | None = None,
-        std_atomic_embedding: torch.Tensor | None = None,
-    ) -> "AtomicDescriptorPreprocessor":
+    def build(self) -> "AtomicDescriptorPreprocessor":
+        """The preprocessor, without normalisation statistics: the training
+        scripts estimate them afterwards (``ensure_invariant_statistics``), or
+        they come from a checkpoint."""
         from remedi.model.preprocessing.atomic_descriptor_preprocessor import (
             AtomicDescriptorPreprocessor,
-            PrecomputedInvariantNormalization,
         )
 
-        selected_invariant_dimension = self.selected_invariant_dimension
         invariant_normalization = self.invariant_normalization_config.build(
-            invariant_dimension=selected_invariant_dimension
+            invariant_dimension=self.selected_invariant_dimension
         )
-
-        if (
-            isinstance(invariant_normalization, PrecomputedInvariantNormalization)
-            and mean_atomic_embedding is not None
-            and std_atomic_embedding is not None
-        ):
-            invariant_normalization.set_stats(
-                mean=self._slice_stats_to_selection(mean_atomic_embedding),
-                std=self._slice_stats_to_selection(std_atomic_embedding),
-            )
 
         return AtomicDescriptorPreprocessor(
             preprocess_config=self,
@@ -510,33 +448,22 @@ class GlobalAggregatorConfig(StrictBaseModel):
 
 
 class GaussianBasisConfig(StrictBaseModel):
+    """The only radial basis of the pair geometry: Gaussians spaced over the
+    cutoff. ``kind`` stays so the existing yamls keep validating."""
+
     kind: Literal["gaussian"] = "gaussian"
 
-    def build(self, N_radial_basis_functions: int, distance_cutoff: float) -> nn.Module:
+    def build(
+        self, N_radial_basis_functions: int, distance_cutoff: float
+    ) -> GaussianBasisFunctions:
         return GaussianBasisFunctions(N_radial_basis_functions, distance_cutoff)
-
-
-class BesselBasisConfig(StrictBaseModel):
-    kind: Literal["bessel"] = "bessel"
-    eps: float = 1e-8
-
-    def build(self, N_radial_basis_functions: int, distance_cutoff: float) -> nn.Module:
-        return BesselBasisFunctions(
-            N_radial_basis_functions, distance_cutoff, eps=self.eps
-        )
-
-
-BasisFunctionConfig = Annotated[
-    GaussianBasisConfig | BesselBasisConfig,
-    Field(discriminator="kind"),
-]
 
 
 class RelativeDistancePositionalEncodingConfig(StrictBaseModel):
     N_radial_basis_functions: int
     distance_cutoff: float
     d_projection: int
-    basis_function_config: BasisFunctionConfig = GaussianBasisConfig()
+    basis_function_config: GaussianBasisConfig = GaussianBasisConfig()
 
     def build(self) -> "PairDistanceMatrixGeometricPreprocessor":
         from remedi.model.preprocessing.geometric_preprocessor import (
@@ -550,19 +477,22 @@ class RelativeDistancePositionalEncodingConfig(StrictBaseModel):
         return PairDistanceMatrixGeometricPreprocessor(
             radial_basis=radial_basis,
             N_radial_basis_functions=self.N_radial_basis_functions,
-            distance_cutoff=self.distance_cutoff,
             d_projection=self.d_projection,
         )
 
 
 @dataclass
 class EncoderDecoderBundle:
-    preprocessor: "Preprocessor"
+    preprocessor: "PreprocessorWithAtomicEmbedding"
     encoder: nn.Module
     decoder: nn.Module
 
 
 class _BaseArchitectureConfig(StrictBaseModel):
+    # The MACE model the preprocessor runs on the atoms. Every model needs one;
+    # None describes the encoder and the decoder alone (their widths and the
+    # irreps come from `embedding_preprocess_config.mace_per_layer_irreps`), so
+    # that the compile checks can build them without loading MACE.
     mace_config: MaceConfig | None = None
     embedding_preprocess_config: EmbeddingPreprocessConfig
     encoder_config: EncoderConfig
@@ -641,30 +571,26 @@ class _BaseArchitectureConfig(StrictBaseModel):
             with_regression_targets=with_regression_targets,
         )
 
-    def _build_preprocessor(
-        self,
-        mean_atomic_embedding: torch.Tensor | None = None,
-        std_atomic_embedding: torch.Tensor | None = None,
-    ) -> "Preprocessor":
+    def _build_preprocessor(self) -> "PreprocessorWithAtomicEmbedding":
         """Atomic and geometric preprocessors in float32; the MACE featurizer in
-        the dtype its MaceConfig asks for."""
+        the dtype its MaceConfig asks for.
+
+        Raises:
+            ValueError: if there is no ``mace_config``.
+        """
         from remedi.model.preprocessing.preprocessing import (
-            Preprocessor,
             PreprocessorWithAtomicEmbedding,
         )
 
-        atomic = self.embedding_preprocess_config.build(
-            mean_atomic_embedding, std_atomic_embedding
-        ).float()
-        geometric = self.positional_encoding_config.build().float()
-        if self.mace_config is not None:
-            return PreprocessorWithAtomicEmbedding(
-                mace_featurizer=self.mace_config.build_featurizer(),
-                atomic_preprocessor=atomic,
-                geometric_preprocessor=geometric,
+        if self.mace_config is None:
+            raise ValueError(
+                f"{type(self).__name__}.build needs a mace_config: the "
+                "preprocessor computes the atoms' MACE features itself."
             )
-        return Preprocessor(
-            atomic_preprocessor=atomic, geometric_preprocessor=geometric
+        return PreprocessorWithAtomicEmbedding(
+            mace_featurizer=self.mace_config.build_featurizer(),
+            atomic_preprocessor=self.embedding_preprocess_config.build().float(),
+            geometric_preprocessor=self.positional_encoding_config.build().float(),
         )
 
     def _build_encoder(self) -> nn.Module:
@@ -674,22 +600,13 @@ class _BaseArchitectureConfig(StrictBaseModel):
 
     def _build_preprocessor_and_encoder(
         self,
-        mean_atomic_embedding: torch.Tensor | None,
-        std_atomic_embedding: torch.Tensor | None,
-        *,
-        requires_mace: bool,
-    ) -> tuple["Preprocessor", nn.Module]:
+    ) -> tuple["PreprocessorWithAtomicEmbedding", nn.Module]:
         """What every architecture builds: the preprocessor and the encoder.
 
         Raises:
-            ValueError: if ``requires_mace`` and there is no ``mace_config``.
+            ValueError: if there is no ``mace_config``.
         """
-        if requires_mace and self.mace_config is None:
-            raise ValueError(f"{type(self).__name__}.build requires mace_config")
-        return (
-            self._build_preprocessor(mean_atomic_embedding, std_atomic_embedding),
-            self._build_encoder(),
-        )
+        return self._build_preprocessor(), self._build_encoder()
 
 
 class EncoderOnlyArchitectureConfig(_BaseArchitectureConfig):
@@ -699,7 +616,6 @@ class EncoderOnlyArchitectureConfig(_BaseArchitectureConfig):
     def from_encoder_yaml(
         cls,
         directory: str | Path,
-        trained: bool = True,
         mace_device: str | None = None,
         mace_model_path: Path | None = None,
     ) -> Self:
@@ -714,16 +630,15 @@ class EncoderOnlyArchitectureConfig(_BaseArchitectureConfig):
         device and (absolute, machine-specific) model path before validation,
         which already loads MACE to read its irreps.
         """
-        filename = ARCHITECTURE_FILENAME if trained else "architecture_config.yaml"
-        data = read_yaml(Path(directory) / filename)
+        data = read_yaml(Path(directory) / ARCHITECTURE_FILENAME)
         data.pop("decoder_config", None)
         data["kind"] = "encoder_only"
         if mace_device is not None or mace_model_path is not None:
             mace_data = data.get("mace_config")
             if mace_data is None:
                 raise ValueError(
-                    f"{Path(directory) / filename} has no mace_config to apply "
-                    "the MACE device / model path override to."
+                    f"{Path(directory) / ARCHITECTURE_FILENAME} has no mace_config "
+                    "to apply the MACE device / model path override to."
                 )
             if mace_device is not None:
                 mace_data["device"] = mace_device
@@ -731,16 +646,10 @@ class EncoderOnlyArchitectureConfig(_BaseArchitectureConfig):
                 mace_data["model_path"] = str(mace_model_path)
         return cls.model_validate(data)
 
-    def build(
-        self,
-        mean_atomic_embedding: torch.Tensor | None = None,
-        std_atomic_embedding: torch.Tensor | None = None,
-    ) -> "REM3DIModel":
+    def build(self) -> "REM3DIModel":
         from remedi.model.remedi_model import REM3DIModel
 
-        preprocessor, encoder = self._build_preprocessor_and_encoder(
-            mean_atomic_embedding, std_atomic_embedding, requires_mace=True
-        )
+        preprocessor, encoder = self._build_preprocessor_and_encoder()
         return REM3DIModel(preprocessor=preprocessor, encoder=encoder)
 
 
@@ -748,27 +657,8 @@ class EncoderDecoderArchitectureConfig(_BaseArchitectureConfig):
     kind: Literal["encoder_decoder"] = "encoder_decoder"
     decoder_config: DecoderConfig
 
-    @model_validator(mode="after")
-    def _denoising_target_is_fixed(self) -> Self:
-        """The decoder reconstructs the normalised invariants: their statistics
-        must not move during training."""
-        normalization = self.embedding_preprocess_config.invariant_normalization_config
-        if not isinstance(normalization, PrecomputedInvariantNormalizationConfig):
-            raise ValueError(
-                "An encoder_decoder architecture needs "
-                "invariant_normalization_config kind 'precomputed_normalization': "
-                "on-the-fly statistics would move the denoising target."
-            )
-        return self
-
-    def build(
-        self,
-        mean_atomic_embedding: torch.Tensor | None = None,
-        std_atomic_embedding: torch.Tensor | None = None,
-    ) -> EncoderDecoderBundle:
-        preprocessor, encoder = self._build_preprocessor_and_encoder(
-            mean_atomic_embedding, std_atomic_embedding, requires_mace=True
-        )
+    def build(self) -> EncoderDecoderBundle:
+        preprocessor, encoder = self._build_preprocessor_and_encoder()
         return EncoderDecoderBundle(
             preprocessor=preprocessor,
             encoder=encoder,
@@ -780,23 +670,16 @@ class RegressionArchitectureConfig(_BaseArchitectureConfig):
     kind: Literal["regression"] = "regression"
     regression_head_config: list[RegressionHeadConfig]
 
-    def build(
-        self,
-        mean_atomic_embedding: torch.Tensor | None = None,
-        std_atomic_embedding: torch.Tensor | None = None,
-    ) -> "MultiTaskRegressionModel":
-        """With a ``mace_config`` the preprocessor runs MACE on the fly from raw
-        atoms (supervised training from scratch — the only path that trains the
-        pseudoscalar preprocessor). Without one the model consumes precomputed
-        ``Sample.embeddings`` (described by ``mace_per_layer_irreps``)."""
+    def build(self) -> "MultiTaskRegressionModel":
+        """The preprocessor runs MACE on the fly from raw atoms (supervised
+        training from scratch — the only path that trains the pseudoscalar
+        preprocessor), so the config needs a ``mace_config``."""
         from remedi.model.regression_models import (
             MultitaskHeads,
             MultiTaskRegressionModel,
         )
 
-        preprocessor, encoder = self._build_preprocessor_and_encoder(
-            mean_atomic_embedding, std_atomic_embedding, requires_mace=False
-        )
+        preprocessor, encoder = self._build_preprocessor_and_encoder()
         heads = MultitaskHeads(
             regression_head_configs=self.regression_head_config,
             descriptor_flat_dimension=self.dimensions.descriptor_flat_dimension,

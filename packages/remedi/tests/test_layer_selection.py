@@ -101,21 +101,6 @@ def test_output_dim_is_the_selected_invariant_dimension(layer_indices):
     assert cfg.output_irreps_dim == cfg.selected_invariant_dimension
 
 
-def test_a_projection_is_no_longer_a_preprocessing_option():
-    """The preprocessor output is the denoising target: nothing learnable may
-    sit in its path (learned projections belong to the encoder and decoder)."""
-    with pytest.raises(ValueError, match="invariant_projection_config"):
-        EmbeddingPreprocessConfig.model_validate(
-            {
-                "mace_per_layer_irreps": [LAYER_IRREPS_STR],
-                "pseudoscalar_dimension": 0,
-                "chiral_embedding_dimension": 0,
-                "pseudoscalars": False,
-                "invariant_projection_config": {"kind": "linear", "output_dim": 4},
-            }
-        )
-
-
 # --------------------------------------------------------------------------- #
 # End-to-end forward                                                          #
 # --------------------------------------------------------------------------- #
@@ -209,31 +194,6 @@ def test_atomic_preprocessor_layer_slice_matches_manual():
     ).preprocessed_atomic_embeddings
 
     torch.testing.assert_close(out_sliced, out_manual)
-
-
-def test_stats_autoslice_from_full_invariants():
-    """build() should accept stats sized for the full invariants and slice
-    them down to the selected layer's channels."""
-    cfg = _make_config(layer_indices=[0])
-    full_inv_dim = cfg.invariant_irreps.dim  # 16 (both layers)
-    sel_inv_dim = cfg.selected_invariant_dimension  # 8 (first layer)
-    assert full_inv_dim == 16 and sel_inv_dim == 8
-
-    mean = torch.arange(full_inv_dim, dtype=torch.float64)
-    std = torch.ones(full_inv_dim, dtype=torch.float64) * 2.0
-    pre = cfg.build(mean_atomic_embedding=mean, std_atomic_embedding=std)
-
-    # Layer 0 invariant channels are the first 8.
-    expected_mean = mean[:sel_inv_dim].view(1, 1, sel_inv_dim)
-    expected_std = std[:sel_inv_dim].view(1, 1, sel_inv_dim)
-    torch.testing.assert_close(
-        pre.invariant_normalization.mean,
-        expected_mean.to(pre.invariant_normalization.mean.dtype),
-    )
-    torch.testing.assert_close(
-        pre.invariant_normalization.std,
-        expected_std.to(pre.invariant_normalization.std.dtype),
-    )
 
 
 # --------------------------------------------------------------------------- #

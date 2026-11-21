@@ -7,7 +7,6 @@ import torch
 from torch import nn
 
 from remedi.model.preprocessing.atomic_descriptor_preprocessor import (
-    OnTheFlyInvariantNormalization,
     PrecomputedInvariantNormalization,
 )
 from remedi.model.preprocessing.invariant_statistics import (
@@ -28,10 +27,10 @@ class _AtomicPreprocessor(nn.Module):
 class _Preprocessor(nn.Module):
     """Stands in for the MACE preprocessor: the raw invariants are the positions."""
 
-    def __init__(self, normalization: nn.Module | None = None) -> None:
+    def __init__(self) -> None:
         super().__init__()
         self.atomic_preprocessor = _AtomicPreprocessor(
-            normalization or PrecomputedInvariantNormalization(DIMENSION)
+            PrecomputedInvariantNormalization(DIMENSION)
         )
         self.batches_seen = 0
 
@@ -108,17 +107,6 @@ def test_loaded_statistics_count_as_set() -> None:
         ensure_invariant_statistics(reloaded, _batches(), max_batches=1, device="cpu")
         is None
     )
-
-
-def test_on_the_fly_normalisation_is_left_alone() -> None:
-    preprocessor = _Preprocessor(OnTheFlyInvariantNormalization(DIMENSION))
-    assert (
-        ensure_invariant_statistics(
-            preprocessor, _batches(), max_batches=1, device="cpu"
-        )
-        is None
-    )
-    assert preprocessor.batches_seen == 0
 
 
 def test_statistics_need_atoms_and_finite_values() -> None:
