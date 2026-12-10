@@ -16,35 +16,35 @@ descriptors:
   - name: rac
     parts:
       - kind: table_file
-        file: /dais/u/wedigs/tmc_polymerization_dataset/outputs/benchmarks/rac.csv
+        file: /dais/u/wedigs/tmc_polymerization_dataset/datasets/polymerization/outputs/benchmarks/rac.csv
         file_key_column: complex_id
   # The 29 descriptors of Meraz et al.: 7 from the bond graph, 22 from the
   # geometry and the DFT single point.
   - name: codessa29
     parts:
       - kind: table_file
-        file: /dais/u/wedigs/tmc_polymerization_dataset/outputs/benchmarks/codessa29.csv
+        file: /dais/u/wedigs/tmc_polymerization_dataset/datasets/polymerization/outputs/benchmarks/codessa29.csv
         file_key_column: complex_id
   - name: codessa29_graph
     parts:
       - kind: table_file
-        file: /dais/u/wedigs/tmc_polymerization_dataset/outputs/benchmarks/codessa29.csv
+        file: /dais/u/wedigs/tmc_polymerization_dataset/datasets/polymerization/outputs/benchmarks/codessa29.csv
         file_key_column: complex_id
         columns: [n_atoms, rel_n_N, rel_n_Cl, wiener, kier_shape_3, aic0, balaban_j]
   - name: codessa29_geometry_dft
     parts:
       - kind: table_file
-        file: /dais/u/wedigs/tmc_polymerization_dataset/outputs/benchmarks/codessa29.csv
+        file: /dais/u/wedigs/tmc_polymerization_dataset/datasets/polymerization/outputs/benchmarks/codessa29.csv
         file_key_column: complex_id
         exclude_columns: [n_atoms, rel_n_N, rel_n_Cl, wiener, kier_shape_3, aic0, balaban_j]
   - name: codessa29_geometry_dft_and_rac
     parts:
       - kind: table_file
-        file: /dais/u/wedigs/tmc_polymerization_dataset/outputs/benchmarks/codessa29.csv
+        file: /dais/u/wedigs/tmc_polymerization_dataset/datasets/polymerization/outputs/benchmarks/codessa29.csv
         file_key_column: complex_id
         exclude_columns: [n_atoms, rel_n_N, rel_n_Cl, wiener, kier_shape_3, aic0, balaban_j]
       - kind: table_file
-        file: /dais/u/wedigs/tmc_polymerization_dataset/outputs/benchmarks/rac.csv
+        file: /dais/u/wedigs/tmc_polymerization_dataset/datasets/polymerization/outputs/benchmarks/rac.csv
         file_key_column: complex_id
   # References without any structure information: what the ligand family and
   # the reaction conditions alone predict, and size plus metal.

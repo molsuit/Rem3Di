@@ -20,8 +20,8 @@ settings:
   workers: 4
 sources:
   - kind: tmc_polymerization
-    structures: /dais/u/wedigs/tmc_polymerization_dataset/outputs/benchmarks/rank0.extxyz
-    labels_file: /dais/u/wedigs/tmc_polymerization_dataset/outputs/benchmarks/labels.csv
+    structures: /dais/u/wedigs/tmc_polymerization_dataset/datasets/polymerization/outputs/benchmarks/rank0.extxyz
+    labels_file: /dais/u/wedigs/tmc_polymerization_dataset/datasets/polymerization/outputs/benchmarks/labels.csv
     folds:
       fold_count: 5
       repeats: 3
