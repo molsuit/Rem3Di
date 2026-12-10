@@ -247,6 +247,7 @@ def test_a_written_ensemble_table_is_valid(
         ("relative_energy", 2, 0.1, "falls with the rank"),
         ("conformer_source", 0, "invented", "conformer_source has values"),
         ("source_structure_id", 1, 5, "not consecutive rows"),
+        ("source_structure_id", 0, 100, "in increasing source_structure_id order"),
     ],
 )
 def test_invariant_11_reports_a_broken_ensemble_table(

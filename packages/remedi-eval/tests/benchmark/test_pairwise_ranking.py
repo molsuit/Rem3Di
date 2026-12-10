@@ -14,11 +14,17 @@ import pandas as pd
 import pytest
 
 from remedi_data.format import EvalMetric
-from remedi_eval.benchmark.cells import BenchmarkCell, evaluate_cell
+from remedi_eval.benchmark.cells import (
+    BenchmarkCell,
+    cell_folds,
+    evaluate_cell,
+    molecule_partition,
+)
+from remedi_eval.benchmark.conformers import SingleConformer
 from remedi_eval.benchmark.learners import LinearLearner
 from remedi_eval.benchmark.pairwise import pair_ranking_accuracy
-from remedi_eval.descriptors import DescriptorMatrix, ProducerRecord
-from remedi_eval.protocol import Partition
+from remedi_eval.descriptors import ProducerRecord
+from remedi_eval.protocol import ConformerGroups, Partition
 
 MISSING = pd.NA
 
@@ -150,6 +156,8 @@ def test_pairwise_cell_end_to_end() -> None:
     )
     Y = np.array(y, dtype=float).reshape(-1, 1)
     X = np.array(feature, dtype=float).reshape(-1, 1)
+    # Every conformer row is a structure of its own, as in the dataset table.
+    groups = ConformerGroups.one_row_per_molecule(len(X))
 
     # Constitutions 0,1 -> train; 2,3 -> test; no val rows needed by Ridge.
     partition = Partition(
@@ -168,13 +176,18 @@ def test_pairwise_cell_end_to_end() -> None:
     evaluation = evaluate_cell(
         LinearLearner(ridge_alpha=0.01),
         "regression",
-        partition,
-        DescriptorMatrix(name="score_oracle", identity="oracle", values=X),
-        Y,
+        cell_folds(
+            SingleConformer().prepare(X, groups),
+            molecule_partition(partition, groups),
+            groups.molecule_key,
+            Y,
+        ),
+        "score_oracle",
+        "oracle",
         ["docking_top_score"],
         cell,
         ProducerRecord(package="tests", version="0"),
-        stereoisomers=stereoisomers,
+        test_stereoisomers=stereoisomers.iloc[partition.test],
     )
     (row,) = evaluation.rows
     assert row.metric_name == "pair-ranking-accuracy"

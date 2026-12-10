@@ -416,8 +416,11 @@ def _conformer_order_problems(table: pd.DataFrame) -> list[str]:
     rank = table["conformer_rank"].to_numpy()
     energy = table["relative_energy"].to_numpy(dtype=float)
     starts = np.flatnonzero(np.append(True, molecule[1:] != molecule[:-1]))
-    if len(np.unique(molecule)) != len(starts):
-        return ["11: the conformers of a source_structure_id are not consecutive rows"]
+    if not (np.diff(molecule[starts]) > 0).all():
+        return [
+            "11: the conformers of a source_structure_id are not consecutive rows "
+            "in increasing source_structure_id order"
+        ]
     problems: list[str] = []
     sizes = np.diff(np.append(starts, len(table)))
     expected_rank = np.arange(len(table)) - np.repeat(starts, sizes)
@@ -443,7 +446,8 @@ def _check_conformer_ensembles(table: pd.DataFrame, spec: DatasetSpec) -> list[s
     """Invariant 11: the rows of a ``conformer_ensemble`` dataset.
 
     The conformers of one molecule (``source_structure_id``) are consecutive
-    rows in rank order, 0 … n-1; ``relative_energy`` is 0 at rank 0 and never
+    rows in rank order, 0 … n-1, and the molecules follow each other in
+    increasing ``source_structure_id`` order; ``relative_energy`` is 0 at rank 0 and never
     falls with the rank; ``conformer_source`` holds a known value; and the
     stereoisomer, every label and every split column are constant within a
     molecule, so that a molecule is scored once whatever its conformer count.

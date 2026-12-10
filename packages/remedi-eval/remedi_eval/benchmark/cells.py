@@ -1,13 +1,17 @@
-"""Scoring one benchmark cell: (dataset, descriptor, learner) on one partition.
+"""Scoring one benchmark cell: (dataset, descriptor, conformer strategy,
+learner) on one partition.
 
 The framework's ``benchmark_panel`` task
 (:mod:`remedi_eval.framework.tasks.benchmark`) composes these into a panel. The
-partition, targets and task kind come from :mod:`remedi_eval.protocol`;
-:func:`evaluate_cell` dispatches to the matching ``Learner.fit_predict_*``
-from the task kind, fitting on train (valid drives early stopping where
-applicable) and predicting valid and test in one call, keeps those
-predictions (:mod:`remedi_eval.predictions`), and scores the test fold with
-the spec's headline metric.
+partition, targets and task kind come from :mod:`remedi_eval.protocol`, the
+rows of every molecule from the cell's conformer strategy
+(:mod:`remedi_eval.benchmark.conformers`); :func:`cell_folds` joins them into
+the three folds of a cell. :func:`evaluate_cell` dispatches to the matching
+``Learner.fit_predict_*`` from the task kind, fitting on train (valid drives
+early stopping where applicable) and predicting valid and test in one call,
+keeps those predictions (:mod:`remedi_eval.predictions`), and scores the test
+fold with the spec's headline metric. Everything is fitted and scored per
+molecule, whatever the number of rows a molecule has.
 
 Results are pydantic :class:`BenchmarkResultRow` objects.
 """
@@ -22,7 +26,8 @@ import pandas as pd
 from pydantic import BaseModel
 
 from remedi_data.format import DatasetSpec, EvalMetric, TaskType, discover_datasets
-from remedi_eval.benchmark.learners import Learner
+from remedi_eval.benchmark.conformers import MoleculeRows
+from remedi_eval.benchmark.learners import ConformerObjective, Fold, Learner
 from remedi_eval.benchmark.metrics import (
     MulticlassReport,
     class_display_names,
@@ -31,14 +36,13 @@ from remedi_eval.benchmark.metrics import (
 )
 from remedi_eval.benchmark.pairwise import pair_ranking_accuracy
 from remedi_eval.descriptors.embeddings_file import ProducerRecord
-from remedi_eval.descriptors.matrix import DescriptorMatrix
 from remedi_eval.predictions import (
     CellPredictions,
     PredictedFold,
     PredictionsMetadata,
     learner_identity,
 )
-from remedi_eval.protocol import Partition, TaskKind
+from remedi_eval.protocol import ConformerGroups, Partition, TaskKind
 
 
 class BenchmarkResultRow(BaseModel):
@@ -46,6 +50,9 @@ class BenchmarkResultRow(BaseModel):
 
     dataset_id: str
     descriptor_name: str
+    # The conformer strategy's unique ``name``: how the molecule's conformers
+    # entered the fit.
+    conformer_strategy: str
     # The learner config's unique ``name`` (two configs of one kind differ
     # here) and its model family.
     learner_name: str
@@ -71,7 +78,8 @@ class BenchmarkCell:
     """What identifies one scored cell, beyond the descriptor and the learner.
 
     ``structures_sha256`` identifies the data the cell was fitted on and lands
-    in its predictions file. ``n_classes`` / ``class_names`` are the multiclass
+    in its predictions file, like the conformer strategy's name and identity.
+    ``n_classes`` / ``class_names`` are the multiclass
     labelling the benchmark spec declares (:class:`LabelColumn`). They carry no
     identity — they only say how the cell's per-class report and prediction
     columns are shaped and headed — and both are ``None`` for every other task
@@ -84,8 +92,75 @@ class BenchmarkCell:
     metric: EvalMetric
     split_column: str
     seed: int
+    conformer_strategy: str = "single"
+    conformer_strategy_identity: str | None = None
     n_classes: int | None = None
     class_names: tuple[str, ...] | None = None
+
+
+@dataclass(frozen=True)
+class CellFolds:
+    """The three folds of one cell and what its molecules are called.
+
+    The folds' labels are ``(molecules, target columns)``. ``keys`` holds the
+    molecule keys of every fold (:attr:`ConformerGroups.molecule_key`), in the
+    folds' molecule order; predictions are written under them.
+    """
+
+    train: Fold
+    valid: Fold
+    test: Fold
+    keys: Partition
+    objective: ConformerObjective
+
+    def labels(self) -> np.ndarray:
+        """The labels of every molecule of the cell."""
+        return np.concatenate([self.train.labels, self.valid.labels, self.test.labels])
+
+
+def molecule_partition(partition: Partition, groups: ConformerGroups) -> Partition:
+    """``partition`` (structure ids, rows of the dataset) as molecule indices.
+
+    A molecule is in the fold of its rows, which is one fold because split
+    columns are constant within a molecule. ``groups`` must be the groups of
+    every row of the dataset.
+    """
+    return Partition(
+        split_column=partition.split_column,
+        train=groups.molecules_of(partition.train),
+        valid=groups.molecules_of(partition.valid),
+        test=groups.molecules_of(partition.test),
+    )
+
+
+def cell_folds(
+    rows: MoleculeRows,
+    molecules: Partition,
+    molecule_key: np.ndarray,
+    molecule_targets: np.ndarray,
+) -> CellFolds:
+    """One strategy's rows cut into the folds of ``molecules``.
+
+    ``molecules`` holds molecule indices (:func:`molecule_partition`);
+    ``molecule_key`` and ``molecule_targets`` (``(molecules, target columns)``)
+    have one entry per molecule of the dataset.
+    """
+    selections = {
+        "train": molecules.train,
+        "valid": molecules.valid,
+        "test": molecules.test,
+    }
+    return CellFolds(
+        **{
+            name: rows.fold(selected, molecule_targets[selected])
+            for name, selected in selections.items()
+        },
+        keys=Partition(
+            split_column=molecules.split_column,
+            **{name: molecule_key[selected] for name, selected in selections.items()},
+        ),
+        objective=rows.objective,
+    )
 
 
 @dataclass
@@ -115,6 +190,7 @@ class BenchmarkFailure(BaseModel):
 
     dataset_id: str
     descriptor_name: str | None = None
+    conformer_strategy: str | None = None
     learner_name: str | None = None
     error: str
 
@@ -162,31 +238,28 @@ def prediction_columns(
 
 
 def predict_cell(
-    learner: Learner,
-    kind: TaskKind,
-    partition: Partition,
-    X: np.ndarray,
-    Y: np.ndarray,
-    cell: BenchmarkCell,
+    learner: Learner, kind: TaskKind, folds: CellFolds, cell: BenchmarkCell
 ) -> np.ndarray:
     """One fit on train (early-stopped on valid), predicting valid and test.
 
-    ``(n_valid + n_test, n_prediction_columns)``: the valid rows, then the test
-    rows. Regression and binary fit a fresh learner per target column;
-    multilabel is one call over every column; multiclass predicts class
-    probabilities.
+    ``(valid + test molecules, n_prediction_columns)``: the valid molecules,
+    then the test molecules. Regression and binary fit a fresh learner per
+    target column; multilabel is one call over every column; multiclass
+    predicts class probabilities.
     """
-    tr, va, te = partition.train, partition.valid, partition.test
-    X_predict = X[np.concatenate([va, te])]
-    seed = cell.seed
+    train, valid = folds.train, folds.valid
+    predicted = Fold.concatenate([folds.valid, folds.test])
+    seed, objective = cell.seed, folds.objective
     if kind == "multilabel":
-        return learner.fit_predict_multilabel(
-            X[tr], Y[tr], X[va], Y[va], X_predict, seed
-        )
+        return learner.fit_predict_multilabel(train, valid, predicted, seed, objective)
     if kind == "multiclass":
-        y = Y[:, 0]
         return learner.fit_predict_multiclass(
-            X[tr], y[tr], X[va], y[va], X_predict, multiclass_count(cell, Y), seed
+            train.with_labels(train.labels[:, 0]),
+            valid.with_labels(valid.labels[:, 0]),
+            predicted,
+            multiclass_count(cell, folds.labels()),
+            seed,
+            objective,
         )
     fit_predict = (
         learner.fit_predict_regression
@@ -195,8 +268,14 @@ def predict_cell(
     )
     return np.stack(
         [
-            fit_predict(X[tr], Y[tr, column], X[va], Y[va, column], X_predict, seed)
-            for column in range(Y.shape[1])
+            fit_predict(
+                train.with_labels(train.labels[:, column]),
+                valid.with_labels(valid.labels[:, column]),
+                predicted,
+                seed,
+                objective,
+            )
+            for column in range(train.labels.shape[1])
         ],
         axis=1,
     )
@@ -243,12 +322,13 @@ def _result_rows(
     scores: list[_Score],
     metadata: PredictionsMetadata,
     metric: EvalMetric,
-    partition: Partition,
+    keys: Partition,
 ) -> list[BenchmarkResultRow]:
     return [
         BenchmarkResultRow(
             dataset_id=metadata.dataset_id,
             descriptor_name=metadata.descriptor_name,
+            conformer_strategy=metadata.conformer_strategy,
             learner_name=metadata.learner_name,
             learner_kind=metadata.learner_kind,
             target_col=score.target_col,
@@ -256,8 +336,8 @@ def _result_rows(
             metric_value=float(score.value),
             split_column=metadata.split_column,
             seed=metadata.seed,
-            n_train=len(partition.train),
-            n_val=len(partition.valid),
+            n_train=len(keys.train),
+            n_val=len(keys.valid),
             n_test=score.n_test,
         )
         for score in scores
@@ -267,54 +347,55 @@ def _result_rows(
 def evaluate_cell(
     learner: Learner,
     kind: TaskKind,
-    partition: Partition,
-    descriptor: DescriptorMatrix,
-    Y: np.ndarray,
+    folds: CellFolds,
+    descriptor_name: str,
+    descriptor_identity: str,
     col_names: list[str],
     cell: BenchmarkCell,
     producer: ProducerRecord,
-    stereoisomers: pd.DataFrame | None = None,
+    test_stereoisomers: pd.DataFrame | None = None,
 ) -> CellEvaluation:
-    """Evaluate one (descriptor x learner) cell: its result rows and predictions.
+    """Evaluate one cell: its result rows and predictions.
 
     Regression yields one row per target column (a fresh learner per column);
     binary, multilabel, multiclass and the pairwise ranking task each yield a
-    single row. ``stereoisomers`` (:meth:`Benchmark.stereoisomers`, structure
-    order) is required by the pairwise ranking task only. A multiclass cell
-    additionally carries its :class:`MulticlassReport` over the test fold.
+    single row. ``test_stereoisomers`` (the ``stereoisomer_id`` and
+    ``enantiomer_of`` of the test molecules, in the test fold's order) is
+    required by the pairwise ranking task only. A multiclass cell additionally
+    carries its :class:`MulticlassReport` over the test fold. ``n_train``,
+    ``n_val`` and ``n_test`` of the rows count molecules.
     """
     metadata = PredictionsMetadata(
         dataset_id=cell.dataset_id,
         structures_sha256=cell.structures_sha256,
-        descriptor_name=descriptor.name,
-        descriptor_identity=descriptor.identity,
+        descriptor_name=descriptor_name,
+        descriptor_identity=descriptor_identity,
+        conformer_strategy=cell.conformer_strategy,
+        conformer_strategy_identity=cell.conformer_strategy_identity,
         learner_name=learner.name,
         learner_kind=learner.kind,
         learner_identity=learner_identity(learner),
         split_column=cell.split_column,
         seed=cell.seed,
         target_columns=list(col_names),
-        prediction_columns=prediction_columns(kind, cell, Y, col_names),
+        prediction_columns=prediction_columns(kind, cell, folds.labels(), col_names),
         producer=producer,
     )
     predictions = CellPredictions.from_partition(
-        metadata,
-        partition,
-        predict_cell(learner, kind, partition, descriptor.values, Y, cell),
+        metadata, folds.keys, predict_cell(learner, kind, folds, cell)
     )
     _, test_predictions = predictions.of_fold(PredictedFold.test)
-    te = partition.test
-    test_stereoisomers = None if stereoisomers is None else stereoisomers.iloc[te]
+    test_targets = folds.test.labels
     scores = _score_test_fold(
-        kind, cell.metric, Y[te], test_predictions, col_names, test_stereoisomers
+        kind, cell.metric, test_targets, test_predictions, col_names, test_stereoisomers
     )
-    rows = _result_rows(scores, metadata, cell.metric, partition)
+    rows = _result_rows(scores, metadata, cell.metric, folds.keys)
     report = None
     if kind == "multiclass":
         # Every multiclass cell gets the per-class picture, not just the
         # headline number the flat leaderboard can carry (§6).
         report = multiclass_report(
-            Y[te, 0].astype(int),
+            test_targets[:, 0].astype(int),
             test_predictions,
             test_predictions.shape[1],
             cell.class_names,

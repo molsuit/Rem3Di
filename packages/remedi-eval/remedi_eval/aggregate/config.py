@@ -1,6 +1,6 @@
 """The yaml config of an arm comparison (``scripts/evaluation/compare_arms.py``).
 
-An *arm* is one (descriptor, learner) pair; the comparison bootstraps every
+An *arm* is one (descriptor, conformer strategy, learner) triple; the comparison bootstraps every
 arm's test-fold score from its stored predictions and compares every pair of
 arms on every dataset they share.
 """
@@ -57,13 +57,22 @@ class ArmConfig(BaseModel):
 
     descriptor_name: str
     learner_name: str
+    #: The conformer strategy's name; ``single`` is what a panel without
+    #: strategies runs (and what runs made before strategies existed are).
+    conformer_strategy: str = "single"
     run_root: Path | None = None
-    #: Display name; ``<descriptor_name> + <learner_name>`` by default.
+    #: Display name; ``<descriptor_name> + <learner_name>`` by default, with
+    #: the conformer strategy in between unless it is ``single``.
     label: str | None = None
 
     @property
     def display_label(self) -> str:
-        return self.label or f"{self.descriptor_name} + {self.learner_name}"
+        if self.label:
+            return self.label
+        parts = [self.descriptor_name, self.learner_name]
+        if self.conformer_strategy != "single":
+            parts.insert(1, self.conformer_strategy)
+        return " + ".join(parts)
 
 
 class ComparisonConfig(BaseModel):

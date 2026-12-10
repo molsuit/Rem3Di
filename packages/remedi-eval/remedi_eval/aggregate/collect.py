@@ -1,7 +1,7 @@
 """Find every arm's predictions files across panel runs.
 
 Each panel run keeps ``predictions/index.csv`` (one row per cell). An arm is a
-(descriptor, learner) pair; for every dataset it has one predictions file per
+(descriptor, conformer strategy, learner) triple; for every dataset it has one predictions file per
 split column. An arm whose predictions exist in two runs is ambiguous and must
 be pinned to one run in the config.
 """
@@ -22,6 +22,7 @@ class Arm:
     descriptor_name: str
     learner_name: str
     label: str
+    conformer_strategy: str = "single"
 
 
 @dataclass(frozen=True)
@@ -56,6 +57,9 @@ def read_index(run_root: Path) -> pd.DataFrame:
             "benchmark panel with a version that writes predictions"
         )
     index = pd.read_csv(index_path)
+    if "conformer_strategy" not in index.columns:
+        # A run made before conformer strategies existed.
+        index["conformer_strategy"] = "single"
     index["run_root"] = run_root
     index["path"] = [run_root / name for name in index["file_name"]]
     return index
@@ -65,6 +69,7 @@ def _rows_of(index: pd.DataFrame, arm: ArmConfig) -> pd.DataFrame:
     rows = index[
         (index["descriptor_name"] == arm.descriptor_name)
         & (index["learner_name"] == arm.learner_name)
+        & (index["conformer_strategy"] == arm.conformer_strategy)
     ]
     if arm.run_root is not None:
         rows = rows[rows["run_root"] == Path(arm.run_root).resolve()]
@@ -95,9 +100,20 @@ def collect_predictions(config: ComparisonConfig) -> CollectedPredictions:
     if config.dataset_ids is not None:
         index = index[index["dataset_id"].isin(config.dataset_ids)]
     arm_configs = config.arms or [
-        ArmConfig(descriptor_name=descriptor, learner_name=learner)
-        for descriptor, learner in sorted(
-            set(zip(index["descriptor_name"], index["learner_name"], strict=True))
+        ArmConfig(
+            descriptor_name=descriptor,
+            learner_name=learner,
+            conformer_strategy=strategy,
+        )
+        for descriptor, strategy, learner in sorted(
+            set(
+                zip(
+                    index["descriptor_name"],
+                    index["conformer_strategy"],
+                    index["learner_name"],
+                    strict=True,
+                )
+            )
         )
     ]
     by_dataset: dict[str, list[ArmPredictions]] = {}
@@ -107,6 +123,7 @@ def collect_predictions(config: ComparisonConfig) -> CollectedPredictions:
             descriptor_name=arm_config.descriptor_name,
             learner_name=arm_config.learner_name,
             label=arm_config.display_label,
+            conformer_strategy=arm_config.conformer_strategy,
         )
         arms.append(arm)
         rows = _rows_of(index, arm_config)
