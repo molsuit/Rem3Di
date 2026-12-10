@@ -45,6 +45,7 @@ dependencies = [
     "pydantic",
     "scikit-learn",
     "torch>=2.15.0",
+    "safetensors>=0.8.0",
 ]
 
 # ``polaris-lib`` is intentionally NOT listed here: it is only needed to download

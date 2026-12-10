@@ -32,7 +32,6 @@ export MKL_NUM_THREADS=1
 # The MACE foundation models are full pickles.
 export TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1
 # This worktree's environment, not the main checkout's.
-export UV_PROJECT_ENVIRONMENT=/dais/fs/scratch/wedigs/compiled-featurizer/venv
 
 RUN_ARGUMENTS=()
 for directory in "$@"; do
