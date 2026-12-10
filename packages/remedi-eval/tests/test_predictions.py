@@ -1,7 +1,7 @@
 """Per-cell predictions (``BENCHMARK_DATA_FORMAT.md`` §7.6).
 
 Pins: every panel cell writes one predictions file and one index row;
-re-scoring a file through :func:`score_predictions` gives the cell's
+re-scoring a file through :func:`_score_predictions` gives the cell's
 ``results.csv`` rows for every task kind; files round-trip; and a file that
 does not belong to its benchmark (other structures, other folds, other
 dataset) or is malformed is refused.
@@ -17,7 +17,12 @@ import pandas as pd
 import pytest
 
 from remedi_data.format import EvalMetric, LabelColumn, TaskType, structures_identity
-from remedi_eval.benchmark.cells import score_predictions
+from remedi_eval.benchmark.cells import (
+    BenchmarkResultRow,
+    _result_rows,
+    _score_test_fold,
+    is_pairwise,
+)
 from remedi_eval.benchmark.learners import LinearLearner, NullLearner
 from remedi_eval.descriptors import EcfpConfig, ProducerRecord
 from remedi_eval.framework import BenchmarkPanelConfig, EvalManifest, run_manifest
@@ -31,8 +36,40 @@ from remedi_eval.predictions import (
     check_predictions,
     read_predictions,
 )
-from remedi_eval.protocol import load_benchmark
+from remedi_eval.protocol import Benchmark, load_benchmark
 from testing import ACHIRAL_TEN_SMILES, TEN_ROW_SPLIT, write_small_dataset
+
+
+def _score_predictions(
+    predictions: CellPredictions, benchmark: Benchmark
+) -> list[BenchmarkResultRow]:
+    """Score a predictions file on its benchmark exactly as the panel scored it.
+
+    This is the consistency check itself, not production code: it rebuilds the
+    panel's result rows out of the panel's own scoring helpers, so a stored
+    predictions file can be held against the ``results.csv`` row the cell wrote.
+
+    Raises:
+        PredictionsError: if the predictions do not belong to the benchmark
+            (:func:`check_predictions`).
+    """
+    partition = check_predictions(predictions, benchmark)
+    metric = benchmark.headline_metric
+    test_rows = partition.test
+    test_stereoisomers = (
+        benchmark.stereoisomers().iloc[test_rows] if is_pairwise(metric) else None
+    )
+    _, test_predictions = predictions.of_fold(PredictedFold.test)
+    scores = _score_test_fold(
+        benchmark.task_kind,
+        metric,
+        benchmark.targets(test_rows),
+        test_predictions,
+        benchmark.target_columns,
+        test_stereoisomers,
+    )
+    return _result_rows(scores, predictions.metadata, metric, partition)
+
 
 N_ROWS = len(ACHIRAL_TEN_SMILES)
 ALTERNATING = (np.arange(N_ROWS) % 2).astype(float)
@@ -140,7 +177,7 @@ def test_every_cell_writes_predictions_that_rescore_to_its_result_rows(
             (results["learner_name"] == metadata.learner_name)
             & (results["split_column"] == metadata.split_column)
         ]
-        rescored = score_predictions(predictions, benchmark)
+        rescored = _score_predictions(predictions, benchmark)
         assert len(rescored) == len(cell_rows)
         for row, (_, expected) in zip(rescored, cell_rows.iterrows(), strict=True):
             assert row.metric_value == pytest.approx(
@@ -221,7 +258,7 @@ def test_an_outside_producer_is_scored_like_a_panel_cell(tmp_path: Path) -> None
     dataset_dir = _write_dataset(tmp_path, "binary")
     predictions = _cell_predictions(dataset_dir)
 
-    (row,) = score_predictions(predictions, load_benchmark(dataset_dir))
+    (row,) = _score_predictions(predictions, load_benchmark(dataset_dir))
 
     # Test rows 8 and 9 carry labels 0 and 1 and predictions rising with row.
     assert row.metric_value == 1.0

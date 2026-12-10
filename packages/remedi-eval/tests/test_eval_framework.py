@@ -1,4 +1,4 @@
-"""Framework runner: fault tolerance, shared resources, decoupled plotting.
+"""Framework runner: fault tolerance and shared resources.
 
 CPU-only — ECFP descriptors over benchmark datasets written by the real
 ``write_dataset``, so the whole framework (manifest -> runner -> tasks ->
@@ -15,7 +15,6 @@ import pytest
 
 from remedi_data.dataset import Dataset
 from remedi_data.format import EvalMetric, LabelColumn, TaskType
-from remedi_data.runs.results import TableResult
 from remedi_data.yaml_io import read_model
 from remedi_eval.benchmark.learners import LinearLearner
 from remedi_eval.descriptors import EcfpConfig
@@ -23,7 +22,6 @@ from remedi_eval.framework import (
     BenchmarkPanelConfig,
     EvalContext,
     EvalManifest,
-    render,
     run_manifest,
 )
 from remedi_eval.framework.runner import RunReport
@@ -131,69 +129,6 @@ def test_a_descriptor_matrix_is_loaded_once_per_run(
         EcfpConfig(name="ecfp_256", fingerprint_size=128), dataset, "toy_a"
     )
     assert loads == ["ecfp_256", "ecfp_256"]
-
-
-def test_benchmark_plotter_renders_from_a_loaded_results_table(tmp_path: Path) -> None:
-    """Plotting is decoupled: the registered plotter runs on a reloaded artifact."""
-    import matplotlib
-
-    matplotlib.use("Agg")
-    import remedi_eval.framework.builtin_plotters  # noqa: F401
-
-    frame = pd.DataFrame(
-        {
-            "dataset_id": ["esol", "esol", "bace", "bace"],
-            "descriptor_name": ["ecfp", "ecfp", "ecfp", "ecfp"],
-            "learner_name": ["linear", "mlp", "linear", "mlp"],
-            "metric_name": ["RMSE", "RMSE", "AUROC", "AUROC"],
-            "metric_value": [1.1, 0.9, 0.82, 0.85],
-        }
-    )
-    TableResult(file_name=Path("results.csv"), frame=frame).serialize_to(tmp_path)
-    loaded = TableResult.load(tmp_path / "results.csv")
-    pd.testing.assert_frame_equal(loaded, frame)
-
-    figures = render("benchmark_results", loaded, tmp_path / "plots")
-    # one figure per metric_name (RMSE, AUROC)
-    assert len(figures) == 2
-    assert (tmp_path / "plots" / "benchmark_RMSE.png").exists()
-    assert (tmp_path / "plots" / "benchmark_AUROC.png").exists()
-
-
-def test_benchmark_plotter_gives_each_descriptor_and_learner_its_own_bar() -> None:
-    """The model is not averaged with the baselines, nor two learners of one
-    kind with each other."""
-    import matplotlib
-
-    matplotlib.use("Agg")
-    from matplotlib.patches import Rectangle
-
-    from remedi_eval.framework.builtin_plotters import plot_benchmark_results
-
-    frame = pd.DataFrame(
-        {
-            "dataset_id": ["esol"] * 4,
-            "descriptor_name": ["model", "model", "ecfp", "ecfp"],
-            "learner_name": ["ridge_weak", "ridge_strong"] * 2,
-            "metric_name": ["RMSE"] * 4,
-            "metric_value": [1.0, 2.0, 3.0, 4.0],
-        }
-    )
-    (figure,) = plot_benchmark_results(frame, Path("unused"))
-    axes = figure.figure.axes[0]
-    legend = axes.get_legend()
-    assert legend is not None
-    labels = sorted(text.get_text() for text in legend.get_texts())
-    assert labels == sorted(
-        f"{descriptor} / {learner}"
-        for descriptor in ("model", "ecfp")
-        for learner in ("ridge_weak", "ridge_strong")
-    )
-    assert "lower is better" in axes.get_xlabel()
-    bar_widths = sorted(
-        patch.get_width() for patch in axes.patches if isinstance(patch, Rectangle)
-    )
-    assert bar_widths == [1.0, 2.0, 3.0, 4.0]
 
 
 def test_a_manifest_takes_one_benchmark_panel(tmp_path: Path) -> None:

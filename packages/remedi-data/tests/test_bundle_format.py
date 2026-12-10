@@ -55,11 +55,10 @@ from remedi_data.format import (
     read_provenance,
     read_table,
     read_table_polars,
-    stereochemistry_from_frame,
+    stereo_agrees_with_frame,
     structure_problems,
     structures_identity,
     table_columns,
-    tetrahedral_stereo_smiles,
     validate_table,
     write_bundle,
     write_table_files,
@@ -921,14 +920,20 @@ def test_invariant_9_compares_only_the_stereo_the_smiles_assigns(
     frame = embed_frame(isomeric_smiles, seed=7)
     if reflected:
         reflect(frame)
-    perceived = stereochemistry_from_frame(isomeric_smiles, frame)
-    assert (perceived == tetrahedral_stereo_smiles(isomeric_smiles)) is not reflected
+    agrees = stereo_agrees_with_frame(
+        isomeric_smiles, frame.get_atomic_numbers(), frame.get_positions()
+    )
+    assert agrees is not reflected
 
 
-def test_stereochemistry_from_frame_returns_none_for_an_unusable_frame() -> None:
-    assert stereochemistry_from_frame("not a smiles", Atoms("C")) is None
-    assert stereochemistry_from_frame("C[C@H](N)C(=O)O", Atoms("C")) is None
-    assert tetrahedral_stereo_smiles("not a smiles") is None
+def test_invariant_9_fails_for_an_unusable_smiles_or_frame() -> None:
+    methane = Atoms("C")
+    numbers, positions = methane.get_atomic_numbers(), methane.get_positions()
+    assert stereo_agrees_with_frame(None, numbers, positions) is False
+    assert stereo_agrees_with_frame("", numbers, positions) is False
+    assert stereo_agrees_with_frame("not a smiles", numbers, positions) is False
+    # Parsable, assigns a centre, but the frame is not its ``AddHs`` atom order.
+    assert stereo_agrees_with_frame("C[C@H](N)C(=O)O", numbers, positions) is False
 
 
 # ------------------------------------------------------------------ hashing

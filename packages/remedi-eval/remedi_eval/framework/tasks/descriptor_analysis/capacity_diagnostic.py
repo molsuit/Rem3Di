@@ -255,9 +255,3 @@ def run_latent_space_capacity_diagnostic(
 def get_descriptor_norm_distribution(Z):
     Z = np.asarray(Z, dtype=np.float64)
     return np.linalg.norm(Z, axis=-1)
-
-
-def get_descriptor_channel_distribution(Z):
-    Z = np.asarray(Z, dtype=np.float64)
-    _n_structures, _dimension = Z.shape  # Z must be 2-D
-    return np.mean(Z, axis=0), np.std(Z, axis=0)

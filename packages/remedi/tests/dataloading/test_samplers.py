@@ -1,4 +1,4 @@
-"""Tests for BucketBatchSampler, lengths_from_ptr, and quantize_pad_length."""
+"""Tests for BucketBatchSampler and quantize_pad_length."""
 
 from __future__ import annotations
 
@@ -9,7 +9,6 @@ import pytest
 
 from remedi.training.data.samplers import (
     BucketBatchSampler,
-    lengths_from_ptr,
     quantize_pad_length,
 )
 
@@ -259,30 +258,6 @@ def test_len_exactly_matches_iteration_with_shuffle():
         seed=42,
     )
     assert len(sampler) == len(list(sampler))
-
-
-# =============================== lengths_from_ptr ============================
-
-
-def test_lengths_from_ptr_basic():
-    assert lengths_from_ptr(np.array([0, 5, 12, 18])).tolist() == [5, 7, 6]
-
-
-def test_lengths_from_ptr_single_structure():
-    assert lengths_from_ptr(np.array([0, 7])).tolist() == [7]
-
-
-def test_lengths_from_ptr_empty_returns_empty():
-    assert lengths_from_ptr(np.array([0])).tolist() == []
-
-
-def test_lengths_from_ptr_accepts_list():
-    assert lengths_from_ptr([0, 3, 8]).tolist() == [3, 5]
-
-
-def test_lengths_from_ptr_dtype_is_int64():
-    out = lengths_from_ptr(np.array([0, 3, 8], dtype=np.int32))
-    assert out.dtype == np.int64
 
 
 # ============================ quantize_pad_length ============================

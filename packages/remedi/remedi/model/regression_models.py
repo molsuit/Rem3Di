@@ -12,7 +12,9 @@ from remedi.configuration.architecture_config import (
 from remedi.model.model_output import ModelOutput
 from remedi.model.molecular_descriptor import MolecularDescriptor
 from remedi.model.pair_encoder import TransformerPairEncoder
-from remedi.model.preprocessing.preprocessing import Preprocessor
+from remedi.model.preprocessing.preprocessing import (
+    PreprocessorWithAtomicEmbedding,
+)
 from remedi.training.data.sample import Sample
 
 
@@ -157,8 +159,6 @@ class MultitaskHeads(nn.Module):
                 preds.append(head(input_data))
             else:
                 preds.append(head(flat))
-        # TODO: Make this return a dict of all tasks instead of a stacked tensor to ensure that the task predictions are returned in the correct order. This would require us to also change the way that the dataset yields the regression targets, would also be a dict then. Maybe it should be possible to just assert that the dataset task ordering and the model task ordering are identical.
-
         preds = torch.cat(preds, dim=-1)
 
         return preds
@@ -192,7 +192,7 @@ class FusedMultiHeadRegression(nn.Module):
 class MultiTaskRegressionModel(nn.Module):
     def __init__(
         self,
-        preprocessor: Preprocessor,
+        preprocessor: PreprocessorWithAtomicEmbedding,
         encoder: TransformerPairEncoder,
         regression_heads: MultitaskHeads,
     ):

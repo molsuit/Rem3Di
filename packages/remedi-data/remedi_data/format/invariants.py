@@ -14,7 +14,6 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 import pandas as pd
-from ase import Atoms
 from rdkit import Chem
 from rdkit.Geometry import Point3D
 
@@ -77,22 +76,16 @@ def count_stereoisomer_straddling_constitutions(
     return int((multi_stereoisomer & multi_fold).sum())
 
 
-def stereochemistry_from_frame(isomeric_smiles: str, atoms: Atoms) -> str | None:
-    """:func:`stereochemistry_from_positions` for an ``ase.Atoms`` frame."""
-    return stereochemistry_from_positions(
-        isomeric_smiles, atoms.get_atomic_numbers(), atoms.get_positions()
-    )
-
-
 def stereochemistry_from_positions(
     isomeric_smiles: str, atomic_numbers: np.ndarray, positions: np.ndarray
 ) -> str | None:
     """Tetrahedral stereo perceived from one frame for invariant 9.
 
     The result is a canonical SMILES with tetrahedral centres only (see
-    :func:`tetrahedral_stereo_smiles` for why double-bond stereo is dropped),
-    restricted to the centres ``isomeric_smiles`` assigns, and is meant to be
-    compared to ``tetrahedral_stereo_smiles(isomeric_smiles)``.
+    :func:`_tetrahedral_only_canonical_smiles` for why double-bond stereo is
+    dropped), restricted to the centres ``isomeric_smiles`` assigns, and is
+    meant to be compared to the same canonical form of ``isomeric_smiles``,
+    as :func:`stereo_agrees_with_frame` does.
 
     The molecular graph comes from ``isomeric_smiles`` (with explicit hydrogens
     added) and only the *stereochemistry* is re-perceived from the coordinates.
@@ -157,24 +150,14 @@ def stereo_agrees_with_frame(
     )
 
 
-def tetrahedral_stereo_smiles(isomeric_smiles: str) -> str | None:
-    """Canonical SMILES of ``isomeric_smiles`` keeping tetrahedral stereo only.
-
-    This is the reference that :func:`stereochemistry_from_frame` is compared
-    against. Double-bond and imine geometry is deliberately dropped from both
-    sides: a source SMILES usually leaves such bonds unspecified, while
-    perceiving them from a 3D frame always yields E or Z, which would make a
-    correct frame look like a mismatch. Returns ``None`` for an unparsable
-    SMILES.
-    """
-    molecule = Chem.MolFromSmiles(isomeric_smiles)
-    if molecule is None:
-        return None
-    return _tetrahedral_only_canonical_smiles(molecule)
-
-
 def _tetrahedral_only_canonical_smiles(molecule: Chem.Mol) -> str:
-    """Clear every double-bond stereo mark, then canonicalise without explicit H."""
+    """Clear every double-bond stereo mark, then canonicalise without explicit H.
+
+    Double-bond and imine geometry is deliberately dropped from both sides of
+    the invariant 9 comparison: a source SMILES usually leaves such bonds
+    unspecified, while perceiving them from a 3D frame always yields E or Z,
+    which would make a correct frame look like a mismatch.
+    """
     stripped = Chem.RWMol(molecule)
     for bond in stripped.GetBonds():
         bond.SetStereo(Chem.BondStereo.STEREONONE)

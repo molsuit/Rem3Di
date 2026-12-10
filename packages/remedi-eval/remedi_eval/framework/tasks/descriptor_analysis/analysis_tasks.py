@@ -149,10 +149,6 @@ def _projection_label(projection: ProjectionConfig | None) -> str:
     return "the descriptors" if projection is None else projection.label()
 
 
-def _cluster_label_str(label: int) -> str:
-    return "noise" if label == -1 else f"c{label}"
-
-
 class CapacityDiagnosticTask(_BaseAnalysisTask):
     """Marginal-entropy / participation-ratio diagnostic + summary figures."""
 

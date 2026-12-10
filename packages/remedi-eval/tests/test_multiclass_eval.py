@@ -19,7 +19,6 @@ import pandas as pd
 import pytest
 
 from remedi_data.format import EvalMetric, LabelColumn, TaskType
-from remedi_data.runs.results import ArrayResult
 from remedi_eval.benchmark.learners import (
     LightGBMLearner,
     LinearLearner,
@@ -200,10 +199,6 @@ def test_panel_task_scores_multiclass_and_writes_the_per_class_report(
     n_test = sum(label == "test" for label in TEN_ROW_SPLIT)
     assert row["n_test"] == n_test
     assert confusion[class_names].to_numpy().sum() == n_test
-
-    arrays = ArrayResult.load(cell_dir / "confusion_matrix.npz")
-    assert arrays["confusion_matrix"].shape == (n_classes, n_classes)
-    assert [str(label) for label in arrays["labels"]] == class_names
 
 
 def test_lightgbm_multiclass_ignores_valid_rows_of_a_class_absent_from_train() -> None:

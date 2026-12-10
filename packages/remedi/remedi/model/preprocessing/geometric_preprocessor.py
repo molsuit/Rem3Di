@@ -21,14 +21,9 @@ class PairDistanceMatrixGeometricPreprocessor(nn.Module):
         self,
         radial_basis: nn.Module,
         N_radial_basis_functions: int,
-        distance_cutoff: float,
         d_projection: int,
     ):
         super().__init__()
-
-        self.N_radial_basis_functions = N_radial_basis_functions
-        self.d_cutoff = distance_cutoff
-        self.d_projection = d_projection
 
         self.radial_basis = radial_basis
 

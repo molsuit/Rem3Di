@@ -7,7 +7,7 @@ validates and writes ``structures.atp`` and the three table files;
 writes and verifies each dataset; ``verify_dataset`` re-checks one on disk.
 
 Embedding runs in-process (``n_workers=1``) over at most six small molecules,
-so the monkeypatched ``embed_one_smiles`` and ``stereochemistry_from_frame``
+so the monkeypatched ``embed_one_smiles`` and ``stereo_agrees_with_frame``
 are the ones actually called. The preparer -> build -> ``Dataset``
 carry-through of ids, labels and splits lives in ``test_bundle_round_trip.py``.
 """
@@ -62,7 +62,7 @@ from remedi_data.format import (
     canonical_smiles_pair,
     content_hash_of_table,
     read_bundle,
-    stereochemistry_from_frame,
+    stereo_agrees_with_frame,
     structures_identity,
     validate_table,
     write_bundle,
@@ -224,7 +224,9 @@ def test_expansion_multiplies_rows_and_carries_everything_through() -> None:
     for atoms, smiles in zip(
         expanded.structures, table["isomeric_smiles"], strict=True
     ):
-        assert stereochemistry_from_frame(smiles, atoms) is not None
+        assert stereo_agrees_with_frame(
+            smiles, atoms.get_atomic_numbers(), atoms.get_positions()
+        )
     assert (table["total_charge"] == 0.0).all()
     assert (table["multiplicity"] == 1.0).all()
     assert expanded.dropped_counts == {}

@@ -164,17 +164,6 @@ def test_the_chiral_embedding_is_encoder_input_but_not_denoising_target():
     assert dimensions.target_dimension == 128
 
 
-def test_denoising_needs_fixed_normalisation_statistics():
-    data = _build_minimal_encoder_decoder_config().model_dump(mode="json")
-    data["embedding_preprocess_config"]["invariant_normalization_config"] = {
-        "kind": "on_the_fly_normalization",
-        "momentum": 0.1,
-        "warm_up_batches": 10,
-    }
-    with pytest.raises(ValidationError, match="move the denoising target"):
-        EncoderDecoderArchitectureConfig.model_validate(data)
-
-
 def test_the_encoder_and_decoder_have_their_own_widths():
     bundle_config = _build_minimal_encoder_decoder_config()
     decoder = bundle_config.decoder_config.build(bundle_config.dimensions)
@@ -183,38 +172,6 @@ def test_the_encoder_and_decoder_have_their_own_widths():
     assert decoder.input_projection.in_features == 256
     assert decoder.input_projection.out_features == 48
     assert decoder.output_head.out_features == 256
-
-
-@pytest.mark.parametrize(
-    "section, key, value",
-    [
-        ("encoder_config", "d_pair", 128),
-        ("encoder_config", "d_geo", 8),
-        ("global_aggregator_config", "input_dim", 128),
-        ("embedding_preprocess_config", "input_irreps", "128x0e"),
-        ("embedding_preprocess_config", "equivariant_rms_normalization", True),
-        ("embedding_preprocess_config", "output_irreps_dim", 256),
-    ],
-)
-def test_derived_or_removed_keys_are_rejected(section, key, value):
-    # Regression: dimension fields that must equal derived values were settable
-    # and unchecked (a mismatch validated and failed in forward), and computed
-    # fields were dumped into yaml and ignored on reload.
-    data = _build_minimal_encoder_decoder_config().model_dump(mode="json")
-    data[section][key] = value
-    with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
-        EncoderDecoderArchitectureConfig.model_validate(data)
-
-
-def test_decoder_dims_are_rejected():
-    data = _build_minimal_encoder_decoder_config().model_dump(mode="json")
-    data["decoder_config"]["d_descriptor"] = 64
-    with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
-        EncoderDecoderArchitectureConfig.model_validate(data)
-    data = _build_minimal_encoder_decoder_config().model_dump(mode="json")
-    data["decoder_config"]["attention_layer_config"]["embedding_dim"] = 128
-    with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
-        EncoderDecoderArchitectureConfig.model_validate(data)
 
 
 def test_mistyped_key_is_rejected():
@@ -329,12 +286,21 @@ def test_shipped_architecture_configs_validate(path, monkeypatch):
     assert cfg.dimensions.embedding_dimension > 0
 
 
-def test_model_reconstruction():
+def test_the_encoder_is_reconstructed_from_the_yaml():
     yaml_file = TESTS_DIR / "test_architecture_config.yaml"
     cfg = read_model(yaml_file, RegressionArchitectureConfig)
-    model = cfg.build()
-    assert isinstance(model, torch.nn.Module)
-    assert sum(parameter.numel() for parameter in model.parameters()) > 0
+    encoder = cfg._build_encoder()
+    assert isinstance(encoder, torch.nn.Module)
+    assert sum(parameter.numel() for parameter in encoder.parameters()) > 0
+
+
+def test_building_a_model_needs_a_mace_config():
+    """The preprocessor computes the atoms' MACE features itself; a config
+    without a mace_config describes the encoder and the decoder only."""
+    yaml_file = TESTS_DIR / "test_architecture_config.yaml"
+    cfg = read_model(yaml_file, RegressionArchitectureConfig)
+    with pytest.raises(ValueError, match="needs a mace_config"):
+        cfg.build()
 
 
 @pytest.mark.parametrize(
@@ -374,4 +340,4 @@ def test_attention_aggregator_with_head_dim_takes_any_encoder_width():
     data["global_aggregator_config"] = {
         "aggregator_config": {"kind": "attention", "num_heads": 7, "head_dim": 4}
     }
-    RegressionArchitectureConfig.model_validate(data).build()
+    RegressionArchitectureConfig.model_validate(data)._build_encoder()

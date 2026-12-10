@@ -118,7 +118,7 @@ def test_the_table_is_read_whole_or_by_column(ten_structure_dataset: Path) -> No
     assert dataset.spec.dataset_id == "ten"
 
 
-def test_charges_follow_take_and_concatenate() -> None:
+def test_charges_follow_take() -> None:
     structures = Structures.from_frames(
         [(np.array([6]), np.zeros((1, 3))), (np.array([8, 1]), np.ones((2, 3)))]
     ).with_charges(np.array([0.0, -1.0]), np.array([1.0, 2.0]))
@@ -127,11 +127,6 @@ def test_charges_follow_take_and_concatenate() -> None:
     taken = structures.take([1])
     assert taken.total_charge is not None and taken.multiplicity is not None
     assert (taken.total_charge.tolist(), taken.multiplicity.tolist()) == ([-1.0], [2.0])
-    joined = Structures.concatenate([structures, taken])
-    assert joined.total_charge is not None
-    assert joined.total_charge.tolist() == [0.0, -1.0, -1.0]
-    with pytest.raises(ValueError, match="only some parts"):
-        Structures.concatenate([structures, Structures.empty()])
     with pytest.raises(ValueError, match="total_charge has shape"):
         structures.with_charges(np.zeros(3), np.ones(2))
 

@@ -117,15 +117,6 @@ class BucketBatchSampler(Sampler[list[int]]):
         return len(self._batch_bounds)
 
 
-def lengths_from_ptr(ptr) -> np.ndarray:
-    """Compute per-structure lengths from a ragged pointer array.
-
-    Expects `ptr` of shape (n_structures + 1,) where lengths[i] = ptr[i+1]-ptr[i].
-    """
-    arr = np.asarray(ptr)
-    return (arr[1:] - arr[:-1]).astype(np.int64, copy=False)
-
-
 def quantize_pad_length(max_length: int, multiple: int) -> int:
     """Round `max_length` up to the next multiple of `multiple`.
 
