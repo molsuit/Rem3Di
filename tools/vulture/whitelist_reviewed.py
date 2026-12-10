@@ -26,6 +26,8 @@ _._run
 _pair_channel_matmul_fake  # model/pair_linear.py
 # nn.Module submodule of a test model, reached through named_parameters (test_optimization.py).
 _.pair_projection
+# Module-level test marks, read by pytest from the module's namespace.
+pytestmark
 
 # --- Record fields written for the reports, read by humans and serialization --------------------
 # Dataclass fields of the ChiralCat preparer's audit records and Sample.
