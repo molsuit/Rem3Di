@@ -19,12 +19,12 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Self
 
 import numpy as np
 import torch
 from ase import Atoms
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from torch.utils.data import DataLoader
 from torch.utils.data import Dataset as TorchDataset
 
@@ -67,8 +67,18 @@ class InferenceSettings(BaseModel):
     maximum_atoms_per_batch: int = Field(default=5250, gt=0)
     #: Processes that read structures and build neighbour lists.
     loader_workers: int = Field(default=8, ge=0)
-    #: Compile the MACE featurizer and the encoder (needs a C++ compiler).
+    #: Compile the MACE featurizer and the encoder (needs a C++ compiler and
+    #: CUDA: the featurizer compiles only through cuequivariance's kernels).
     compile: bool = True
+
+    @model_validator(mode="after")
+    def _compilation_needs_cuda(self) -> Self:
+        if self.compile and self.device == "cpu":
+            raise ValueError(
+                "compile needs a CUDA device: the MACE featurizer compiles only "
+                "through cuequivariance's kernels; set compile to false on the CPU"
+            )
+        return self
 
 
 class NonFiniteDescriptorError(ValueError):

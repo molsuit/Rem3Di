@@ -191,21 +191,29 @@ def test_cuda_is_not_replaced_by_the_cpu(
         RemediCalculator(exported, InferenceSettings())
 
 
+def test_compilation_is_refused_on_the_cpu() -> None:
+    with pytest.raises(ValueError, match="needs a CUDA device"):
+        InferenceSettings(device="cpu", compile=True)
+
+
+@pytest.mark.gpu
 @pytest.mark.usefixtures("inductor_compiler")
 def test_the_compiled_calculator_agrees_and_compiles_once(
-    exported: ExportedModel, calculator: RemediCalculator
+    exported: ExportedModel,
 ) -> None:
-    """A second pass over molecules of other sizes compiles nothing."""
-    compiled = RemediCalculator(
-        exported,
-        EAGER.model_copy(update={"compile": True}),
-    )
+    """A second pass over molecules of other sizes compiles nothing.
+
+    On CUDA only: the featurizer compiles through cuequivariance's kernels.
+    """
+    on_cuda = InferenceSettings(device="cuda", compile=False, loader_workers=0)
+    eager = RemediCalculator(exported, on_cuda)
+    compiled = RemediCalculator(exported, on_cuda.model_copy(update={"compile": True}))
     atoms = _atoms()
     np.testing.assert_allclose(
-        compiled.embed_atoms(atoms[:4]), calculator.embed_atoms(atoms[:4]), atol=1e-4
+        compiled.embed_atoms(atoms[:4]), eager.embed_atoms(atoms[:4]), atol=1e-4
     )
     graphs = compiled_graph_count()
     np.testing.assert_allclose(
-        compiled.embed_atoms(atoms[4:]), calculator.embed_atoms(atoms[4:]), atol=1e-4
+        compiled.embed_atoms(atoms[4:]), eager.embed_atoms(atoms[4:]), atol=1e-4
     )
     assert compiled_graph_count() == graphs
