@@ -29,6 +29,7 @@ from remedi_data.preparation.structures.sources import (
     GeomDrugsSource,
     Pcqm4mv2Source,
     StructureSource,
+    TmcPolymerizationConformersSource,
     TmqmSource,
 )
 
@@ -45,6 +46,7 @@ __all__ = [
     "StructureRecord",
     "StructureSource",
     "StructureSourceBase",
+    "TmcPolymerizationConformersSource",
     "TmqmSource",
     "prepare_record",
     "prepare_structure_datasets",

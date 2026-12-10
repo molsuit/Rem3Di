@@ -21,6 +21,8 @@ import pandas as pd
 import pyarrow.parquet as pq
 import pydantic
 import pytest
+from ase import Atoms
+from ase.io import write
 from rdkit import Chem
 from rdkit.Chem import rdDistGeom, rdForceFieldHelpers
 
@@ -49,6 +51,7 @@ from remedi_data.preparation.structures import (
     StructurePreparationConfig,
     StructurePreparationSettings,
     StructureRecord,
+    TmcPolymerizationConformersSource,
     prepare_record,
     prepare_structure_datasets,
     prepare_structures,
@@ -546,6 +549,73 @@ sources:
         prepare_structure_datasets(config, only=["qm9"])
 
 
+# ---------------------------------------------------- TMC polymerization conformers
+
+
+def write_tmc_conformers(path: Path) -> None:
+    """Five conformer frames of two complexes: one broken, one unconverged."""
+    frames = []
+    for complex_id, rank, intact, converged in [
+        (1, 0, 1, 1),
+        (1, 1, 1, 1),
+        (1, 2, 0, 1),
+        (2, 0, 1, 1),
+        (2, 1, 1, 0),
+    ]:
+        frame = Atoms(
+            "FeCH",
+            positions=[
+                [0.0, 0.0, 0.0],
+                [1.9 + 0.01 * rank, 0.0, 0.0],
+                [-1.6, 0.0, 0.0],
+            ],
+        )
+        frame.info.update(
+            {
+                "candidate_id": f"tmc{complex_id:04d}.octahedral#1.{rank}",
+                "complex_id": complex_id,
+                "rank": rank,
+                "charge": 0,
+                "spin": 4,
+                "intact": intact,
+                "converged": converged,
+                "isomer": "octahedral#1",
+                "relaxed_as": "octahedral#1",
+                "dE_meV": 10.0 * rank,
+                "E_final_eV": -100.0 + rank,
+            }
+        )
+        frames.append(frame)
+    write(path, frames, format="extxyz")
+
+
+def test_tmc_conformers_share_a_molecule_id_per_complex(tmp_path: Path) -> None:
+    raw = tmp_path / "relaxed.extxyz"
+    write_tmc_conformers(raw)
+    source = TmcPolymerizationConformersSource(conformers=raw)
+    output = tmp_path / "datasets" / "tmc_polymerization_conformers"
+    prepare_structures(source, SETTINGS, output, tmp_path / "work")
+    bundle = read_bundle(output)
+    table = bundle.table
+    assert not bundle.spec.smiles
+    assert bundle.spec.labels == []
+    assert table["complex_id"].tolist() == ["1", "1", "2"]
+    assert table["conformer_rank"].tolist() == [0, 1, 0]
+    assert table["molecule_id"].tolist() == [0, 0, 1]
+    assert table["stereoisomer_id"].tolist() == [0, 0, 1]
+    assert table["source_key"].tolist() == [
+        "tmc0001.octahedral#1.0",
+        "tmc0001.octahedral#1.1",
+        "tmc0002.octahedral#1.0",
+    ]
+    assert table["multiplicity"].tolist() == [4.0, 4.0, 4.0]
+    assert read_provenance(output).counts.dropped == {
+        "ligand_graph_not_intact": 1,
+        "relaxation_not_converged": 1,
+    }
+    assert verify_dataset(output).problems == []
+
+
 # ------------------------------------------------------------------- GEOM-style
 
 
@@ -599,6 +669,7 @@ def test_the_production_config_parses() -> None:
         "tmqm",
         "pcqm4mv2",
         "geom_drugs",
+        "tmc_polymerization_conformers",
     ]
 
 

@@ -1,0 +1,60 @@
+# Transition-metal-complex pretraining for the TMC polymerization benchmark
+# (TMC_POLYMERIZATION_BENCHMARK_DESIGN.md): tmQM (108k CSD complexes, GFN2-xTB
+# geometries) plus every intact ranked MACE-POLAR conformer of the 849 benchmark
+# complexes (15,945, no labels; user 2026-12-08: benchmark complexes go into
+# pretraining, overlap with tmQM is not excluded). TMC only, no drug-like data.
+# Everything else is the drug_like_1m setup (per-atom decoder, noise median 2.0,
+# 256-d descriptor). About 8.3M training atoms, so ~1,600 steps per epoch at
+# 5,250 atoms per batch; 50 epochs is ~80k steps, 60 % of drug_like_1m's 135k.
+# The probe fits tmQM's labels (first component). After epoch 1 check
+# descriptor_gap and descriptor_standard_deviation in training_losses.yaml
+# (experiment 14's collapse showed in neither loss nor probe).
+# Snapshot, then submit from the develop worktree:
+#   uv run python scripts/submit_job.py configs/training/tmc/training_config.yaml --no-submit
+#   sbatch --chdir=$PWD --job-name=pretrain_tmc --time=<limit> scripts/pretrain.slurm <snapshot>
+compile:
+  dynamo_cache_size_limit: 16
+  enabled: true
+  pad_multiple: 1
+dataloader:
+  batch_sampling:
+    kind: bucket_batch
+    max_atoms_per_batch: 5250
+    max_batch_size: null
+  num_workers: 12
+  persistent_workers: true
+  pin_memory: true
+  prefetch_factor: 4
+data:
+  domain: transition_metal_complex
+  components:
+  - dataset: /dais/fs/scratch/wedigs/remedi/pretraining/tmqm
+  - dataset: /dais/fs/scratch/wedigs/remedi/pretraining/tmc_polymerization_conformers
+  validation:
+    kind: molecule_fraction
+    fraction: 0.02
+    seed: 0
+  # Neither dataset has SMILES; conformers of one complex share a molecule_id.
+  deduplicate_across_components: none
+epochs: 50
+learning_rate: 0.0003
+learning_rate_schedule:
+  kind: warm_up_cosine
+  warm_up_fraction: 0.05
+  final_learning_rate_fraction: 0.01
+max_grad_norm: 1.0
+model_config_path: /dais/u/wedigs/descriptors/worktrees/compiled-featurizer/configs/training/drug_like_1m/architecture_config.yaml
+noise:
+  kind: log_normal
+  median: 2.0
+  log_standard_deviation: 1.2
+normalization_batches: 200
+output_base: /dais/fs/scratch/wedigs/remedi/training_runs/tmc
+run_group: tmc
+training_name: tmqm_and_benchmark_conformers
+training_directory: null
+wandb_active: false
+weight_decay: 0.001
+probe:
+  enabled: true
+  every_n_steps: 500

@@ -421,9 +421,8 @@ def assemble_table(
             table[column] = identity[column].to_numpy()
         table["enantiomer_of"] = identity["enantiomer_of"].array
     else:
-        identifier = pd.factorize(combined["source_key"].astype(str))[0].astype(
-            np.int64
-        )
+        molecule_keys = combined[source.molecule_key_column()].astype(str)
+        identifier = pd.factorize(molecule_keys)[0].astype(np.int64)
         table["stereoisomer_id"] = identifier
         table["molecule_id"] = identifier
         table["enantiomer_of"] = pd.array([pd.NA] * len(combined), dtype="Int64")

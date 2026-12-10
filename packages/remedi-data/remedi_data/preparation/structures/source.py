@@ -71,6 +71,12 @@ class StructureSourceBase(BaseModel):
         """Extra columns besides ``source_key``: name -> pandas dtype, in table order."""
         return {}
 
+    def molecule_key_column(self) -> str:
+        """For a source without SMILES, the column whose value names the molecule:
+        structures that share it (conformers of one complex) get one
+        ``molecule_id`` and ``stereoisomer_id``. ``source_key`` or an extra column."""
+        return "source_key"
+
     def raw_files(self) -> list[Path]:
         """The files whose sha256 goes into ``provenance.yaml``."""
         raise NotImplementedError
