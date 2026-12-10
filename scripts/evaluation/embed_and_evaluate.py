@@ -8,6 +8,9 @@ as one GPU job.
 Usage::
 
     uv run python scripts/evaluation/embed_and_evaluate.py --config <config>.yaml
+
+``--embedding-only`` stops after the embeddings, for a featurization job ahead
+of the panel; a later run without it finds them up to date.
 """
 
 from __future__ import annotations
@@ -16,7 +19,7 @@ import argparse
 import logging
 from pathlib import Path
 
-from remedi.embedding import EmbedAndEvaluateConfig, embed_and_evaluate
+from remedi.embedding import EmbedAndEvaluateConfig, embed, embed_and_evaluate
 from remedi_data.logging_setup import setup_logging
 from remedi_data.yaml_io import read_model
 
@@ -27,9 +30,25 @@ def main() -> None:
     setup_logging()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, required=True)
+    parser.add_argument(
+        "--embedding-only",
+        action="store_true",
+        help="write the embeddings and stop before the manifest's tasks",
+    )
     args = parser.parse_args()
 
     config = read_model(args.config, EmbedAndEvaluateConfig)
+    if args.embedding_only:
+        embedding_report = embed(config)
+        logger.info(
+            "embedded %d, up to date %d, failed %d",
+            len(embedding_report.written),
+            len(embedding_report.skipped),
+            len(embedding_report.failed),
+        )
+        if embedding_report.failed:
+            raise SystemExit("some datasets failed; see embedding_status.yaml")
+        return
     embedding_report, run_report = embed_and_evaluate(config)
     logger.info(
         "embedded %d, up to date %d, failed %d; eval %d/%d task(s) ok -> %s",

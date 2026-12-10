@@ -69,16 +69,23 @@ class EmbedAndEvaluateConfig(BaseModel):
         return list(seen)
 
 
-def embed_and_evaluate(
-    config: EmbedAndEvaluateConfig,
-) -> tuple[EmbeddingReport, RunReport]:
-    """Write the embeddings, record what happened, then run the manifest."""
+def embed(config: EmbedAndEvaluateConfig) -> EmbeddingReport:
+    """Write the embeddings of every dataset the manifest reads and record what
+    happened; datasets whose embeddings are up to date are skipped."""
     output_root = Path(config.manifest.output_root)
     output_root.mkdir(parents=True, exist_ok=True)
     embedding_report = embed_datasets(
         config.embedding, config.dataset_dirs(), config.embeddings_root
     )
     write_model(output_root / EMBEDDING_REPORT_FILENAME, embedding_report)
+    return embedding_report
+
+
+def embed_and_evaluate(
+    config: EmbedAndEvaluateConfig,
+) -> tuple[EmbeddingReport, RunReport]:
+    """Write the embeddings, record what happened, then run the manifest."""
+    embedding_report = embed(config)
     if embedding_report.failed:
         logger.warning(
             "%d dataset(s) could not be embedded; the panel records them as failures",

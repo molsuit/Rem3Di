@@ -261,6 +261,9 @@ class LearnerBase(BaseModel):
     #: The objectives this learner can fit when molecules have several rows.
     #: Every learner fits folds with one row per molecule.
     conformer_objectives: ClassVar[frozenset[ConformerObjective]] = frozenset()
+    #: Whether a fit needs only the CPU, so that the panel may run this
+    #: learner's cells side by side in worker processes.
+    fits_on_cpu: ClassVar[bool] = True
 
     name: str
 
@@ -740,6 +743,8 @@ class MlpLearner(LearnerBase):
     conformer_objectives: ClassVar[frozenset[ConformerObjective]] = frozenset(
         {ConformerObjective.per_conformer, ConformerObjective.per_molecule}
     )
+
+    fits_on_cpu: ClassVar[bool] = False
 
     kind: Literal["mlp"] = "mlp"
     name: str = "mlp"

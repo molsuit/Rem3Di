@@ -46,6 +46,7 @@ from typing import Literal
 
 import numpy as np
 import pandas as pd
+from joblib import Parallel, delayed, parallel_config
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from remedi_data.format import DatasetSpec, structures_identity
@@ -139,6 +140,10 @@ class BenchmarkPanelConfig(BaseModel):
     )
     # Narrows every ensemble before any strategy sees it.
     conformer_filter: ConformerFilter = Field(default_factory=ConformerFilter)
+    # Worker processes for the cells of learners that fit on the CPU (the
+    # linear learner, LightGBM, the null learner); a GPU learner's cells always
+    # run one after another in the main process. Results do not depend on it.
+    cell_workers: int = Field(default=1, ge=1)
     # Restrict the panel to these dataset ids; ``None`` scores every benchmark
     # under ``eval_root``. An id with no dataset under ``eval_root`` is an error.
     dataset_ids: list[str] | None = None
@@ -246,27 +251,29 @@ class BenchmarkPanelConfig(BaseModel):
                 yield record.add_statistics(
                     [strategy.statistics for strategy in prepared]
                 )
-                for strategy in prepared:
-                    for learner in strategy.learners:
-                        for split in opened.splits:
-                            try:
-                                rows, predictions, results = _evaluate_one_cell(
-                                    opened, split, features, strategy, learner, producer
-                                )
-                            except Exception as error:
-                                yield from record.fail(
-                                    BenchmarkFailure(
-                                        dataset_id=spec.dataset_id,
-                                        descriptor_name=descriptor.name,
-                                        conformer_strategy=strategy.name,
-                                        learner_name=learner.name,
-                                        error=repr(error),
-                                    ),
-                                    error,
-                                )
-                                continue
-                            yield from record.add(rows, predictions)
-                            yield from results
+                context = _CellContext.of(opened, features, producer)
+                cells = [
+                    _Cell(strategy=strategy, learner=learner, split=split)
+                    for strategy in prepared
+                    for learner in strategy.learners
+                    for split in opened.splits
+                ]
+                for cell, outcome in _evaluate_cells(context, cells, self.cell_workers):
+                    if isinstance(outcome, Exception):
+                        yield from record.fail(
+                            BenchmarkFailure(
+                                dataset_id=spec.dataset_id,
+                                descriptor_name=descriptor.name,
+                                conformer_strategy=cell.strategy.name,
+                                learner_name=cell.learner.name,
+                                error=repr(outcome),
+                            ),
+                            outcome,
+                        )
+                        continue
+                    rows, predictions, results = outcome
+                    yield from record.add(rows, predictions)
+                    yield from results
         if not record.rows:
             yield record.table()
 
@@ -453,37 +460,110 @@ class _PanelRecord:
             raise error
 
 
-def _evaluate_one_cell(
-    opened: _OpenedBenchmark,
-    split: _ScoredSplit,
-    descriptor: DescriptorMatrix,
-    strategy: _PreparedStrategy,
-    learner: Learner,
-    producer: ProducerRecord,
-) -> tuple[list[BenchmarkResultRow], CellPredictions, list[EvalResult]]:
+@dataclass(frozen=True)
+class _Cell:
+    """One fit: a strategy's rows, a learner and a split."""
+
+    strategy: _PreparedStrategy
+    learner: Learner
+    split: _ScoredSplit
+
+
+_CellOutcome = tuple[list[BenchmarkResultRow], CellPredictions, list[EvalResult]]
+
+
+@dataclass(frozen=True)
+class _CellContext:
+    """What every cell of one descriptor over one benchmark shares, without
+    the dataset itself, so it can be sent to a worker process."""
+
+    dataset_id: str
+    task_kind: TaskKind
+    target_columns: list[str]
+    targets: np.ndarray
+    molecule_key: np.ndarray
+    stereoisomers: pd.DataFrame | None
+    descriptor_name: str
+    descriptor_identity: str
+    producer: ProducerRecord
+
+    @classmethod
+    def of(
+        cls,
+        opened: _OpenedBenchmark,
+        descriptor: DescriptorMatrix,
+        producer: ProducerRecord,
+    ) -> _CellContext:
+        return cls(
+            dataset_id=opened.benchmark.dataset_id,
+            task_kind=opened.task_kind,
+            target_columns=opened.benchmark.target_columns,
+            targets=opened.targets,
+            molecule_key=opened.groups.molecule_key,
+            stereoisomers=opened.stereoisomers,
+            descriptor_name=descriptor.name,
+            descriptor_identity=descriptor.identity,
+            producer=producer,
+        )
+
+
+def _evaluate_cells(
+    context: _CellContext, cells: list[_Cell], workers: int
+) -> Iterator[tuple[_Cell, _CellOutcome | Exception]]:
+    """Every cell with its outcome, or the exception its fit raised.
+
+    The cells of learners that fit on the CPU run in ``workers`` processes and
+    come first, in their given order, each on one thread; the others follow in
+    the main process once the workers are done, so ``workers`` is the number of
+    cores in use.
+    Each outcome is handed back as soon as it is there, so the panel keeps
+    writing its results cell by cell.
+    """
+    in_workers = [cell for cell in cells if workers > 1 and cell.learner.fits_on_cpu]
+    in_main = [cell for cell in cells if not (workers > 1 and cell.learner.fits_on_cpu)]
+    if in_workers:
+        # One thread per worker whatever the environment says (a job script's
+        # OMP_NUM_THREADS would otherwise reach every worker's linear algebra).
+        with parallel_config(backend="loky", inner_max_num_threads=1):
+            outcomes = Parallel(n_jobs=workers, return_as="generator")(
+                delayed(_cell_outcome)(context, cell) for cell in in_workers
+            )
+            yield from zip(in_workers, outcomes, strict=True)
+    for cell in in_main:
+        yield cell, _cell_outcome(context, cell)
+
+
+def _cell_outcome(context: _CellContext, cell: _Cell) -> _CellOutcome | Exception:
+    try:
+        return _evaluate_one_cell(context, cell)
+    except Exception as error:
+        return error
+
+
+def _evaluate_one_cell(context: _CellContext, cell: _Cell) -> _CellOutcome:
     """One (descriptor x strategy x learner) cell: its result rows, its
     predictions and its multiclass artifacts."""
-    benchmark = opened.benchmark
-    cell = replace(
+    strategy, learner, split = cell.strategy, cell.learner, cell.split
+    benchmark_cell = replace(
         split.cell,
         conformer_strategy=strategy.name,
         conformer_strategy_identity=strategy.identity,
     )
     folds = cell_folds(
-        strategy.rows, split.molecules, opened.groups.molecule_key, opened.targets
+        strategy.rows, split.molecules, context.molecule_key, context.targets
     )
     test_stereoisomers = None
-    if opened.stereoisomers is not None:
-        test_stereoisomers = opened.stereoisomers.iloc[split.molecules.test]
+    if context.stereoisomers is not None:
+        test_stereoisomers = context.stereoisomers.iloc[split.molecules.test]
     evaluation = evaluate_cell(
         learner=learner,
-        kind=opened.task_kind,
+        kind=context.task_kind,
         folds=folds,
-        descriptor_name=descriptor.name,
-        descriptor_identity=descriptor.identity,
-        col_names=benchmark.target_columns,
-        cell=cell,
-        producer=producer,
+        descriptor_name=context.descriptor_name,
+        descriptor_identity=context.descriptor_identity,
+        col_names=context.target_columns,
+        cell=benchmark_cell,
+        producer=context.producer,
         test_stereoisomers=test_stereoisomers,
     )
     if evaluation.report is None:
@@ -493,11 +573,11 @@ def _evaluate_one_cell(
         evaluation.predictions,
         _multiclass_artifacts(
             evaluation.report,
-            benchmark.dataset_id,
-            descriptor.name,
+            context.dataset_id,
+            context.descriptor_name,
             strategy.name,
             learner.name,
-            cell.split_column,
+            benchmark_cell.split_column,
         ),
     )
 

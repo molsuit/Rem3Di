@@ -11,6 +11,7 @@ from remedi.embedding.calculator import (
 )
 from remedi.embedding.pipeline import (
     EmbedAndEvaluateConfig,
+    embed,
     embed_and_evaluate,
 )
 from remedi.embedding.writer import EmbeddingReport, embed_datasets
@@ -25,6 +26,7 @@ __all__ = [
     "MaceMeanProjectionConfig",
     "RemediCalculator",
     "RemediConfig",
+    "embed",
     "embed_and_evaluate",
     "embed_datasets",
 ]

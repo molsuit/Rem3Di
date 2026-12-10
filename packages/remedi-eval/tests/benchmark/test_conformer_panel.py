@@ -299,6 +299,35 @@ def test_the_reference_conformer_is_chosen_before_the_filter(
     assert fallbacks["reference_filtered"][0] == 2
 
 
+@pytest.mark.slow
+def test_cells_in_worker_processes_give_the_results_of_the_serial_panel(
+    roots: dict[str, Path],
+) -> None:
+    """``cell_workers`` changes where a CPU cell is fitted and nothing else."""
+    results = {}
+    for name, cell_workers in (("serial", 1), ("workers", 2)):
+        run = _run(
+            roots,
+            name,
+            BenchmarkPanelConfig(
+                eval_root=roots["ensembles"],
+                learners=[LinearLearner(), CPU_MLP],
+                conformer_strategies=[
+                    SingleConformer(name="lowest"),
+                    PredictionMean(),
+                ],
+                cell_workers=cell_workers,
+            ),
+        )
+        frame = pd.read_csv(run / "benchmark" / "results.csv")
+        index = pd.read_csv(run / "predictions" / "index.csv")
+        assert len(index) == len(frame) == 4
+        results[name] = frame.sort_values(
+            ["conformer_strategy", "learner_name"], ignore_index=True
+        )
+    pd.testing.assert_frame_equal(results["serial"], results["workers"])
+
+
 def test_a_panel_without_strategies_scores_the_one_structure_of_a_molecule(
     roots: dict[str, Path], tmp_path: Path
 ) -> None:
