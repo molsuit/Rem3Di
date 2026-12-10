@@ -9,6 +9,7 @@ from remedi_data.chemistry.elements import (
     D_BLOCK_ATOMIC_NUMBERS,
     F_BLOCK_ATOMIC_NUMBERS,
     MACE_OFF_ELEMENTS,
+    MACE_POLAR_ELEMENTS,
     ElementSet,
     allowed_element_symbols,
     element_block,
@@ -17,6 +18,7 @@ from remedi_data.chemistry.elements import (
 
 def test_presets_map_to_concrete_sets() -> None:
     assert allowed_element_symbols(ElementSet.mace_off) is MACE_OFF_ELEMENTS
+    assert allowed_element_symbols(ElementSet.mace_polar) is MACE_POLAR_ELEMENTS
 
 
 def test_an_explicit_list_and_none_resolve() -> None:
@@ -26,6 +28,10 @@ def test_an_explicit_list_and_none_resolve() -> None:
 
 def test_mace_off_is_the_organic_drug_subset() -> None:
     assert MACE_OFF_ELEMENTS == {"H", "C", "N", "O", "F", "P", "S", "Cl", "Br", "I"}
+
+
+def test_mace_polar_is_a_strict_superset_of_mace_off() -> None:
+    assert MACE_OFF_ELEMENTS < MACE_POLAR_ELEMENTS
 
 
 @pytest.mark.parametrize(

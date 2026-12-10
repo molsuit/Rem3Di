@@ -20,6 +20,7 @@ from remedi.configuration.architecture_config import (
     RelativeDistancePositionalEncodingConfig,
 )
 from remedi.configuration.mace_config import MaceConfig
+from remedi.configuration.training_config import PretrainingConfig
 from remedi_data.yaml_io import read_model, yaml_text
 
 TESTS_DIR = Path(__file__).resolve().parent
@@ -284,6 +285,21 @@ def test_shipped_architecture_configs_validate(path, monkeypatch):
     data = yaml.safe_load(path.read_text())
     cfg = TypeAdapter(ArchitectureConfig).validate_python(data)
     assert cfg.dimensions.embedding_dimension > 0
+
+
+SHIPPED_TRAINING_CONFIGS = sorted(
+    (REPOSITORY_ROOT / "configs" / "training").rglob("training_config.yaml")
+)
+
+
+@pytest.mark.parametrize(
+    "path",
+    SHIPPED_TRAINING_CONFIGS,
+    ids=lambda path: str(path.relative_to(REPOSITORY_ROOT)),
+)
+def test_shipped_training_configs_validate(path):
+    config = read_model(path, PretrainingConfig)
+    assert config.epochs > 0
 
 
 def test_the_encoder_is_reconstructed_from_the_yaml():

@@ -30,6 +30,7 @@ from remedi_data.preparation.structures.sources import (
     Pcqm4mv2Source,
     RelaxedConformersSource,
     StructureSource,
+    TmcPolymerizationConformersSource,
     TmqmSource,
 )
 
@@ -47,6 +48,7 @@ __all__ = [
     "StructureRecord",
     "StructureSource",
     "StructureSourceBase",
+    "TmcPolymerizationConformersSource",
     "TmqmSource",
     "prepare_record",
     "prepare_structure_datasets",
