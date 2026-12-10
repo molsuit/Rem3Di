@@ -42,7 +42,7 @@ learning_rate_schedule:
   warm_up_fraction: 0.05
   final_learning_rate_fraction: 0.01
 max_grad_norm: 1.0
-model_config_path: /dais/u/wedigs/descriptors/worktrees/compiled-featurizer/configs/training/drug_like_1m/architecture_config.yaml
+model_config_path: /dais/u/wedigs/descriptors/Rem3Di/configs/training/drug_like_1m/architecture_config.yaml
 noise:
   kind: log_normal
   median: 2.0

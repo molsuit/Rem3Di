@@ -9,7 +9,7 @@
 #SBATCH --cpus-per-task=12
 #SBATCH --mem=200G
 #SBATCH --time=02:00:00
-#SBATCH --chdir=/dais/u/wedigs/descriptors/worktrees/compiled-featurizer
+#SBATCH --chdir=/dais/u/wedigs/descriptors/Rem3Di
 #SBATCH --output=/dais/fs/scratch/wedigs/remedi/logs/%x_%j.out
 #
 # Replay the validation pass of finished pretraining runs, reporting the
