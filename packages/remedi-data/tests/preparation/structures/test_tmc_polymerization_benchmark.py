@@ -42,7 +42,7 @@ def _prepare_benchmark(tmp_path: Path) -> tuple[Path, Path]:
     return output, relaxed
 
 
-def test_the_benchmark_has_labels_groups_and_both_split_families(
+def test_the_benchmark_has_labels_groups_and_its_split_families(
     tmp_path: Path,
 ) -> None:
     output, _ = _prepare_benchmark(tmp_path)
@@ -60,7 +60,7 @@ def test_the_benchmark_has_labels_groups_and_both_split_families(
     assert evaluation is not None
     assert evaluation.split_columns == [
         f"split__{family}__r{repeat}f{fold}"
-        for family in ("within_family", "unseen_family")
+        for family in ("within_family", "unseen_family", "random")
         for repeat in range(2)
         for fold in range(2)
     ]
@@ -69,6 +69,8 @@ def test_the_benchmark_has_labels_groups_and_both_split_families(
         other_families = set(table.loc[table[column] != "test", "scheme_id"])
         if "unseen_family" in column:
             assert not tested_families & other_families
+        elif "random" in column:
+            assert (table[column] == "test").sum() == 6
         else:
             assert tested_families == other_families == {"S1", "S2", "S3", "S4"}
     assert verify_dataset(output).problems == []

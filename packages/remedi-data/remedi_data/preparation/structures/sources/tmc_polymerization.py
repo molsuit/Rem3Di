@@ -8,11 +8,14 @@ Comput. Chem. 2024).
 MACE-POLAR template conformer of every complex
 (``outputs/benchmarks/rank0.extxyz``) with the activity at the complex's
 optimal conditions and the group columns of ``outputs/benchmarks/labels.csv``.
-It writes two families of repeated k-fold split columns:
+It writes three families of repeated k-fold split columns:
 
 - ``within_family``: folds stratified by ligand family (``scheme_id``); the
   next variant of a known scaffold.
 - ``unseen_family``: whole ligand families held out; a new scaffold.
+- ``random``: folds drawn without regard to the family, as in the paper's
+  random 80/20 split. Not an application; it shows how much of a score comes
+  from analogues of the test complexes in the training set.
 
 ``condition_group`` is the family plus the reaction conditions (co-catalyst,
 Al/M ratio, temperature, pressure, time), so it nests within ``scheme_id``:
@@ -164,6 +167,7 @@ class TmcPolymerizationConformersSource(StructureSourceBase):
 NO_LABEL = "complex_without_label"
 WITHIN_FAMILY = "within_family"
 UNSEEN_FAMILY = "unseen_family"
+RANDOM = "random"
 #: Labels-file column -> table column, for the reaction conditions.
 _CONDITION_COLUMNS = {
     "co_catalyst_canonical": "co_catalyst",
@@ -278,6 +282,7 @@ class TmcPolymerizationSource(StructureSourceBase):
         columns = [
             *k_fold_column_names(WITHIN_FAMILY, self.folds),
             *k_fold_column_names(UNSEEN_FAMILY, self.folds),
+            *k_fold_column_names(RANDOM, self.folds),
         ]
         return EvaluationSpec(
             metrics=[
@@ -292,7 +297,7 @@ class TmcPolymerizationSource(StructureSourceBase):
         )
 
     def split_columns(self, table: pd.DataFrame) -> dict[str, np.ndarray]:
-        """Both k-fold families over the complexes, by ligand family.
+        """The k-fold families over the complexes: two by ligand family, one random.
 
         Raises:
             ValueError: if a complex has more than one row (the folds are
@@ -306,6 +311,10 @@ class TmcPolymerizationSource(StructureSourceBase):
         return {
             **stratified_k_fold_split_columns(families, WITHIN_FAMILY, self.folds),
             **group_k_fold_split_columns(families, UNSEEN_FAMILY, self.folds),
+            # One stratum: the folds ignore the family.
+            **stratified_k_fold_split_columns(
+                np.zeros(len(families), dtype=np.int64), RANDOM, self.folds
+            ),
         }
 
     def raw_files(self) -> list[Path]:

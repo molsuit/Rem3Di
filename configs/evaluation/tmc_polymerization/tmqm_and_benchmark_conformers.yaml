@@ -1,7 +1,7 @@
 # The descriptor of the TMC pretraining run tmqm_and_benchmark_conformers
 # (configs/training/tmc/training_config.yaml) on the conformer-ensemble dataset of
 # the TMC polymerization benchmark: one embedding per conformer, the lowest
-# conformer (the benchmark structure) against the ensemble strategies, over both
+# conformer (the benchmark structure) against the ensemble strategies, over the
 # k-fold split families. For another TMC run, copy this file and change the three
 # names and model_directory. The baselines are in baselines.yaml; predictions of
 # both are keyed by the rows of the dataset with one structure per complex.
@@ -82,4 +82,19 @@ manifest:
     - split__unseen_family__r2f2
     - split__unseen_family__r2f3
     - split__unseen_family__r2f4
+    - split__random__r0f0
+    - split__random__r0f1
+    - split__random__r0f2
+    - split__random__r0f3
+    - split__random__r0f4
+    - split__random__r1f0
+    - split__random__r1f1
+    - split__random__r1f2
+    - split__random__r1f3
+    - split__random__r1f4
+    - split__random__r2f0
+    - split__random__r2f1
+    - split__random__r2f2
+    - split__random__r2f3
+    - split__random__r2f4
   seed: 0

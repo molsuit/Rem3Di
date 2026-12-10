@@ -1,6 +1,7 @@
 # The TMC polymerization activity benchmark (TMC_POLYMERIZATION_BENCHMARK_DESIGN.md):
 # one structure per complex (the rank-0 template conformer), the activity label,
-# the family and condition columns, and two families of 5 x 3 k-fold split columns.
+# the family and condition columns, and three families of 5 x 3 k-fold split columns
+# (within family, unseen family, random).
 # Step 1 of 4; the other configs in this directory follow in this order:
 #   uv run --no-sync python scripts/dataset_creation/prepare_structures.py \
 #       --config configs/dataset_creation/tmc_polymerization/prepare_benchmark.yaml
