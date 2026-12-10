@@ -60,8 +60,11 @@ class InferenceSettings(BaseModel):
 
     device: Literal["cuda", "cpu"] = "cuda"
     #: The batch budget: structures of similar atom count are packed until
-    #: their atoms sum to this. A larger structure is a batch of its own.
-    maximum_atoms_per_batch: int = Field(default=20000, gt=0)
+    #: their atoms sum to this. A larger structure is a batch of its own. The
+    #: default is the training budget: larger batches are no faster once
+    #: compiled and much slower on batch sizes the featurizer's kernels have
+    #: not run before (measured, REMEDI_INFERENCE_DESIGN.md section 6).
+    maximum_atoms_per_batch: int = Field(default=5250, gt=0)
     #: Processes that read structures and build neighbour lists.
     loader_workers: int = Field(default=8, ge=0)
     #: Compile the MACE featurizer and the encoder (needs a C++ compiler).
