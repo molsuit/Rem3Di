@@ -1,0 +1,60 @@
+# Step 4: the baseline descriptors of the TMC polymerization benchmark as
+# precomputed embeddings pairs, for the dataset with one structure per complex
+# and for the conformer-ensemble dataset (see prepare_benchmark.yaml). RACs and
+# the CODESSA-29 descriptors come from the tmc_polymerization_dataset repository
+# (git 27d6af5): the RACs from the template bond graph, CODESSA-29 from a UKS
+# BLYP/6-31G* single point (GPU4PySCF) on the benchmark structure. Neither
+# depends on the conformer, so every conformer of a complex gets the same row.
+datasets:
+  - dataset: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/datasets/tmc_polymerization
+    embeddings_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/descriptors
+  - dataset: /dais/fs/scratch/wedigs/remedi/benchmark_data_ensembles/datasets/tmc_polymerization
+    embeddings_root: /dais/fs/scratch/wedigs/remedi/benchmark_data_ensembles/descriptors
+key_column: complex_id
+descriptors:
+  # 82 revised autocorrelation functions (molSimplify).
+  - name: rac
+    parts:
+      - kind: table_file
+        file: /dais/u/wedigs/tmc_polymerization_dataset/outputs/benchmarks/rac.csv
+        file_key_column: complex_id
+  # The 29 descriptors of Meraz et al.: 7 from the bond graph, 22 from the
+  # geometry and the DFT single point.
+  - name: codessa29
+    parts:
+      - kind: table_file
+        file: /dais/u/wedigs/tmc_polymerization_dataset/outputs/benchmarks/codessa29.csv
+        file_key_column: complex_id
+  - name: codessa29_graph
+    parts:
+      - kind: table_file
+        file: /dais/u/wedigs/tmc_polymerization_dataset/outputs/benchmarks/codessa29.csv
+        file_key_column: complex_id
+        columns: [n_atoms, rel_n_N, rel_n_Cl, wiener, kier_shape_3, aic0, balaban_j]
+  - name: codessa29_geometry_dft
+    parts:
+      - kind: table_file
+        file: /dais/u/wedigs/tmc_polymerization_dataset/outputs/benchmarks/codessa29.csv
+        file_key_column: complex_id
+        exclude_columns: [n_atoms, rel_n_N, rel_n_Cl, wiener, kier_shape_3, aic0, balaban_j]
+  - name: codessa29_geometry_dft_and_rac
+    parts:
+      - kind: table_file
+        file: /dais/u/wedigs/tmc_polymerization_dataset/outputs/benchmarks/codessa29.csv
+        file_key_column: complex_id
+        exclude_columns: [n_atoms, rel_n_N, rel_n_Cl, wiener, kier_shape_3, aic0, balaban_j]
+      - kind: table_file
+        file: /dais/u/wedigs/tmc_polymerization_dataset/outputs/benchmarks/rac.csv
+        file_key_column: complex_id
+  # References without any structure information: what the ligand family and
+  # the reaction conditions alone predict, and size plus metal.
+  - name: family_conditions
+    parts:
+      - kind: dataset_columns
+        one_hot: [scheme_id, category, co_catalyst]
+        numeric: [aluminium_to_metal_ratio, temperature_celsius, pressure_atm, time_minutes]
+  - name: size_metal
+    parts:
+      - kind: dataset_columns
+        one_hot: [metal]
+        numeric: [atom_count]

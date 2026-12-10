@@ -1,0 +1,80 @@
+# The baseline descriptors of the TMC polymerization benchmark
+# (TMC_POLYMERIZATION_BENCHMARK_DESIGN.md section 6) on the dataset with one
+# structure per complex: RACs, CODESSA-29 (DFT) and the references without
+# structure information, over both k-fold split families (5 folds x 3 repeats).
+# The pairs are written by configs/dataset_creation/tmc_polymerization/table_descriptors.yaml.
+#   uv run --no-sync python scripts/evaluation/run_eval.py \
+#       --config configs/evaluation/tmc_polymerization/baselines.yaml
+#   uv run --no-sync python scripts/evaluation/score_within_groups.py \
+#       --run /dais/fs/scratch/wedigs/remedi/eval_runs/tmc_polymerization/baselines \
+#       --dataset /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/datasets/tmc_polymerization \
+#       --group-columns condition_group scheme_id
+model:
+  kind: precomputed
+  name: rac
+  embeddings_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/descriptors
+output_root: /dais/fs/scratch/wedigs/remedi/eval_runs/tmc_polymerization/baselines
+tasks:
+  - kind: benchmark_panel
+    eval_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/datasets
+    dataset_ids:
+    - tmc_polymerization
+    cell_workers: 16
+    baseline_descriptors:
+    - kind: precomputed
+      name: codessa29
+      embeddings_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/descriptors
+    - kind: precomputed
+      name: codessa29_graph
+      embeddings_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/descriptors
+    - kind: precomputed
+      name: codessa29_geometry_dft
+      embeddings_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/descriptors
+    - kind: precomputed
+      name: codessa29_geometry_dft_and_rac
+      embeddings_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/descriptors
+    - kind: precomputed
+      name: family_conditions
+      embeddings_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/descriptors
+    - kind: precomputed
+      name: size_metal
+      embeddings_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/descriptors
+    split_columns:
+    - split__within_family__r0f0
+    - split__within_family__r0f1
+    - split__within_family__r0f2
+    - split__within_family__r0f3
+    - split__within_family__r0f4
+    - split__within_family__r1f0
+    - split__within_family__r1f1
+    - split__within_family__r1f2
+    - split__within_family__r1f3
+    - split__within_family__r1f4
+    - split__within_family__r2f0
+    - split__within_family__r2f1
+    - split__within_family__r2f2
+    - split__within_family__r2f3
+    - split__within_family__r2f4
+    - split__unseen_family__r0f0
+    - split__unseen_family__r0f1
+    - split__unseen_family__r0f2
+    - split__unseen_family__r0f3
+    - split__unseen_family__r0f4
+    - split__unseen_family__r1f0
+    - split__unseen_family__r1f1
+    - split__unseen_family__r1f2
+    - split__unseen_family__r1f3
+    - split__unseen_family__r1f4
+    - split__unseen_family__r2f0
+    - split__unseen_family__r2f1
+    - split__unseen_family__r2f2
+    - split__unseen_family__r2f3
+    - split__unseen_family__r2f4
+    learners:
+    - kind: lightgbm
+      name: lightgbm
+    - kind: linear
+      name: linear
+    - kind: null_baseline
+      name: null_baseline
+seed: 0

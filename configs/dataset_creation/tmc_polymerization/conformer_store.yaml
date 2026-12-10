@@ -1,0 +1,6 @@
+# Step 2: every intact, converged template conformer of the benchmark complexes
+# as the conformer store that step 3 reads (see prepare_benchmark.yaml).
+dataset: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/datasets/tmc_polymerization
+conformers: /dais/u/wedigs/tmc_polymerization_dataset/outputs/templating/full/relaxed.extxyz
+conformer_directory: /dais/fs/scratch/wedigs/remedi/conformers/tmc_polymerization/store
+rows_file: /dais/fs/scratch/wedigs/remedi/conformers/tmc_polymerization/rows.parquet

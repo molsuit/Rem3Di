@@ -18,7 +18,11 @@ from remedi.configuration.architecture_config import ArchitectureConfig
 from remedi.configuration.mace_config import MaceConfig
 from remedi.configuration.training_config import PretrainingConfig
 from remedi.embedding.pipeline import EmbedAndEvaluateConfig
-from remedi_data.build import ConformerEnsembleDatasetsConfig, DatasetBuildConfig
+from remedi_data.build import (
+    ConformerEnsembleDatasetsConfig,
+    DatasetBuildConfig,
+    TmcPolymerizationConformerStoreConfig,
+)
 from remedi_data.preparation.structures import StructurePreparationConfig
 from remedi_data.selection import SelectionBatchConfig
 from remedi_data.yaml_io import read_model
@@ -27,6 +31,7 @@ from remedi_eval.dataset_analysis.config import DatasetComparisonConfig
 from remedi_eval.dataset_analysis.molecule_clustering import (
     MoleculeClusteringBatchConfig,
 )
+from remedi_eval.descriptors.table_descriptors import TableDescriptorsConfig
 from remedi_eval.framework import EvalManifest
 from testing import load_script_module
 
@@ -39,6 +44,22 @@ SHIPPED_CONFIG_MODELS: list[tuple[str, Any]] = [
         "dataset_creation/benchmark_conformer_ensembles.yaml",
         ConformerEnsembleDatasetsConfig,
     ),
+    (
+        "dataset_creation/tmc_polymerization/prepare_benchmark.yaml",
+        StructurePreparationConfig,
+    ),
+    (
+        "dataset_creation/tmc_polymerization/conformer_store.yaml",
+        TmcPolymerizationConformerStoreConfig,
+    ),
+    (
+        "dataset_creation/tmc_polymerization/conformer_ensembles.yaml",
+        ConformerEnsembleDatasetsConfig,
+    ),
+    (
+        "dataset_creation/tmc_polymerization/table_descriptors.yaml",
+        TableDescriptorsConfig,
+    ),
     ("dataset_creation/build_*.yaml", DatasetBuildConfig),
     ("dataset_creation/cluster_molecules.yaml", MoleculeClusteringBatchConfig),
     ("dataset_creation/dataset_comparison_*.yaml", DatasetComparisonConfig),
@@ -46,6 +67,7 @@ SHIPPED_CONFIG_MODELS: list[tuple[str, Any]] = [
     ("dataset_creation/select_*.yaml", SelectionBatchConfig),
     ("evaluation/arm_comparison/*.yaml", ComparisonConfig),
     ("evaluation/*.yaml", EvalManifest),
+    ("evaluation/tmc_polymerization/baselines.yaml", EvalManifest),
     ("evaluation/*/*.yaml", EmbedAndEvaluateConfig),
     ("training/**/architecture_config.yaml", ArchitectureConfig),
     ("training/**/*.yaml", PretrainingConfig),

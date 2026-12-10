@@ -11,6 +11,7 @@ from remedi_data.preparation.structures.sources.relaxed_conformers import (
 )
 from remedi_data.preparation.structures.sources.tmc_polymerization import (
     TmcPolymerizationConformersSource,
+    TmcPolymerizationSource,
 )
 from remedi_data.preparation.structures.sources.tmqm import TmqmSource
 
@@ -19,6 +20,7 @@ StructureSource = Annotated[
     | Pcqm4mv2Source
     | RelaxedConformersSource
     | TmcPolymerizationConformersSource
+    | TmcPolymerizationSource
     | TmqmSource,
     Field(discriminator="kind"),
 ]
@@ -29,5 +31,6 @@ __all__ = [
     "RelaxedConformersSource",
     "StructureSource",
     "TmcPolymerizationConformersSource",
+    "TmcPolymerizationSource",
     "TmqmSource",
 ]

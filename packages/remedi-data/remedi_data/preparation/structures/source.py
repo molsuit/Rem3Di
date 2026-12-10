@@ -13,11 +13,13 @@ from __future__ import annotations
 from collections.abc import Iterator
 from pathlib import Path
 
+import numpy as np
+import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from remedi_data.chemistry.geometry import GeometryLimits
 from remedi_data.chemistry.smiles_filter import SmilesFilterConfig
-from remedi_data.format import LabelColumn
+from remedi_data.format import EvaluationSpec, LabelColumn
 from remedi_data.preparation.structures.records import DroppedRecord, StructureRecord
 
 
@@ -69,6 +71,15 @@ class StructureSourceBase(BaseModel):
 
     def extra_columns(self) -> dict[str, str]:
         """Extra columns besides ``source_key``: name -> pandas dtype, in table order."""
+        return {}
+
+    def evaluation(self) -> EvaluationSpec | None:
+        """How the dataset is scored; ``None`` for a corpus that is only trained on."""
+        return None
+
+    def split_columns(self, table: pd.DataFrame) -> dict[str, np.ndarray]:
+        """The split columns of :meth:`evaluation`, one value per row of ``table``
+        (the kept structures with their labels and extra columns)."""
         return {}
 
     def molecule_key_column(self) -> str:

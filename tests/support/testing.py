@@ -438,3 +438,78 @@ def load_script_module(path: Path) -> ModuleType:
     sys.modules[path.stem] = module
     specification.loader.exec_module(module)
     return module
+
+
+def write_tmc_polymerization_raw_files(directory: Path) -> tuple[Path, Path, Path]:
+    """A tiny copy of the ``tmc_polymerization_dataset`` benchmark files.
+
+    Twelve complexes in four ligand families (``S1`` .. ``S4``, three each); the
+    first two members of a family share their reaction conditions. Every
+    complex has three ranked conformers, of which the last one lost its ligand
+    graph. Returns ``(rank0.extxyz, labels.csv, relaxed.extxyz)``.
+    """
+    from ase.io import write
+
+    directory.mkdir(parents=True, exist_ok=True)
+    rank0_frames, relaxed_frames, label_rows = [], [], []
+    for complex_id in range(1, 13):
+        family = (complex_id - 1) // 3 + 1
+        member = (complex_id - 1) % 3
+        for rank in range(3):
+            frame = Atoms(
+                "FeCH",
+                positions=[
+                    [0.0, 0.0, 0.0],
+                    [1.9 + 0.01 * complex_id + 0.02 * rank, 0.0, 0.0],
+                    [-1.6, 0.0, 0.0],
+                ],
+            )
+            frame.info.update(
+                {
+                    "candidate_id": f"tmc{complex_id:04d}.octahedral#1.{rank}",
+                    "complex_id": complex_id,
+                    "rank": rank,
+                    "charge": 0,
+                    "spin": 4,
+                    "intact": int(rank < 2),
+                    "converged": 1,
+                    "isomer": "octahedral#1",
+                    "relaxed_as": "octahedral#1",
+                    "dE_meV": 100.0 * rank,
+                    "E_final_eV": -100.0 + 0.1 * rank,
+                }
+            )
+            relaxed_frames.append(frame)
+            if rank == 0:
+                best = frame.copy()
+                best.info = {
+                    "complex_id": complex_id,
+                    "structure_id": f"tmc{complex_id:04d}.template_mlip.0",
+                    "charge": 0,
+                    "spin_multiplicity": 4,
+                }
+                rank0_frames.append(best)
+        label_rows.append(
+            {
+                "complex_id": complex_id,
+                "scheme_id": f"S{family}",
+                "category": "" if family == 1 else "A",
+                "metal": "Fe",
+                "activity_1e7_g_per_mol_h": 0.01 * complex_id * family,
+                "co_catalyst_canonical": "MAO",
+                "Al_M_ratio": 1000.0 if member < 2 else 2000.0,
+                "T_C": 30.0,
+                "P_atm": 10.0,
+                "t_min": 30.0,
+                "n_atoms": 3,
+            }
+        )
+    rank0, labels, relaxed = (
+        directory / "rank0.extxyz",
+        directory / "labels.csv",
+        directory / "relaxed.extxyz",
+    )
+    write(rank0, rank0_frames, format="extxyz")
+    write(relaxed, relaxed_frames, format="extxyz")
+    pd.DataFrame(label_rows).to_csv(labels, index=False)
+    return rank0, labels, relaxed
