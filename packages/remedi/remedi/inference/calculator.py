@@ -51,6 +51,8 @@ Output = Literal["descriptor", "mace_mean"]
 
 _COMPILE_CACHE_VARIABLE = "TORCHINDUCTOR_CACHE_DIR"
 _PREFETCHED_BATCHES_PER_WORKER = 4
+#: The directory this process keeps compiled graphs in, once a calculator set one.
+_compile_cache: Path | None = None
 
 
 class InferenceSettings(BaseModel):
@@ -103,14 +105,17 @@ def _use_compile_cache(directory: Path, device: torch.device) -> Path:
         / torch.__version__
         / re.sub(r"[^A-Za-z0-9]+", "_", hardware).strip("_")
     ).resolve()
-    current = os.environ.get(_COMPILE_CACHE_VARIABLE)
-    if current is not None and Path(current).resolve() != target:
+    global _compile_cache
+    if _compile_cache is not None and _compile_cache != target:
         raise RuntimeError(
-            f"this process already keeps compiled graphs in {current}; torch has "
-            f"one cache directory per process, so {target} cannot be used as well"
+            f"this process already keeps compiled graphs in {_compile_cache}; torch "
+            f"has one cache directory per process, so {target} cannot be used as well"
         )
     target.mkdir(parents=True, exist_ok=True)
+    # torch reads the variable at every compilation (and sets it to its default
+    # the first time it finds none), so it is overwritten here, not just preset.
     os.environ[_COMPILE_CACHE_VARIABLE] = str(target)
+    _compile_cache = target
     return target
 
 

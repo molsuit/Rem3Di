@@ -3,6 +3,7 @@ input order, whatever the batches, for datasets and for lists of atoms."""
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import numpy as np
@@ -195,12 +196,15 @@ def test_cuda_is_not_replaced_by_the_cpu(
 def test_one_process_has_one_compile_cache_directory(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.delenv(calculator_module._COMPILE_CACHE_VARIABLE, raising=False)
+    # torch presets the variable to its default; a calculator's directory replaces it.
+    monkeypatch.setenv(calculator_module._COMPILE_CACHE_VARIABLE, "/tmp/torch_default")
+    monkeypatch.setattr(calculator_module, "_compile_cache", None)
     cpu = torch.device("cpu")
     first = calculator_module._use_compile_cache(tmp_path / "cache", cpu)
     assert first == (tmp_path / "cache" / torch.__version__ / "cpu").resolve()
     assert first.is_dir()
     assert calculator_module._use_compile_cache(tmp_path / "cache", cpu) == first
+    assert os.environ[calculator_module._COMPILE_CACHE_VARIABLE] == str(first)
     with pytest.raises(RuntimeError, match="one cache directory per process"):
         calculator_module._use_compile_cache(tmp_path / "other", cpu)
 
