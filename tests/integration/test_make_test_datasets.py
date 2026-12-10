@@ -4,7 +4,6 @@ selection that the pretraining mixture resolves."""
 
 from __future__ import annotations
 
-import importlib.util
 from pathlib import Path
 
 from rdkit import Chem
@@ -15,21 +14,13 @@ from remedi.training.data.mixture import (
     PretrainingDataConfig,
     resolve_mixture,
 )
+from testing import load_script_module
 
 SCRIPT = (
     Path(__file__).resolve().parents[2] / "scripts/gpu_checks/make_test_datasets.py"
 )
 
-
-def _load_script():
-    spec = importlib.util.spec_from_file_location(SCRIPT.stem, SCRIPT)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-make_test_datasets = _load_script()
+make_test_datasets = load_script_module(SCRIPT)
 
 
 def test_small_molecules_are_distinct_and_pcqm_sized() -> None:

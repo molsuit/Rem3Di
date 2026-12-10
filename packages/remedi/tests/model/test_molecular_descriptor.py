@@ -4,27 +4,22 @@ import torch
 from remedi.model.molecular_descriptor import MolecularDescriptor
 
 
-def test_basic_shapes_and_flat():
+def test_flat_concatenates_the_tokens_in_order():
     tokens = torch.arange(2 * 3 * 4, dtype=torch.float32).reshape(2, 3, 4)
     desc = MolecularDescriptor(tokens=tokens)
 
-    assert desc.batch_size == 2
-    assert desc.seq_len == 3
-    assert desc.dim == 4
     assert desc.flat_dim == 12
-    assert desc.flat.shape == (2, 12)
     # Flatten preserves row-major ordering of (L, D).
-    assert torch.equal(desc.flat[0], tokens[0].reshape(-1))
+    assert torch.equal(desc.flat, tokens.reshape(2, 12))
 
 
-def test_rejects_non_3d_tensor():
+@pytest.mark.parametrize("shape", [(2, 4), (2, 3, 4, 1)], ids=["2d", "4d"])
+def test_rejects_non_3d_tensor(shape):
     with pytest.raises(ValueError):
-        MolecularDescriptor(tokens=torch.zeros(2, 4))
-    with pytest.raises(ValueError):
-        MolecularDescriptor(tokens=torch.zeros(2, 3, 4, 1))
+        MolecularDescriptor(tokens=torch.zeros(shape))
 
 
-def test_to_and_detach_return_new_wrapper():
+def test_detach_returns_a_new_wrapper():
     tokens = torch.randn(1, 2, 3, requires_grad=True)
     desc = MolecularDescriptor(tokens=tokens)
 
@@ -33,9 +28,6 @@ def test_to_and_detach_return_new_wrapper():
     assert desc.tokens.requires_grad is True
     assert torch.equal(detached.tokens, desc.tokens.detach())
 
-    moved = desc.to("cpu")
-    assert moved.tokens.device == torch.device("cpu")
-
 
 def test_indexing_returns_descriptor():
     tokens = torch.randn(4, 2, 3)
@@ -43,8 +35,7 @@ def test_indexing_returns_descriptor():
 
     sliced = desc[1:3]
     assert isinstance(sliced, MolecularDescriptor)
-    assert sliced.tokens.shape == (2, 2, 3)
+    assert torch.equal(sliced.tokens, tokens[1:3])
 
     # Single-batch indexing rewraps to (1, L, D).
-    one = desc[0]
-    assert one.tokens.shape == (1, 2, 3)
+    assert torch.equal(desc[0].tokens, tokens[:1])

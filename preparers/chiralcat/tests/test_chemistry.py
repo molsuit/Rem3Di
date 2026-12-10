@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 from conftest import ALANINE, coordinates, embed
 from rdkit import Chem
+from rdkit.Geometry import Point3D
 
 from chiralcat_dataset.chemistry import (
     Clash,
@@ -17,6 +18,7 @@ from chiralcat_dataset.chemistry import (
     find_clashes,
     has_unspecified_stereo,
     identity_signature,
+    repair_hydrogen_coords,
     standardize_mol,
     stereo_signature_from_3d,
 )
@@ -93,6 +95,34 @@ def test_add_hydrogens_places_every_hydrogen_within_bonding_distance():
     heavy = coords[~is_hydrogen]
     for hydrogen in coords[is_hydrogen]:
         assert float(np.min(np.linalg.norm(heavy - hydrogen, axis=1))) <= 1.4
+
+
+def test_a_misplaced_hydrogen_is_put_back_opposite_the_other_neighbours():
+    """``AddHs(addCoords=True)`` occasionally drops a hydrogen at the origin."""
+    ethanol = embed("CCO")  # atoms C0 C1 O2, then hydrogens
+    hydrogen = next(
+        atom.GetIdx()
+        for atom in ethanol.GetAtoms()
+        if atom.GetSymbol() == "H" and atom.GetNeighbors()[0].GetIdx() == 0
+    )
+    ethanol.GetConformer().SetAtomPosition(hydrogen, Point3D(9.0, 9.0, 9.0))
+    assert repair_hydrogen_coords(ethanol) == 1
+
+    coords = coordinates(ethanol)
+    bond = coords[hydrogen] - coords[0]
+    assert float(np.linalg.norm(bond)) == pytest.approx(1.09)
+    # Opposite the sum of the carbon's other neighbour directions.
+    others = [
+        neighbour.GetIdx()
+        for neighbour in ethanol.GetAtomWithIdx(0).GetNeighbors()
+        if neighbour.GetIdx() != hydrogen
+    ]
+    summed = sum(
+        (coords[index] - coords[0]) / np.linalg.norm(coords[index] - coords[0])
+        for index in others
+    )
+    np.testing.assert_allclose(bond / 1.09, -summed / np.linalg.norm(summed), atol=1e-6)
+    assert repair_hydrogen_coords(ethanol) == 0  # now well placed
 
 
 @pytest.mark.parametrize(

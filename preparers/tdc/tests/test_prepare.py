@@ -126,6 +126,17 @@ def test_an_unmapped_metric_is_rejected() -> None:
         task_type_for_metric(EvalMetric.macro_f1)
 
 
+def test_every_endpoint_has_a_mapped_headline_metric_in_the_installed_pytdc() -> None:
+    """PyTDC stores each endpoint under its lowercased name; ``run`` looks the
+    headline metric up there and refuses an endpoint without one."""
+    metrics = tdc_default_metrics()
+    assert sorted(metrics) == sorted(
+        endpoint.dataset_id.lower() for endpoint in TDC_ENDPOINTS
+    )
+    for tdc_metric in metrics.values():
+        headline_metric(tdc_metric)
+
+
 @pytest.mark.parametrize(
     ("dataset_id", "tdc_metric", "label", "metrics"),
     [
@@ -157,11 +168,13 @@ def test_print_sys_is_injected_into_the_pytdc_split_module(
 ) -> None:
     """PyTDC's scaffold split logs skipped SMILES via a ``print_sys`` it never imports."""
     import tdc.utils.split as tdc_split_module
+    from tdc.utils import print_sys
 
     monkeypatch.delattr(tdc_split_module, "print_sys", raising=False)
     patch_tdc_print_sys()
-    assert hasattr(tdc_split_module, "print_sys")
+    assert vars(tdc_split_module)["print_sys"] is print_sys
     patch_tdc_print_sys()  # idempotent
+    assert vars(tdc_split_module)["print_sys"] is print_sys
 
 
 def test_the_source_is_never_downloaded(tmp_path: Path) -> None:

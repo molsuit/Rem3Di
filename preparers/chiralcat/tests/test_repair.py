@@ -86,3 +86,52 @@ def test_axial_clash_is_not_reembedded_because_smiles_cannot_encode_it(config):
     outcome = repair_structure(_collapsed("CC(C)(C)C(O)c1ccccc1", "axial"), config, {})
     assert outcome.status == "flagged"
     assert "not SMILES-encoded" in outcome.note
+
+
+ALANINE_HYDROCHLORIDE = ALANINE + ".[Cl-]"
+
+
+def _salt_with_an_overlapping_counterion(index: int) -> Structure:
+    """Alanine hydrochloride with the chloride 0.5 A from the stereocentre."""
+    structure = make_structure(ALANINE_HYDROCHLORIDE, index=index)
+    x, y, z = structure.coords[1]  # atom 1 is the alpha carbon
+    structure.coords[structure.symbols.index("Cl")] = (x + 0.5, y, z)
+    return structure
+
+
+def test_an_overlapping_counterion_is_stripped_and_the_free_base_kept(config):
+    """The stripped salt becomes alanine, which the free base already is: the
+    unrepaired free base wins although its index is later."""
+    salt, free_base = (
+        _salt_with_an_overlapping_counterion(0),
+        make_structure(ALANINE, index=1),
+    )
+    # The extraction keys the source molecules by canonical SMILES.
+    source_lookup = {salt.smiles: Chem.RemoveHs(embed(ALANINE_HYDROCHLORIDE))}
+    output = repair(config, [salt, free_base], source_lookup)
+
+    [outcome] = output.outcomes
+    assert (outcome.category, outcome.strategy, outcome.status) == (
+        "multi_fragment_salt",
+        "strip_salt",
+        "repaired",
+    )
+    assert outcome.new_smiles == Chem.CanonSmiles(ALANINE)
+    assert "Cl" not in outcome.symbols
+    assert [s.index for s in output.structures] == [1]
+    [dropped] = output.rejected
+    assert (dropped.index, dropped.reason, dropped.disposition) == (
+        0,
+        "dropped_duplicate",
+        FILTERED,
+    )
+    assert dropped.detail == "collapses onto kept index 1 after repair"
+
+
+def test_a_salt_without_its_source_molecule_is_broken(config):
+    output = repair(config, [_salt_with_an_overlapping_counterion(0)], {})
+    [rejected] = output.rejected
+    assert (rejected.reason, rejected.disposition) == ("failed", BROKEN)
+    assert rejected.detail == (
+        "multi_fragment_salt: source mol not found for counter-ion strip"
+    )

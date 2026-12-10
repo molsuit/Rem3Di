@@ -41,6 +41,7 @@ from remedi_prepare_qm9or.prepare import (
     entry_labels,
     file_digests,
     format_summary,
+    load_entries,
     main,
     random_split_values,
     scaffold_groups,
@@ -252,6 +253,11 @@ def test_random_split_counts_and_determinism() -> None:
     assert counts == [82, 12, 23]
 
 
+def test_scaffold_groups_refuse_an_unparseable_smiles() -> None:
+    with pytest.raises(QM9ORPreparationError, match="row 1: RDKit cannot parse"):
+        scaffold_groups([ETHANOL, "C1CC"], include_chirality=True)
+
+
 def test_scaffold_split_keeps_groups_whole_and_is_deterministic() -> None:
     smiles = [BENZENE, TOLUENE, ETHANOL, PROPANOL, CYCLOHEXANOL, PYRIDINE]
     smiles += ["Oc1ccccc1", "CC"]
@@ -375,11 +381,26 @@ def test_verify_table_diagnoses_a_mismatch(
 def test_verify_source_file(tmp_path: Path) -> None:
     source = write_synthetic_source(tmp_path)
     verify_source_file(tmp_path / "qm9-or.npy", source)
-    wrong = source.model_copy(update={"md5": "0" * 32, "sha256": "f" * 64})
-    with pytest.raises(QM9ORPreparationError, match=r"sha256 .* md5"):
+    wrong = source.model_copy(
+        update={"size_bytes": 1, "md5": "0" * 32, "sha256": "f" * 64}
+    )
+    with pytest.raises(QM9ORPreparationError, match=r"size \d+ != 1; sha256 .*; md5"):
         verify_source_file(tmp_path / "qm9-or.npy", wrong)
     with pytest.raises(QM9ORPreparationError, match="not found"):
         verify_source_file(tmp_path / "missing.npy", source)
+
+
+@pytest.mark.parametrize(
+    "array",
+    [np.zeros(3), np.empty(0, dtype=object), np.empty((2, 2), dtype=object)],
+    ids=["numeric", "empty", "two-dimensional"],
+)
+def test_load_entries_refuses_an_array_that_is_not_a_list_of_entries(
+    tmp_path: Path, array: np.ndarray
+) -> None:
+    np.save(tmp_path / "qm9-or.npy", array, allow_pickle=True)
+    with pytest.raises(QM9ORPreparationError, match="expected a non-empty 1-d object"):
+        load_entries(tmp_path / "qm9-or.npy")
 
 
 def test_download_verifies_before_publishing(tmp_path: Path) -> None:

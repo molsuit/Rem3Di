@@ -20,12 +20,18 @@ drops the evaluation block and its split columns (a corpus).
 files beside it, written by ``write_dataset`` from one seeded ETKDG frame per SMILES
 (or caller-supplied frames). Every evaluation test reads a dataset made this
 way, so the writer and the evaluation side cannot drift apart.
+
+**Scripts** (``load_script_module``): a file under ``scripts/`` or ``tools/``,
+which no package ships, imported by path.
 """
 
 from __future__ import annotations
 
+import importlib.util
+import sys
 from collections.abc import Sequence
 from pathlib import Path
+from types import ModuleType
 
 import numpy as np
 import pandas as pd
@@ -106,7 +112,7 @@ def make_provenance(
     return BundleProvenance(
         dataset_id=dataset_id,
         preparer=PreparerRecord(
-            repo="molsuit/Rem3Di", script="tests/helpers/bundle_fixtures.py"
+            repo="molsuit/Rem3Di", script="tests/support/testing.py"
         ),
         source=SourceRecord(package_versions={"synthetic": "1.0"}),
         geometry_limits=geometry_limits,
@@ -424,3 +430,21 @@ def write_stand_in_featurizer(directory: Path, content: bytes = b"featurizer") -
     (directory / "featurizer.yaml").write_bytes(b"stand-in: " + content + b"\n")
     (directory / "weights.pt").write_bytes(content)
     return directory
+
+
+# ------------------------------------------------------------------- scripts
+
+
+def load_script_module(path: Path) -> ModuleType:
+    """Execute the script at ``path`` as a fresh module named after its file stem.
+
+    The module is registered in ``sys.modules`` before it runs: pydantic and
+    dataclasses resolve postponed annotations through it.
+    """
+    specification = importlib.util.spec_from_file_location(path.stem, path)
+    if specification is None or specification.loader is None:
+        raise ImportError(f"cannot load {path} as a module")
+    module = importlib.util.module_from_spec(specification)
+    sys.modules[path.stem] = module
+    specification.loader.exec_module(module)
+    return module

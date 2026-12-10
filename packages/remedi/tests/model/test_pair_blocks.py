@@ -125,3 +125,29 @@ def test_a_decoder_block_needs_the_descriptor_tokens() -> None:
     block = _block(decoder=True).eval()
     with pytest.raises(ValueError, match="descriptor_tokens"):
         _run(block, decoder=False)
+
+
+@pytest.mark.parametrize(
+    ("options", "message"),
+    [
+        ({"update_pair": True, "pair_bias": False}, "no pair to update"),
+        ({"update_pair": False, "self_attention": False}, "acts on the self-attention"),
+    ],
+    ids=["pair_update_without_pair_bias", "pair_bias_without_self_attention"],
+)
+def test_inconsistent_block_options_are_rejected(options, message) -> None:
+    with pytest.raises(ValueError, match=message):
+        PairBlock(
+            embedding_dim=EMBEDDING_DIMENSION,
+            num_heads=2,
+            d_pair=PAIR_DIMENSION,
+            dim_feedforward=16,
+            d_geo=RADIAL_BASIS_DIMENSION,
+            **options,
+        )
+
+
+def test_the_pair_update_needs_the_pair_tensors() -> None:
+    atoms, pairs, _, padding_mask, _, _ = _block_inputs()
+    with pytest.raises(ValueError, match="pair and geometry tensors"):
+        _block(decoder=False).eval()(atoms, padding_mask, pairs, None, None)

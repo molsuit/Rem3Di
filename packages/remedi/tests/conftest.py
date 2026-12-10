@@ -1,5 +1,10 @@
 """Shared fixtures for the remedi tests.
 
+The test directories mirror the subpackages of ``remedi``; ``scripts/`` holds the
+tests of the workspace's ``scripts/*.py``. ``REPOSITORY_ROOT`` is the one place
+that knows where the workspace root is: use the ``repository_root`` fixture, or
+``load_script`` for a script, instead of counting parent directories.
+
 ``inductor_compiler`` skips tests that compile with torch inductor on the CPU,
 which needs gcc >= 10 (the DAIS system gcc is 7.5; ``module load gcc/15``).
 Request it with ``@pytest.mark.usefixtures("inductor_compiler")`` or as a
@@ -18,12 +23,15 @@ import importlib.util
 import os
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType
 
 import pytest
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
+TEST_FILES = Path(__file__).resolve().parent / "files"
+SHIPPED_CONFIGS = REPOSITORY_ROOT / "configs" / "training"
 MACE_OFF_MEDIUM_MODEL = Path.home() / ".cache" / "mace" / "MACE-OFF23_medium.model"
 MACE_POLAR_MODEL = Path(
     os.environ.get(
@@ -45,6 +53,89 @@ def _gcc_major_version() -> int:
 
 
 @pytest.fixture(scope="session")
+def repository_root() -> Path:
+    return REPOSITORY_ROOT
+
+
+@pytest.fixture(scope="session")
+def regression_architecture_yaml() -> Path:
+    """A regression architecture (two heads) without a mace_config."""
+    return TEST_FILES / "regression_architecture_config.yaml"
+
+
+@pytest.fixture(scope="session")
+def encoder_decoder_architecture_yaml() -> Path:
+    """An encoder-decoder architecture without a mace_config."""
+    return TEST_FILES / "encoder_decoder_architecture_config.yaml"
+
+
+@pytest.fixture(scope="session")
+def mace_off_medium_model() -> Path:
+    """The full MACE-OFF23 medium model file (may be missing)."""
+    return MACE_OFF_MEDIUM_MODEL
+
+
+@pytest.fixture(scope="session")
+def mace_polar_model() -> Path:
+    """The full MACE-POLAR-1-M model file (may be missing)."""
+    return MACE_POLAR_MODEL
+
+
+def _load_script(name: str) -> ModuleType:
+    """``scripts/<name>.py`` executed as a fresh module named ``name``."""
+    specification = importlib.util.spec_from_file_location(
+        name, REPOSITORY_ROOT / "scripts" / f"{name}.py"
+    )
+    assert specification is not None and specification.loader is not None
+    module = importlib.util.module_from_spec(specification)
+    # Registered before execution: dataclasses resolve annotations through it.
+    sys.modules[name] = module
+    specification.loader.exec_module(module)
+    return module
+
+
+@pytest.fixture(scope="session")
+def load_script() -> Callable[[str], ModuleType]:
+    """Loads ``scripts/<name>.py`` as a fresh module on every call."""
+    return _load_script
+
+
+def _shipped_architecture_configs() -> list[Path]:
+    """Those under configs/training, and those of local runs (training_runs/)."""
+    return sorted(
+        [
+            *SHIPPED_CONFIGS.rglob("architecture_config.yaml"),
+            *(REPOSITORY_ROOT / "training_runs").rglob("architecture_config.yaml"),
+        ]
+    )
+
+
+def _shipped_pretraining_configs() -> list[Path]:
+    """Every other yaml under configs/training is a pretraining config."""
+    return sorted(
+        path
+        for path in SHIPPED_CONFIGS.rglob("*.yaml")
+        if path.name != "architecture_config.yaml"
+    )
+
+
+def pytest_generate_tests(metafunc: pytest.Metafunc) -> None:
+    """Parametrises ``shipped_architecture_config`` and
+    ``shipped_pretraining_config`` over the configs under configs/training."""
+    for argument, paths in (
+        ("shipped_architecture_config", _shipped_architecture_configs),
+        ("shipped_pretraining_config", _shipped_pretraining_configs),
+    ):
+        if argument in metafunc.fixturenames:
+            found = paths()
+            metafunc.parametrize(
+                argument,
+                found,
+                ids=[str(path.relative_to(REPOSITORY_ROOT)) for path in found],
+            )
+
+
+@pytest.fixture(scope="session")
 def inductor_compiler() -> None:
     if _gcc_major_version() < 10:
         pytest.skip(
@@ -58,16 +149,11 @@ def mace_available() -> bool:
 
 
 def export_script() -> ModuleType:
-    """``scripts/export_mace_featurizer.py`` as a module (needs mace-torch to run)."""
+    """``scripts/export_mace_featurizer.py`` as a module (needs mace-torch to run),
+    loaded once."""
     name = "export_mace_featurizer"
     if name not in sys.modules:
-        specification = importlib.util.spec_from_file_location(
-            name, REPOSITORY_ROOT / "scripts" / f"{name}.py"
-        )
-        assert specification is not None and specification.loader is not None
-        module = importlib.util.module_from_spec(specification)
-        sys.modules[name] = module
-        specification.loader.exec_module(module)
+        _load_script(name)
     return sys.modules[name]
 
 

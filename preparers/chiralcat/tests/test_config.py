@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+from collections import Counter
+
 import pytest
 import yaml
+from conftest import CONFIG_PATH, EXPECTED_CORRECTIONS
 
+from chiralcat_dataset.chemistry import canonical_smiles
 from chiralcat_dataset.config import PipelineConfig, TypedSource
 
 MINIMAL = {
@@ -58,3 +62,14 @@ def test_defaults_encode_the_curation_policy(tmp_path):
     assert config.organometallic.target_class == "planar"
     assert config.validation.on_uncovered_mislabel == "warn"
     assert config.validation.audit_central_stereo is True
+
+
+def test_the_shipped_corrections_parse_and_name_distinct_molecules():
+    """Checked without the source pickles: the extraction keys every correction
+    by its canonical SMILES, so one that does not parse aborts the build and two
+    spellings of one molecule would silently override each other."""
+    corrections = PipelineConfig.from_yaml(CONFIG_PATH).load_corrections().corrections
+    assert Counter(correction.kind for correction in corrections) == EXPECTED_CORRECTIONS
+    canonical = [canonical_smiles(correction.smiles) for correction in corrections]
+    assert None not in canonical
+    assert len(set(canonical)) == len(canonical)

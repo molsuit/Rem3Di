@@ -229,6 +229,21 @@ def test_read_source_table_rejects_a_bad_file(
         read_source_table(tmp_path, dataset)
 
 
+@pytest.mark.parametrize(
+    "content",
+    [None, b"smiles,value\nCCO,1\nCCCO,2,3,4\n"],
+    ids=["missing file", "ragged row"],
+)
+def test_read_source_table_reports_an_unreadable_file(
+    tmp_path: Path, content: bytes | None
+) -> None:
+    if content is not None:
+        (tmp_path / "toy.csv").write_bytes(content)
+    dataset = MoleculeNetDataset.model_validate(_dataset())
+    with pytest.raises(MoleculeNetPreparationError, match=r"cannot read .*toy\.csv"):
+        read_source_table(tmp_path, dataset)
+
+
 def test_read_source_table_skips_blank_lines(tmp_path: Path) -> None:
     """The S3 copy of HIV.csv has a blank line after every row."""
     (tmp_path / "toy.csv").write_bytes(

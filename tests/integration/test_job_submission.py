@@ -7,7 +7,6 @@ Covers config snapshotting and one-job-per-config submission in
 
 from __future__ import annotations
 
-import importlib.util
 from pathlib import Path
 
 from remedi.configuration.dataloader_config import (
@@ -21,20 +20,11 @@ from remedi.training.data.mixture import (
     PretrainingDataConfig,
 )
 from remedi_data.yaml_io import read_model, write_model
+from testing import load_script_module
 
-SCRIPTS_DIR = Path(__file__).resolve().parents[2] / "scripts"
-
-
-def _load_script(name: str):
-    """Import a module from the (non-package) scripts/ directory by path."""
-    path = SCRIPTS_DIR / name
-    spec = importlib.util.spec_from_file_location(path.stem, path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)  # type: ignore[union-attr]
-    return module
-
-
-submit_job = _load_script("submit_job.py")
+submit_job = load_script_module(
+    Path(__file__).resolve().parents[2] / "scripts" / "submit_job.py"
+)
 
 
 def _write_training_config(

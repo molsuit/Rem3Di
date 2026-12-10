@@ -11,6 +11,7 @@ from remedi.model.regression_models import (
     FullyConnectedBlock,
     MultitaskHeads,
     RegressionHead,
+    ResidualBlock,
 )
 
 
@@ -58,12 +59,22 @@ def test_fully_connected_head_uses_configured_activation_and_dropout(
     assert blocks[0].block.activation is not blocks[1].block.activation
 
 
-def test_residual_head_runs():
+def test_residual_blocks_add_the_shortcut():
+    """With the main branch at zero a residual block is the layer norm of its
+    (projected) input; the head maps to one output."""
     config = RegressionHeadConfig(
         task_name="y", head_type=HeadType.RESIDUAL, hidden_dimensions=[16, 16]
     )
     head = RegressionHead(config, input_dimension=12)
-    assert head(torch.randn(3, 12)).shape == (3, 1)
+    blocks = [m for m in head.modules() if isinstance(m, ResidualBlock)]
+    assert len(blocks) == 2
+    values = torch.randn(3, 16)
+    second = blocks[1]
+    torch.nn.init.zeros_(second.linear.weight)
+    torch.nn.init.zeros_(second.linear.bias)
+    with torch.no_grad():
+        torch.testing.assert_close(second(values), second.norm(values))
+        assert head(torch.randn(3, 12)).shape == (3, 1)
 
 
 def test_head_input_width_includes_auxiliary_data():
@@ -82,3 +93,15 @@ def test_head_input_width_includes_auxiliary_data():
     }
     assert first_norm["plain"].normalized_shape == (10,)
     assert first_norm["with_auxiliary"].normalized_shape == (13,)
+
+
+def test_a_head_with_classes_returns_logits_and_infers_probabilities() -> None:
+    """``n_classes`` turns the head into a classifier: the forward pass returns one
+    logit per class and ``inference`` their softmax."""
+    config = RegressionHeadConfig(task_name="chirality_type", n_classes=5)
+    head = RegressionHead(config, input_dimension=16).eval()
+    assert head.is_classification
+    inputs = torch.randn(8, 16, generator=torch.Generator().manual_seed(0))
+    logits = head(inputs)
+    assert logits.shape == (8, 5)
+    torch.testing.assert_close(head.inference(inputs), torch.softmax(logits, dim=-1))

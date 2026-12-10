@@ -1,3 +1,5 @@
+"""The PMA aggregator: shapes, gradients, padding and the fully padded row."""
+
 import pytest
 import torch
 
@@ -38,7 +40,7 @@ def _finite_tensor(*tensors):
         (4, 17, 16, 32, 2, 32, 4),
     ],
 )
-@pytest.mark.parametrize("use_mlp", [False, True])
+@pytest.mark.parametrize("use_mlp", [False, True], ids=["no_mlp", "mlp"])
 def test_forward_backward_cpu(B, N, d_in, d_out, H, head_dim, k_seeds, use_mlp):
     torch.manual_seed(0)
     device = torch.device("cpu")
@@ -66,13 +68,8 @@ def test_forward_backward_cpu(B, N, d_in, d_out, H, head_dim, k_seeds, use_mlp):
     ), "Param grad has NaN/Inf"
 
 
-@pytest.mark.parametrize(
-    "B,N,d_in,d_out,H,head_dim,k_seeds",
-    [
-        (3, 10, 32, 64, 4, 16, 2),
-    ],
-)
-def test_with_partial_padding_mask(B, N, d_in, d_out, H, head_dim, k_seeds):
+def test_with_partial_padding_mask():
+    B, N, d_in, d_out, H, head_dim, k_seeds = 3, 10, 32, 64, 4, 16, 2
     torch.manual_seed(123)
     device = torch.device("cpu")
 
@@ -94,15 +91,10 @@ def test_with_partial_padding_mask(B, N, d_in, d_out, H, head_dim, k_seeds):
     )
 
 
-@pytest.mark.parametrize(
-    "B,N,d_in,d_out,H,head_dim,k_seeds",
-    [
-        (2, 7, 24, 48, 4, 16, 2),
-    ],
-)
-def test_all_keys_masked_row_is_safe(B, N, d_in, d_out, H, head_dim, k_seeds):
+def test_all_keys_masked_row_is_safe():
     """Fully-masked row must not produce NaNs and must not propagate gradient
     back through the padded inputs."""
+    B, N, d_in, d_out, H, head_dim, k_seeds = 2, 7, 24, 48, 4, 16, 2
     torch.manual_seed(7)
     device = torch.device("cpu")
 

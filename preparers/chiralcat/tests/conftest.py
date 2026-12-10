@@ -28,6 +28,8 @@ SEED = 0xC0FFEE
 ALANINE = "C[C@H](N)C(=O)O"
 FIXED_ACHIRAL_SOURCE = {"kind": "fixed_label", "path": "fixed.pkl", "label": "achiral"}
 TYPED_SOURCE = {"kind": "typed", "path": "typed.pkl"}
+#: The decisions the shipped corrections.yaml records, by kind.
+EXPECTED_CORRECTIONS = {"relabel": 6, "delete": 6, "keep": 28}
 
 data_present = pytest.mark.skipif(
     not (PipelineConfig.from_yaml(CONFIG_PATH).data_dir / "chiral_for_no.pkl").is_file(),
@@ -67,7 +69,8 @@ def make_structure(smiles: str, class_name: str = "central", index: int = 0) -> 
 def write_pickle(path: Path, payload: dict) -> None:
     """Write a source pickle; plain SMILES under ``mol`` are embedded first."""
     payload = dict(payload)
-    payload.setdefault("mol", payload["SMILES"])
+    if "mol" not in payload:
+        payload["mol"] = payload["SMILES"]
     payload["mol"] = [
         Chem.RemoveHs(embed(mol)) if isinstance(mol, str) else mol
         for mol in payload["mol"]

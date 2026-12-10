@@ -31,6 +31,10 @@ from remedi.model.preprocessing.preprocessing import PreprocessorWithAtomicEmbed
 from remedi.training.data.sample import Sample
 from remedi_data.yaml_io import yaml_text
 
+# Exporting MACE-OFF23 medium and building a featurizer take tens of seconds on
+# the CPU (cuequivariance's naive method).
+pytestmark = pytest.mark.slow
+
 # CHFClBr: a single stereocentre, so its mirror image is the other enantiomer.
 CHIRAL_MOLECULE = Atoms(
     "CHFClBr",
@@ -117,6 +121,15 @@ def _build_with_statistics(architecture: EncoderOnlyArchitectureConfig):
 
 
 @pytest.fixture(scope="module")
+def float64_model(mace_off_medium: Path):
+    """The model with float64 MACE (the trained preprocessing stays float32)."""
+    torch.manual_seed(0)
+    return _build_with_statistics(
+        _architecture(mace_off_medium, dtype="float64")
+    ).eval()
+
+
+@pytest.fixture(scope="module")
 def model(architecture):
     torch.manual_seed(0)
     built = _build_with_statistics(architecture)
@@ -194,15 +207,11 @@ def _chiral_embedding_in(atomic_preprocessor, features, padding_mask, dtype):
         )
 
 
-def test_float32_chiral_embedding_matches_float64(mace_off_medium: Path):
+def test_float32_chiral_embedding_matches_float64(float64_model):
     """The atomic preprocessor runs in float32: its chiral embedding stays within
     1e-5 of the float64 one on float64 MACE features (float32 MACE features
     themselves differ by ~5e-6)."""
-    torch.manual_seed(0)
-    model = _build_with_statistics(
-        _architecture(mace_off_medium, dtype="float64")
-    ).eval()
-    preprocessor = model.preprocessor
+    preprocessor = float64_model.preprocessor
     assert isinstance(preprocessor, PreprocessorWithAtomicEmbedding)
     batch = preprocessor.molecule_collator()(
         [_sample(CHIRAL_MOLECULE), _sample(molecule("CH3CH2OH"))]
@@ -238,12 +247,10 @@ def test_descriptor_is_batch_independent(model):
     torch.testing.assert_close(before_large, alone, atol=1e-5, rtol=1e-4)
 
 
-def test_float64_mace_runs(mace_off_medium: Path):
+def test_float64_mace_runs(float64_model):
     # Regression: build() cast the whole model with .float(), including MACE,
     # whose input dtype then no longer matched.
-    model = _build_with_statistics(
-        _architecture(mace_off_medium, dtype="float64")
-    ).eval()
+    model = float64_model
     assert model.preprocessor.mace_featurizer.dtype == torch.float64
     # Only MACE runs in float64; the trained preprocessing is float32.
     assert {

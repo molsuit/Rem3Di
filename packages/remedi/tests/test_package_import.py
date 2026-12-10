@@ -6,7 +6,10 @@ import os
 import subprocess
 import sys
 
+import pytest
 
+
+@pytest.mark.slow  # a fresh interpreter importing torch and e3nn
 def test_e3nn_modules_import_with_weights_only_loading() -> None:
     """e3nn reads its Wigner constants with ``torch.load`` at import; ``remedi``
     allowlists the ``slice`` they hold, so a clean environment (no

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import importlib.util
 from pathlib import Path
 
 import pandas as pd
@@ -10,6 +9,7 @@ import pytest
 
 from remedi_data.runs.task_runner import MANIFEST_FILENAME
 from remedi_data.yaml_io import write_yaml
+from testing import load_script_module
 
 SCRIPT = (
     Path(__file__).resolve().parents[2]
@@ -17,14 +17,6 @@ SCRIPT = (
     / "latent_evaluation"
     / "correlate_capacity_downstream.py"
 )
-
-
-def _load_script():
-    spec = importlib.util.spec_from_file_location(SCRIPT.stem, SCRIPT)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 def _write_run(
@@ -71,7 +63,7 @@ def test_capacity_correlates_with_the_models_own_panel_rows(tmp_path: Path) -> N
     """More capacity, lower RMSE in every cell: the per-cell correlation of
     ``d_eff`` with the oriented score is +1, the one with the mean rank -1, and
     the baseline rows of each run are ignored."""
-    module = _load_script()
+    module = load_script_module(SCRIPT)
     _write_run(tmp_path, "small", 2.0, [3.0, 3.0])
     _write_run(tmp_path, "medium", 4.0, [2.0, 2.5])
     _write_run(tmp_path, "large", 8.0, [1.0, 1.0])
@@ -89,4 +81,4 @@ def test_capacity_correlates_with_the_models_own_panel_rows(tmp_path: Path) -> N
 def test_a_root_without_complete_runs_is_an_error(tmp_path: Path) -> None:
     (tmp_path / "half_run" / "benchmark").mkdir(parents=True)
     with pytest.raises(FileNotFoundError, match="no run under"):
-        _load_script().run(tmp_path, ["capacity_diagnostic.yaml"])
+        load_script_module(SCRIPT).run(tmp_path, ["capacity_diagnostic.yaml"])
