@@ -3,7 +3,6 @@ input order, whatever the batches, for datasets and for lists of atoms."""
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 import numpy as np
@@ -19,7 +18,6 @@ from remedi.inference import (
     RemediCalculator,
     compiled_graph_count,
 )
-from remedi.inference import calculator as calculator_module
 from remedi.inference.export import atoms_sample
 from remedi_data.dataset import Dataset
 from remedi_testing import TrainingRun
@@ -193,32 +191,14 @@ def test_cuda_is_not_replaced_by_the_cpu(
         RemediCalculator(exported, InferenceSettings())
 
 
-def test_one_process_has_one_compile_cache_directory(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # torch presets the variable to its default; a calculator's directory replaces it.
-    monkeypatch.setenv(calculator_module._COMPILE_CACHE_VARIABLE, "/tmp/torch_default")
-    monkeypatch.setattr(calculator_module, "_compile_cache", None)
-    cpu = torch.device("cpu")
-    first = calculator_module._use_compile_cache(tmp_path / "cache", cpu)
-    assert first == (tmp_path / "cache" / torch.__version__ / "cpu").resolve()
-    assert first.is_dir()
-    assert calculator_module._use_compile_cache(tmp_path / "cache", cpu) == first
-    assert os.environ[calculator_module._COMPILE_CACHE_VARIABLE] == str(first)
-    with pytest.raises(RuntimeError, match="one cache directory per process"):
-        calculator_module._use_compile_cache(tmp_path / "other", cpu)
-
-
 @pytest.mark.usefixtures("inductor_compiler")
 def test_the_compiled_calculator_agrees_and_compiles_once(
-    exported: ExportedModel, calculator: RemediCalculator, tmp_path: Path
+    exported: ExportedModel, calculator: RemediCalculator
 ) -> None:
     """A second pass over molecules of other sizes compiles nothing."""
     compiled = RemediCalculator(
         exported,
-        EAGER.model_copy(
-            update={"compile": True, "compile_cache_directory": tmp_path / "cache"}
-        ),
+        EAGER.model_copy(update={"compile": True}),
     )
     atoms = _atoms()
     np.testing.assert_allclose(
@@ -229,4 +209,3 @@ def test_the_compiled_calculator_agrees_and_compiles_once(
         compiled.embed_atoms(atoms[4:]), calculator.embed_atoms(atoms[4:]), atol=1e-4
     )
     assert compiled_graph_count() == graphs
-    assert any((tmp_path / "cache").rglob("*"))

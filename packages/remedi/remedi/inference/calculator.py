@@ -8,15 +8,15 @@ compiled MACE featurizer and encoder. The result is in input order.
 
 Compilation happens once per calculator: the featurizer is one graph for every
 batch shape and the encoder is compiled with dynamic shapes, so a second dataset
-compiles nothing. With ``compile_cache_directory`` the compiled graphs are kept
-on shared storage and a later process loads them instead of compiling.
+compiles nothing. Compiled graphs stay in torch's own cache, which is local to
+the machine: a cache directory shared between jobs is deliberately not offered,
+because torch names its temporary files by process id, and processes on
+different nodes writing to one directory can collide.
 """
 
 from __future__ import annotations
 
 import logging
-import os
-import re
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Literal
@@ -49,10 +49,7 @@ logger = logging.getLogger(__name__)
 #: selected MACE invariants averaged over a molecule's atoms (the baseline).
 Output = Literal["descriptor", "mace_mean"]
 
-_COMPILE_CACHE_VARIABLE = "TORCHINDUCTOR_CACHE_DIR"
 _PREFETCHED_BATCHES_PER_WORKER = 4
-#: The directory this process keeps compiled graphs in, once a calculator set one.
-_compile_cache: Path | None = None
 
 
 class InferenceSettings(BaseModel):
@@ -69,9 +66,6 @@ class InferenceSettings(BaseModel):
     loader_workers: int = Field(default=8, ge=0)
     #: Compile the MACE featurizer and the encoder (needs a C++ compiler).
     compile: bool = True
-    #: Where compiled graphs are kept between processes, e.g. on a cluster's
-    #: shared storage; ``None`` leaves torch's default (node-local ``/tmp``).
-    compile_cache_directory: Path | None = None
 
 
 class NonFiniteDescriptorError(ValueError):
@@ -89,34 +83,6 @@ class _Molecules(TorchDataset):
 
     def __getitem__(self, index: int) -> Sample:
         return self.samples[index]
-
-
-def _use_compile_cache(directory: Path, device: torch.device) -> Path:
-    """Point torch's on-disk cache of compiled graphs at ``directory``, below it
-    one directory per torch version and GPU model (generated kernels differ
-    between GPU models, and another torch must not read old entries).
-
-    Raises:
-        RuntimeError: if this process already compiles into another directory.
-    """
-    hardware = torch.cuda.get_device_name(device) if device.type == "cuda" else "cpu"
-    target = (
-        Path(directory)
-        / torch.__version__
-        / re.sub(r"[^A-Za-z0-9]+", "_", hardware).strip("_")
-    ).resolve()
-    global _compile_cache
-    if _compile_cache is not None and _compile_cache != target:
-        raise RuntimeError(
-            f"this process already keeps compiled graphs in {_compile_cache}; torch "
-            f"has one cache directory per process, so {target} cannot be used as well"
-        )
-    target.mkdir(parents=True, exist_ok=True)
-    # torch reads the variable at every compilation (and sets it to its default
-    # the first time it finds none), so it is overwritten here, not just preset.
-    os.environ[_COMPILE_CACHE_VARIABLE] = str(target)
-    _compile_cache = target
-    return target
 
 
 def compiled_graph_count() -> int:
@@ -137,11 +103,6 @@ class RemediCalculator:
         self._collate = MoleculeCollator(cutoff=exported.spec.featurizer.cutoff)
         self._encoder: Callable = self._model.encoder
         if settings.compile:
-            if settings.compile_cache_directory is not None:
-                cache = _use_compile_cache(
-                    settings.compile_cache_directory, self.device
-                )
-                logger.info("compiled graphs are kept in %s", cache)
             self._model.preprocessor.mace_featurizer.compile_features()
             self._encoder = torch.compile(self._model.encoder, dynamic=True)
 

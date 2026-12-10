@@ -7,8 +7,6 @@ embedding:
   kind: remedi
   name: drug_like_ensembles_weight_05_relaxed_benchmarks
   model_directory: /dais/fs/scratch/wedigs/remedi/models/drug_like_ensembles_weight_05
-  settings:
-    compile_cache_directory: /dais/fs/scratch/wedigs/remedi/compile_cache
 manifest:
   model:
     kind: precomputed
