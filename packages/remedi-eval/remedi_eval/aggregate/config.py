@@ -75,6 +75,10 @@ class ComparisonConfig(BaseModel):
     run_roots: list[Path] = Field(min_length=1)
     #: Where the benchmark datasets live (one directory per ``dataset_id``).
     eval_root: Path
+    #: False also compares arms whose predictions were made on other
+    #: structures of the same rows than ``eval_root`` holds (the datasets with
+    #: another geometry); labels, folds and target columns must still agree.
+    same_structures: bool = True
     output_root: Path
     #: The arms to compare, in display order; every arm found by default.
     arms: list[ArmConfig] | None = None

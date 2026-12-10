@@ -244,6 +244,11 @@ def test_predictions_on_other_structures_are_refused(tmp_path: Path) -> None:
 
     with pytest.raises(PredictionsError, match="made on structures"):
         check_predictions(stale, load_benchmark(dataset_dir))
+    # The same rows with another geometry can be compared on request.
+    partition = check_predictions(
+        stale, load_benchmark(dataset_dir), same_structures=False
+    )
+    assert np.array_equal(partition.test, predictions.of_fold(PredictedFold.test)[0])
 
 
 def test_predictions_must_cover_exactly_the_folds(tmp_path: Path) -> None:

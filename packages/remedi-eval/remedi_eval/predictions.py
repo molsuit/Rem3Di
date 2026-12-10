@@ -215,8 +215,14 @@ def read_predictions(path: Path) -> CellPredictions:
             raise PredictionsError(f"{path}: {error}") from error
 
 
-def check_predictions(predictions: CellPredictions, benchmark: Benchmark) -> Partition:
+def check_predictions(
+    predictions: CellPredictions, benchmark: Benchmark, *, same_structures: bool = True
+) -> Partition:
     """The partition ``predictions`` belong to, after checking they do.
+
+    ``same_structures=False`` accepts predictions made on other structures of
+    the same rows (the dataset with another geometry): the dataset id, the
+    target columns and the folds are still checked.
 
     Raises:
         PredictionsError: if the predictions name another dataset, were made on
@@ -231,7 +237,7 @@ def check_predictions(predictions: CellPredictions, benchmark: Benchmark) -> Par
             f"{benchmark.dataset_id}"
         )
     structures = structures_identity(benchmark.path)
-    if metadata.structures_sha256 != structures:
+    if same_structures and metadata.structures_sha256 != structures:
         raise PredictionsError(
             f"predictions for {metadata.dataset_id} were made on structures "
             f"{metadata.structures_sha256[:12]}, but {benchmark.path} holds "

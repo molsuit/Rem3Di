@@ -68,7 +68,11 @@ def _bootstrap_or_failure(
 ) -> DatasetBootstrap | ComparisonFailure:
     try:
         return bootstrap_dataset(
-            dataset_id, arm_predictions, config.eval_root / dataset_id, config.bootstrap
+            dataset_id,
+            arm_predictions,
+            config.eval_root / dataset_id,
+            config.bootstrap,
+            same_structures=config.same_structures,
         )
     except Exception as error:
         if not config.keep_going:

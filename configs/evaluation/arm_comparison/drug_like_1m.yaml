@@ -1,0 +1,31 @@
+# Paired bootstrap comparison of the drug_like_1m runs (issue 32): the production
+# run (attention aggregator), the aggregator ablation (mean, PMA k=1, PMA k=4) and
+# the baselines mean-pooled MACE-POLAR-1-M layer 1 (512-d) and ECFP-2048; every
+# (descriptor, learner) arm against every other on the 37 benchmarks. All panels
+# were run from develop with per-cell predictions. Run from the repository root:
+#
+#   uv run --no-sync python scripts/evaluation/compare_arms.py \
+#       --config configs/evaluation/arm_comparison/drug_like_1m.yaml
+run_roots:
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/drug_like_1m/per_atom_256
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/aggregator_ablation/mean
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/aggregator_ablation/pma_k1
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/aggregator_ablation/pma_k4
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/drug_like_1m/mace_polar_layer1_mean
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/ecfp_2048/panel
+eval_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/datasets
+output_root: /dais/fs/scratch/wedigs/remedi/eval_runs/drug_like_1m/arm_comparison
+bootstrap:
+  n_resamples: 2000
+  resample_splits: true
+  # TDC and MoleculeNet test folds are scaffold splits; the Polaris test folds
+  # are the shipped (temporal or curated) sets, resampled by molecule.
+  default_resampling_unit: scaffold
+  resampling_units:
+    polaris_adme_fang: molecule
+    polaris_antiviral_admet: molecule
+    polaris_antiviral_potency: molecule
+    polaris_pkis2_subset: molecule
+    polaris_pkis2_subset_cls: molecule
+false_discovery_rate: 0.05
+workers: 16

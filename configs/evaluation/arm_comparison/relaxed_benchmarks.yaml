@@ -1,0 +1,26 @@
+# Experiment 16: relaxed against unrelaxed benchmark structures, for the
+# drug_like_ensembles run 2 and the drug_like_1m production run (four
+# descriptors x three learners), paired bootstrap on the 37 benchmarks.
+# The arms were embedded on two geometries of the same rows, hence
+# same_structures: false; labels and folds are read from the unrelaxed datasets.
+#   sbatch /dais/u/wedigs/descriptors/jobs/compare_arms_develop.slurm configs/evaluation/arm_comparison/relaxed_benchmarks.yaml
+run_roots:
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/relaxed_benchmarks/drug_like_ensembles_weight_05
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/relaxed_benchmarks/drug_like_1m_per_atom_256
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/drug_like_ensembles/weight_05
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/drug_like_1m/per_atom_256
+eval_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/datasets
+same_structures: false
+output_root: /dais/fs/scratch/wedigs/remedi/eval_runs/relaxed_benchmarks/arm_comparison
+bootstrap:
+  n_resamples: 2000
+  resample_splits: true
+  default_resampling_unit: scaffold
+  resampling_units:
+    polaris_adme_fang: molecule
+    polaris_antiviral_admet: molecule
+    polaris_antiviral_potency: molecule
+    polaris_pkis2_subset: molecule
+    polaris_pkis2_subset_cls: molecule
+false_discovery_rate: 0.05
+workers: 16

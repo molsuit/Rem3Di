@@ -234,7 +234,10 @@ class DatasetBootstrap:
 
 
 def _test_predictions(
-    arm_predictions: ArmPredictions, split_columns: list[str], benchmark: Benchmark
+    arm_predictions: ArmPredictions,
+    split_columns: list[str],
+    benchmark: Benchmark,
+    same_structures: bool,
 ) -> tuple[np.ndarray, list[np.ndarray]]:
     """The arm's test structure ids and its test predictions per split column.
 
@@ -245,7 +248,9 @@ def _test_predictions(
     predictions_per_split = []
     for split_column in split_columns:
         predictions = read_predictions(arm_predictions.files[split_column])
-        partition = check_predictions(predictions, benchmark)
+        partition = check_predictions(
+            predictions, benchmark, same_structures=same_structures
+        )
         if test_ids is None:
             test_ids = partition.test
         elif not np.array_equal(test_ids, partition.test):
@@ -263,8 +268,13 @@ def bootstrap_dataset(
     arm_predictions: list[ArmPredictions],
     dataset_dir: Path,
     config: BootstrapConfig,
+    *,
+    same_structures: bool = True,
 ) -> DatasetBootstrap:
     """Score every arm of one dataset on the shared replicates.
+
+    ``same_structures=False`` also takes arms whose predictions were made on
+    other structures of the dataset's rows (see :func:`check_predictions`).
 
     Raises:
         ValueError: for the pairwise ranking task (it needs a bootstrap over
@@ -290,7 +300,9 @@ def bootstrap_dataset(
     test_ids = None
     arm_split_predictions = []
     for arm in arm_predictions:
-        arm_test_ids, per_split = _test_predictions(arm, split_columns, benchmark)
+        arm_test_ids, per_split = _test_predictions(
+            arm, split_columns, benchmark, same_structures
+        )
         if test_ids is not None and not np.array_equal(test_ids, arm_test_ids):
             raise ValueError(f"{dataset_id}: arms were scored on different test folds")
         test_ids = arm_test_ids
