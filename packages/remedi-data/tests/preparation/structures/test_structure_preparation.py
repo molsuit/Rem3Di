@@ -732,22 +732,6 @@ def test_a_relaxed_conformers_directory_without_chunks_is_refused(
         prepare_structures(source, SETTINGS, tmp_path / "out", tmp_path / "work")
 
 
-def test_the_production_config_parses() -> None:
-    path = (
-        Path(__file__).resolve().parents[5]
-        / "configs"
-        / "dataset_creation"
-        / "prepare_structures.yaml"
-    )
-    config = read_model(path, StructurePreparationConfig)
-    assert [source.kind for source in config.sources] == [
-        "tmqm",
-        "pcqm4mv2",
-        "geom_drugs",
-        "tmc_polymerization_conformers",
-    ]
-
-
 @pytest.mark.parametrize("source", [Pcqm4mv2Source, GeomDrugsSource])
 def test_the_drug_like_corpora_drop_radicals(source) -> None:
     """PCQM4Mv2 and GEOM keep closed-shell molecules only (their DFT is closed-shell)."""

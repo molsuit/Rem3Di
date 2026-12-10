@@ -20,7 +20,6 @@ from remedi_data.selection import (
     read_selection,
     select_structures,
 )
-from remedi_data.yaml_io import read_model
 from remedi_eval.dataset_analysis.molecule_clustering import (
     MoleculeClusteringBatchConfig,
     MoleculeClusteringConfig,
@@ -167,12 +166,3 @@ def test_a_dataset_without_nonisomeric_smiles_cannot_be_clustered(
     write_synthetic_dataset(tmp_path / "frames", ["CCO", "CCN"])
     with pytest.raises(SelectionError, match="no nonisomeric_smiles"):
         molecule_smiles(tmp_path / "frames")
-
-
-def test_the_production_clustering_config_parses() -> None:
-    config = read_model(
-        Path(__file__).resolve().parents[4]
-        / "configs/dataset_creation/cluster_molecules.yaml",
-        MoleculeClusteringBatchConfig,
-    )
-    assert {clustering.name for clustering in config.clusterings} == {"ecfp4_butina"}

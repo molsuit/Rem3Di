@@ -31,7 +31,6 @@ import pytest
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 TEST_FILES = Path(__file__).resolve().parent / "files"
-SHIPPED_CONFIGS = REPOSITORY_ROOT / "configs" / "training"
 MACE_OFF_MEDIUM_MODEL = Path.home() / ".cache" / "mace" / "MACE-OFF23_medium.model"
 MACE_POLAR_MODEL = Path(
     os.environ.get(
@@ -98,41 +97,6 @@ def _load_script(name: str) -> ModuleType:
 def load_script() -> Callable[[str], ModuleType]:
     """Loads ``scripts/<name>.py`` as a fresh module on every call."""
     return _load_script
-
-
-def _shipped_architecture_configs() -> list[Path]:
-    """Those under configs/training, and those of local runs (training_runs/)."""
-    return sorted(
-        [
-            *SHIPPED_CONFIGS.rglob("architecture_config.yaml"),
-            *(REPOSITORY_ROOT / "training_runs").rglob("architecture_config.yaml"),
-        ]
-    )
-
-
-def _shipped_pretraining_configs() -> list[Path]:
-    """Every other yaml under configs/training is a pretraining config."""
-    return sorted(
-        path
-        for path in SHIPPED_CONFIGS.rglob("*.yaml")
-        if path.name != "architecture_config.yaml"
-    )
-
-
-def pytest_generate_tests(metafunc: pytest.Metafunc) -> None:
-    """Parametrises ``shipped_architecture_config`` and
-    ``shipped_pretraining_config`` over the configs under configs/training."""
-    for argument, paths in (
-        ("shipped_architecture_config", _shipped_architecture_configs),
-        ("shipped_pretraining_config", _shipped_pretraining_configs),
-    ):
-        if argument in metafunc.fixturenames:
-            found = paths()
-            metafunc.parametrize(
-                argument,
-                found,
-                ids=[str(path.relative_to(REPOSITORY_ROOT)) for path in found],
-            )
 
 
 @pytest.fixture(scope="session")

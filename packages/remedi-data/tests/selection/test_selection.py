@@ -35,7 +35,6 @@ from remedi_data.selection import (
 )
 from remedi_data.selection.config import ClusterWeighting
 from remedi_data.selection.select import selection_paths
-from remedi_data.yaml_io import read_model
 from testing import (
     embed_frame,
     make_dataset_spec,
@@ -44,8 +43,6 @@ from testing import (
     write_small_dataset,
     write_smiles_bundle,
 )
-
-REPOSITORY_ROOT = Path(__file__).resolve().parents[4]
 
 CORPUS_SMILES = [
     "c1ccccc1",
@@ -605,13 +602,6 @@ def test_a_selection_of_a_directory_that_is_no_dataset_is_refused(
         select_structures(
             bundle, SelectionConfig(name="x", steps=[RandomMolecules(count=1)])
         )
-
-
-def test_the_production_selection_config_parses() -> None:
-    read_model(
-        REPOSITORY_ROOT / "configs/dataset_creation/select_structures.yaml",
-        SelectionBatchConfig,
-    )
 
 
 @pytest.mark.parametrize(

@@ -8,6 +8,7 @@ that claims nothing, so a new config directory needs an entry here.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -95,6 +96,35 @@ def test_every_pattern_claims_a_config() -> None:
     assert [
         pattern for pattern, _ in SHIPPED_CONFIG_MODELS if pattern not in used
     ] == []
+
+
+@pytest.mark.parametrize(
+    ("relative_path", "model", "describe", "expected"),
+    [
+        (
+            "dataset_creation/prepare_structures.yaml",
+            StructurePreparationConfig,
+            lambda config: [source.kind for source in config.sources],
+            ["tmqm", "pcqm4mv2", "geom_drugs", "tmc_polymerization_conformers"],
+        ),
+        (
+            "dataset_creation/cluster_molecules.yaml",
+            MoleculeClusteringBatchConfig,
+            lambda config: {clustering.name for clustering in config.clusterings},
+            {"ecfp4_butina"},
+        ),
+    ],
+    ids=["prepared_corpora", "clusterings"],
+)
+def test_the_production_pipelines_build_what_the_corpora_need(
+    relative_path: str,
+    model: Any,
+    describe: Callable[[Any], Any],
+    expected: Any,
+) -> None:
+    """The corpora selections draw from: every pretraining source is prepared, and
+    the clustering the cluster-capped selections read is computed."""
+    assert describe(read_model(CONFIGS / relative_path, model)) == expected
 
 
 def test_the_mace_invariant_analysis_config_parses() -> None:
