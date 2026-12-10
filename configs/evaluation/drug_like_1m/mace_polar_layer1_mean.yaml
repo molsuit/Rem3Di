@@ -1,0 +1,73 @@
+# Baseline for the drug_like_1m comparison: MACE-POLAR-1-M layer-1 invariants (512-d), averaged over
+# each molecule's atoms, from the exported featurizer. The mace_mean identity ignores the encoder
+# weights, so the production run's directory only supplies the featurizer and layer. Re-runs the
+# drug_like_small/mace_polar_layer1_mean panel with per-cell predictions for the paired bootstrap
+# (issue 32). Same panel as drug_like_1m/per_atom_256.yaml:
+#   sbatch --job-name=eval_drug_like_1m_mace_polar_layer1_mean \
+#       /dais/u/wedigs/descriptors/jobs/embed_and_evaluate_develop.slurm \
+#       configs/evaluation/drug_like_1m/mace_polar_layer1_mean.yaml
+embedding:
+  kind: mace_mean
+  name: mace_polar_layer1_mean
+  model_dir: /dais/fs/scratch/wedigs/remedi/training_runs/drug_like_1m/0-2026_11_20_14_27_34-per_atom_256
+manifest:
+  model:
+    kind: precomputed
+    name: mace_polar_layer1_mean
+    embeddings_root: /dais/fs/scratch/wedigs/remedi/eval_runs/embeddings
+  output_root: /dais/fs/scratch/wedigs/remedi/eval_runs/drug_like_1m/mace_polar_layer1_mean
+  tasks:
+  - kind: benchmark_panel
+    eval_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/datasets
+    dataset_ids:
+    - Caco2_Wang
+    - HIA_Hou
+    - Pgp_Broccatelli
+    - Bioavailability_Ma
+    - Lipophilicity_AstraZeneca
+    - Solubility_AqSolDB
+    - BBB_Martins
+    - PPBR_AZ
+    - VDss_Lombardo
+    - CYP2C9_Veith
+    - CYP2D6_Veith
+    - CYP3A4_Veith
+    - CYP2C9_Substrate_CarbonMangels
+    - CYP2D6_Substrate_CarbonMangels
+    - CYP3A4_Substrate_CarbonMangels
+    - Half_Life_Obach
+    - Clearance_Hepatocyte_AZ
+    - Clearance_Microsome_AZ
+    - LD50_Zhu
+    - hERG
+    - AMES
+    - DILI
+    - esol
+    - freesolv
+    - lipophilicity
+    - bace_pic50
+    - bace
+    - bbbp
+    - hiv
+    - clintox
+    - sider
+    - tox21
+    - polaris_antiviral_admet
+    - polaris_antiviral_potency
+    - polaris_adme_fang
+    - polaris_pkis2_subset
+    - polaris_pkis2_subset_cls
+    learners:
+    - kind: linear
+      name: linear
+    - kind: lightgbm
+      name: lightgbm
+    - kind: mlp
+      name: mlp
+    split_columns:
+    - split__seed1
+    - split__seed2
+    - split__seed3
+    - split__seed4
+    - split__seed5
+  seed: 0

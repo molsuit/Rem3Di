@@ -1,0 +1,60 @@
+# drug_like_1m plus the relaxed conformer ensembles of the retrieval set
+# (experiment 13): benchmark molecules and their ChEMBL / PubChem neighbours,
+# up to four stereoisomers each, every distinct MACE-POLAR-1-S relaxed
+# conformer that holds at least 5 % of its stereoisomer's Boltzmann weight.
+# Everything else is the drug_like_1m setup (per-atom decoder, noise median 2.0,
+# 256-d descriptor, 15 epochs), so the run differs in data and, with it, in the
+# number of gradient steps. Benchmark molecules are included, as in drug_like_1m.
+# Snapshot, then submit from the develop worktree:
+#   uv run python scripts/submit_job.py configs/training/drug_like_ensembles/training_config.yaml --no-submit
+#   sbatch --chdir=$PWD --job-name=pretrain_ensembles_weight_05 --time=<limit> scripts/pretrain.slurm <snapshot>
+compile:
+  dynamo_cache_size_limit: 16
+  enabled: true
+  pad_multiple: 1
+dataloader:
+  batch_sampling:
+    kind: bucket_batch
+    max_atoms_per_batch: 5250
+    max_batch_size: null
+  num_workers: 12
+  persistent_workers: true
+  pin_memory: true
+  prefetch_factor: 4
+data:
+  domain: drug_like
+  components:
+  - dataset: /dais/fs/scratch/wedigs/remedi/pretraining/pcqm4mv2
+    selection: diverse_1m
+  - dataset: /dais/fs/scratch/wedigs/remedi/pretraining/geom_drugs
+    selection: top1
+  - dataset: /dais/fs/scratch/wedigs/remedi/pretraining/retrieval_ensembles_valid
+    selection: weight_05
+  validation:
+    kind: molecule_fraction
+    fraction: 0.02
+    seed: 0
+  deduplicate_across_components: nonisomeric_smiles
+epochs: 15
+learning_rate: 0.0003
+learning_rate_schedule:
+  kind: warm_up_cosine
+  warm_up_fraction: 0.05
+  final_learning_rate_fraction: 0.01
+max_grad_norm: 1.0
+model_config_path: /dais/u/wedigs/descriptors/worktrees/compiled-featurizer/configs/training/drug_like_1m/architecture_config.yaml
+noise:
+  kind: log_normal
+  median: 2.0
+  log_standard_deviation: 1.2
+normalization_batches: 200
+output_base: /dais/fs/scratch/wedigs/remedi/training_runs/drug_like_ensembles
+run_group: drug_like_ensembles
+training_name: weight_05
+training_directory: null
+# No WANDB_API_KEY on DAIS yet (no .env); losses go to training_losses.yaml.
+wandb_active: false
+weight_decay: 0.001
+probe:
+  enabled: true
+  every_n_steps: 500

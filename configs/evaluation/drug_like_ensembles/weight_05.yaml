@@ -1,0 +1,71 @@
+# The molecular descriptor of the drug_like_ensembles run 2 (experiment 14:
+# drug_like_1m plus the relaxed retrieval ensembles, Boltzmann weight >= 0.05).
+# Same panel as configs/evaluation/drug_like_1m/per_atom_256.yaml: 37 benchmarks,
+# linear / LightGBM / MLP, split__seed1..5, per-cell predictions, the benchmark
+# structures as they are (ETKDG + MMFF, not relaxed).
+#   sbatch --job-name=eval_drug_like_ensembles_weight_05 /dais/u/wedigs/descriptors/jobs/embed_and_evaluate_develop.slurm configs/evaluation/drug_like_ensembles/weight_05.yaml
+embedding:
+  kind: remedi
+  name: drug_like_ensembles_weight_05
+  model_dir: /dais/fs/scratch/wedigs/remedi/training_runs/drug_like_ensembles/2-2026_12_05_19_49_51-weight_05
+manifest:
+  model:
+    kind: precomputed
+    name: drug_like_ensembles_weight_05
+    embeddings_root: /dais/fs/scratch/wedigs/remedi/eval_runs/embeddings
+  output_root: /dais/fs/scratch/wedigs/remedi/eval_runs/drug_like_ensembles/weight_05
+  tasks:
+  - kind: benchmark_panel
+    eval_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/datasets
+    dataset_ids:
+    - Caco2_Wang
+    - HIA_Hou
+    - Pgp_Broccatelli
+    - Bioavailability_Ma
+    - Lipophilicity_AstraZeneca
+    - Solubility_AqSolDB
+    - BBB_Martins
+    - PPBR_AZ
+    - VDss_Lombardo
+    - CYP2C9_Veith
+    - CYP2D6_Veith
+    - CYP3A4_Veith
+    - CYP2C9_Substrate_CarbonMangels
+    - CYP2D6_Substrate_CarbonMangels
+    - CYP3A4_Substrate_CarbonMangels
+    - Half_Life_Obach
+    - Clearance_Hepatocyte_AZ
+    - Clearance_Microsome_AZ
+    - LD50_Zhu
+    - hERG
+    - AMES
+    - DILI
+    - esol
+    - freesolv
+    - lipophilicity
+    - bace_pic50
+    - bace
+    - bbbp
+    - hiv
+    - clintox
+    - sider
+    - tox21
+    - polaris_antiviral_admet
+    - polaris_antiviral_potency
+    - polaris_adme_fang
+    - polaris_pkis2_subset
+    - polaris_pkis2_subset_cls
+    learners:
+    - kind: linear
+      name: linear
+    - kind: lightgbm
+      name: lightgbm
+    - kind: mlp
+      name: mlp
+    split_columns:
+    - split__seed1
+    - split__seed2
+    - split__seed3
+    - split__seed4
+    - split__seed5
+  seed: 0
