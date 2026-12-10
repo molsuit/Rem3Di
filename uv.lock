@@ -3681,6 +3681,7 @@ dependencies = [
     { name = "pandas" },
     { name = "pydantic" },
     { name = "rdkit" },
+    { name = "remedi-data" },
 ]
 
 [package.metadata]
@@ -3690,6 +3691,7 @@ requires-dist = [
     { name = "pandas" },
     { name = "pydantic" },
     { name = "rdkit", specifier = "==2026.3.6" },
+    { name = "remedi-data", editable = "packages/remedi-data" },
 ]
 
 [[package]]

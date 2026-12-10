@@ -28,7 +28,6 @@ from remedi_prepare_qm9or.prepare import (
     QM9ORPreparerConfig,
     RandomSplit,
     ScaffoldSplit,
-    SourceFile,
     SplitCounts,
     TablePins,
     build_dataset,
@@ -36,20 +35,20 @@ from remedi_prepare_qm9or.prepare import (
     collapse_entries,
     compare_composition,
     decode_geometry,
-    download_source,
     ensure_source,
     entry_labels,
-    file_digests,
     format_summary,
     load_entries,
     main,
     random_split_values,
-    scaffold_groups,
     scaffold_split_values,
     table_hashes,
-    verify_source_file,
     verify_table,
 )
+
+from remedi_data.chemistry.splits import scaffold_groups
+from remedi_data.format.table import sha256_of_file
+from remedi_data.preparation.smiles import PinnedFile
 
 R_ALANINE = "C[C@@H](N)C(=O)O"
 S_ALANINE = "C[C@H](N)C(=O)O"
@@ -110,19 +109,14 @@ def synthetic_entries() -> list[dict[str, Any]]:
     ]
 
 
-def write_synthetic_source(directory: Path) -> SourceFile:
+def write_synthetic_source(directory: Path) -> PinnedFile:
     """Save the synthetic entries as ``qm9-or.npy``; return a matching pin."""
     path = directory / "qm9-or.npy"
     entries = np.empty(9, dtype=object)
     entries[:] = synthetic_entries()
     np.save(path, entries, allow_pickle=True)
-    sha256, md5 = file_digests(path)
-    return SourceFile(
-        url=path.as_uri(),
-        filename=path.name,
-        size_bytes=path.stat().st_size,
-        sha256=sha256,
-        md5=md5,
+    return PinnedFile(
+        file_name=path.name, sha256=sha256_of_file(path), url=path.as_uri()
     )
 
 
@@ -253,15 +247,10 @@ def test_random_split_counts_and_determinism() -> None:
     assert counts == [82, 12, 23]
 
 
-def test_scaffold_groups_refuse_an_unparseable_smiles() -> None:
-    with pytest.raises(QM9ORPreparationError, match="row 1: RDKit cannot parse"):
-        scaffold_groups([ETHANOL, "C1CC"], include_chirality=True)
-
-
 def test_scaffold_split_keeps_groups_whole_and_is_deterministic() -> None:
     smiles = [BENZENE, TOLUENE, ETHANOL, PROPANOL, CYCLOHEXANOL, PYRIDINE]
     smiles += ["Oc1ccccc1", "CC"]
-    groups = scaffold_groups(smiles, include_chirality=True)
+    groups = list(scaffold_groups(smiles, include_chirality=True).values())
     # benzene/toluene/phenol share a scaffold, as do the acyclic molecules.
     assert sorted(map(sorted, groups)) == [[0, 1, 6], [2, 3, 7], [4], [5]]
     split = ScaffoldSplit(seed=0, train_fraction=0.5, valid_fraction=0.25)
@@ -378,18 +367,6 @@ def test_verify_table_diagnoses_a_mismatch(
 # ------------------------------------------------------------ the source
 
 
-def test_verify_source_file(tmp_path: Path) -> None:
-    source = write_synthetic_source(tmp_path)
-    verify_source_file(tmp_path / "qm9-or.npy", source)
-    wrong = source.model_copy(
-        update={"size_bytes": 1, "md5": "0" * 32, "sha256": "f" * 64}
-    )
-    with pytest.raises(QM9ORPreparationError, match=r"size \d+ != 1; sha256 .*; md5"):
-        verify_source_file(tmp_path / "qm9-or.npy", wrong)
-    with pytest.raises(QM9ORPreparationError, match="not found"):
-        verify_source_file(tmp_path / "missing.npy", source)
-
-
 @pytest.mark.parametrize(
     "array",
     [np.zeros(3), np.empty(0, dtype=object), np.empty((2, 2), dtype=object)],
@@ -403,36 +380,25 @@ def test_load_entries_refuses_an_array_that_is_not_a_list_of_entries(
         load_entries(tmp_path / "qm9-or.npy")
 
 
-def test_download_verifies_before_publishing(tmp_path: Path) -> None:
-    source = write_synthetic_source(tmp_path)
-    destination = tmp_path / "raw" / "qm9-or.npy"
-    download_source(source, destination)
-    assert file_digests(destination) == (source.sha256, source.md5)
-    assert not destination.with_name("qm9-or.npy.part").exists()
-
-    corrupt = tmp_path / "corrupt" / "qm9-or.npy"
-    with pytest.raises(QM9ORPreparationError, match="sha256"):
-        download_source(source.model_copy(update={"sha256": "a" * 64}), corrupt)
-    assert not corrupt.exists()
-    assert not corrupt.with_name("qm9-or.npy.part").exists()
-
-    with pytest.raises(QM9ORPreparationError, match="download of"):
-        download_source(
-            source.model_copy(update={"url": (tmp_path / "absent.npy").as_uri()}),
-            corrupt,
-        )
-
-
-def test_ensure_source_downloads_only_when_allowed(tmp_path: Path) -> None:
+def test_ensure_source_downloads_only_when_allowed_and_checks_the_pin(
+    tmp_path: Path,
+) -> None:
     source = write_synthetic_source(tmp_path)
     raw_root = tmp_path / "raw"
     config = QM9ORPreparerConfig(
         raw_root=raw_root, source=source, download=False, pins=None
     )
-    with pytest.raises(QM9ORPreparationError, match="downloading is disabled"):
+    with pytest.raises(QM9ORPreparationError, match="enable the download"):
         ensure_source(config)
     allowed = config.model_copy(update={"download": True})
     assert ensure_source(allowed) == raw_root / "qm9-or.npy"
+    assert sha256_of_file(raw_root / "qm9-or.npy") == source.sha256
+
+    repinned = allowed.model_copy(
+        update={"source": source.model_copy(update={"sha256": "f" * 64})}
+    )
+    with pytest.raises(QM9ORPreparationError, match="is pinned"):
+        ensure_source(repinned)
 
 
 def test_build_dataset_end_to_end_on_synthetic_source(tmp_path: Path) -> None:
@@ -486,7 +452,7 @@ def test_main_reports_failure(
 # ------------------------------------------------------ the real download
 
 
-REAL_SOURCE = DEFAULT_RAW_ROOT / QM9OR_SOURCE.filename
+REAL_SOURCE = DEFAULT_RAW_ROOT / QM9OR_SOURCE.file_name
 
 
 @pytest.mark.skipif(not REAL_SOURCE.is_file(), reason=f"{REAL_SOURCE} not downloaded")

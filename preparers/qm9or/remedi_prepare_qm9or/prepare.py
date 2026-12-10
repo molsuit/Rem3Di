@@ -17,8 +17,9 @@ against sha256 pins:
   in git history at ``9212c0b:preparers/qm9or/generators/``).
 
 Alongside the table it decodes the same first entry's geometry into an
-``ase.Atoms`` per row. Nothing is written except the raw download; the dataset
-format that will hold table plus frames does not exist yet.
+``ase.Atoms`` per row. Nothing is written except the raw download: writing the
+QM9-OR dataset waits on the open label decisions (``BENCHMARK_DATA_FORMAT.md``
+§1.11 #4-5). The pinned download and the scaffold grouping are remedi-data's.
 
 Run from the repository root::
 
@@ -30,10 +31,8 @@ from __future__ import annotations
 import argparse
 import hashlib
 import logging
-import shutil
 import sys
-import urllib.request
-from collections import Counter, defaultdict
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -45,7 +44,13 @@ from ase import Atoms
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from rdkit import Chem, rdBase
 from rdkit.Chem.inchi import MolFromInchi
-from rdkit.Chem.Scaffolds import MurckoScaffold
+
+from remedi_data.chemistry.splits import scaffold_groups
+from remedi_data.preparation.smiles import (
+    PinnedFile,
+    PinnedFileError,
+    ensure_pinned_file,
+)
 
 logger = logging.getLogger("preparers.qm9or")
 
@@ -74,25 +79,12 @@ class QM9ORPreparationError(RuntimeError):
 # --------------------------------------------------------------- the source
 
 
-class SourceFile(BaseModel):
-    """A downloadable file and the checks it has to pass."""
-
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    url: str = Field(min_length=1)
-    filename: str = Field(min_length=1)
-    size_bytes: int = Field(gt=0)
-    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
-    md5: str = Field(pattern=r"^[0-9a-f]{32}$")
-
-
-#: Zenodo record 13380412, its only file (version 1, published 2024-08-27).
-QM9OR_SOURCE = SourceFile(
-    url="https://zenodo.org/api/records/13380412/files/qm9-or.npy/content",
-    filename="qm9-or.npy",
-    size_bytes=237_092_369,
+#: Zenodo record 13380412, its only file (version 1, published 2024-08-27,
+#: 237,092,369 bytes).
+QM9OR_SOURCE = PinnedFile(
+    file_name="qm9-or.npy",
     sha256="cbe1c0def10a57e3d29c33e666b9fec30c04cf8cf3ddd8f59f642e4a1772e9ba",
-    md5="d7a24d28e5f611acefb9a07ff9831efd",
+    url="https://zenodo.org/api/records/13380412/files/qm9-or.npy/content",
 )
 
 
@@ -231,7 +223,7 @@ class QM9ORPreparerConfig(BaseModel):
 
     #: Directory that holds (or receives) ``qm9-or.npy``.
     raw_root: Path = DEFAULT_RAW_ROOT
-    source: SourceFile = QM9OR_SOURCE
+    source: PinnedFile = QM9OR_SOURCE
     #: Download the source when it is missing; otherwise a missing file is an error.
     download: bool = True
     splits: list[SplitDefinition] = Field(default_factory=lambda: list(FROZEN_SPLITS))
@@ -253,83 +245,25 @@ class QM9ORPreparerConfig(BaseModel):
 
     @property
     def source_path(self) -> Path:
-        return self.raw_root / self.source.filename
+        return self.raw_root / self.source.file_name
 
 
-# ------------------------------------------------------- download and verify
-
-
-def file_digests(path: Path) -> tuple[str, str]:
-    """``(sha256, md5)`` of a file, read in 1 MiB chunks."""
-    sha256 = hashlib.sha256()
-    md5 = hashlib.md5(usedforsecurity=False)
-    with path.open("rb") as handle:
-        while chunk := handle.read(1 << 20):
-            sha256.update(chunk)
-            md5.update(chunk)
-    return sha256.hexdigest(), md5.hexdigest()
-
-
-def verify_source_file(path: Path, source: SourceFile) -> None:
-    """Raise unless ``path`` has the pinned size, sha256 and md5."""
-    if not path.is_file():
-        raise QM9ORPreparationError(f"source file not found: {path}")
-    problems: list[str] = []
-    size_bytes = path.stat().st_size
-    if size_bytes != source.size_bytes:
-        problems.append(f"size {size_bytes} != {source.size_bytes}")
-    sha256, md5 = file_digests(path)
-    if sha256 != source.sha256:
-        problems.append(f"sha256 {sha256} != {source.sha256}")
-    if md5 != source.md5:
-        problems.append(f"md5 {md5} != {source.md5}")
-    if problems:
-        raise QM9ORPreparationError(
-            f"{path} is not the pinned {source.filename} ({source.url}): "
-            + "; ".join(problems)
-        )
-
-
-def download_source(source: SourceFile, destination: Path) -> None:
-    """Fetch ``source`` to ``destination`` via a ``.part`` file, verified before the rename."""
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    partial = destination.with_name(destination.name + ".part")
-    logger.info("downloading %s -> %s", source.url, destination)
-    try:
-        with (
-            urllib.request.urlopen(source.url, timeout=60) as response,
-            partial.open("wb") as handle,
-        ):
-            shutil.copyfileobj(response, handle, length=1 << 20)
-        verify_source_file(partial, source)
-    except OSError as error:
-        partial.unlink(missing_ok=True)
-        raise QM9ORPreparationError(
-            f"download of {source.url} failed: {error}"
-        ) from error
-    except QM9ORPreparationError:
-        partial.unlink(missing_ok=True)
-        raise
-    partial.replace(destination)
+# ------------------------------------------------------------- the source
 
 
 def ensure_source(config: QM9ORPreparerConfig) -> Path:
     """The verified source file, downloaded first when missing and allowed."""
-    path = config.source_path
-    if not path.exists():
-        if not config.download:
-            raise QM9ORPreparationError(
-                f"{path} is missing and downloading is disabled"
-            )
-        download_source(config.source, path)
-    verify_source_file(path, config.source)
-    return path
+    try:
+        ensure_pinned_file(config.source, config.raw_root, download=config.download)
+    except PinnedFileError as error:
+        raise QM9ORPreparationError(str(error)) from error
+    return config.source_path
 
 
 def load_entries(path: Path) -> list[Any]:
     """The npy's entry dicts, as a list.
 
-    Unpickling is only safe because :func:`verify_source_file` pinned the bytes first.
+    Unpickling is only safe because :func:`ensure_source` verified the pinned bytes first.
     """
     entries = np.load(path, allow_pickle=True)
     if entries.dtype != object or entries.ndim != 1 or len(entries) == 0:
@@ -531,20 +465,6 @@ def random_split_values(molecule_count: int, split: RandomSplit) -> np.ndarray:
     return values
 
 
-def scaffold_groups(smiles: Sequence[str], include_chirality: bool) -> list[list[int]]:
-    """Row indices per Bemis-Murcko scaffold, groups in order of first appearance."""
-    groups: dict[str, list[int]] = defaultdict(list)
-    for row, text in enumerate(smiles):
-        molecule = Chem.MolFromSmiles(text)
-        if molecule is None:
-            raise QM9ORPreparationError(f"row {row}: RDKit cannot parse {text!r}")
-        scaffold = MurckoScaffold.MurckoScaffoldSmiles(
-            mol=molecule, includeChirality=include_chirality
-        )
-        groups[scaffold].append(row)
-    return list(groups.values())
-
-
 def scaffold_split_values(
     groups: Sequence[Sequence[int]], molecule_count: int, split: ScaffoldSplit
 ) -> np.ndarray:
@@ -576,8 +496,10 @@ def add_split_columns(
             table[split.column_name] = random_split_values(molecule_count, split)
             continue
         if split.include_chirality not in groups_by_chirality:
-            groups_by_chirality[split.include_chirality] = scaffold_groups(
-                table["isomeric_smiles"].tolist(), split.include_chirality
+            groups_by_chirality[split.include_chirality] = list(
+                scaffold_groups(
+                    table["isomeric_smiles"].tolist(), split.include_chirality
+                ).values()
             )
         groups = groups_by_chirality[split.include_chirality]
         table[split.column_name] = scaffold_split_values(groups, molecule_count, split)

@@ -15,7 +15,7 @@ checks it byte for byte against sha256 pins, so this directory holds only code a
   one-hot H/C/N/O/F atom type), the per-centre CIP `chiral_centers` and the optical `rotation`
   at 355, 589.3 and 633 nm.
 - The preparer downloads it into the gitignored `benchmark_data/raw/qm9or/` when it is missing
-  and refuses a file whose size, sha256 or md5 differ.
+  and refuses a file whose sha256 differs (remedi-data's `ensure_pinned_file`).
 
 ## Run
 

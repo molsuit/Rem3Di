@@ -8,6 +8,7 @@ dependencies = [
     "numpy",
     "pandas",
     "pydantic",
+    "remedi-data",
     # The isomeric_smiles column is pinned by sha256; RDKit 2026.03.5, 2026.03.6
     # and 2026.09.2 all reproduce it (2026-11-17). Another canonicaliser can
     # change the strings (the preparer reports that case separately), so the
@@ -18,6 +19,9 @@ dependencies = [
 
 [project.scripts]
 prepare-qm9or = "remedi_prepare_qm9or.prepare:main"
+
+[tool.uv.sources]
+remedi-data = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]
