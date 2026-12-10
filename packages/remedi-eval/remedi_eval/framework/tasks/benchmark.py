@@ -278,7 +278,10 @@ class BenchmarkPanelConfig(BaseModel):
         sensitivity = conformer_sensitivity(values, opened.groups)
         prepared = []
         for strategy in self.conformer_strategies:
-            rows = strategy.prepare(values, opened.groups)
+            if strategy.behind_filter:
+                rows = strategy.prepare(values, opened.groups)
+            else:
+                rows = strategy.prepare(descriptor.values, opened.all_groups)
             prepared.append(
                 _PreparedStrategy(
                     name=strategy.name,
@@ -337,6 +340,7 @@ class BenchmarkPanelConfig(BaseModel):
             task_kind=benchmark.task_kind,
             targets=benchmark.molecule_targets(),
             splits=splits,
+            all_groups=all_groups,
             groups=all_groups.take(kept_rows),
             kept_rows=kept_rows,
             stereoisomers=stereoisomers,
@@ -356,9 +360,9 @@ class _ScoredSplit:
 class _OpenedBenchmark:
     """One opened benchmark and the splits its cells are scored on.
 
-    ``targets`` and ``stereoisomers`` hold one row per molecule; ``groups`` are
-    the molecules of ``kept_rows``, the dataset rows that pass the panel's
-    conformer filter. ``stereoisomers`` is set for the pairwise-ranking
+    ``targets`` and ``stereoisomers`` hold one row per molecule; ``all_groups``
+    are the molecules of every dataset row, ``groups`` those of ``kept_rows``,
+    the dataset rows that pass the panel's conformer filter. ``stereoisomers`` is set for the pairwise-ranking
     benchmark only.
     """
 
@@ -366,6 +370,7 @@ class _OpenedBenchmark:
     task_kind: TaskKind
     targets: np.ndarray
     splits: list[_ScoredSplit]
+    all_groups: ConformerGroups
     groups: ConformerGroups
     kept_rows: np.ndarray
     stereoisomers: pd.DataFrame | None

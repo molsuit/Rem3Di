@@ -268,6 +268,37 @@ def test_a_filter_down_to_one_conformer_makes_every_strategy_the_single_one(
     )
 
 
+def test_the_reference_conformer_is_chosen_before_the_filter(
+    roots: dict[str, Path],
+) -> None:
+    """A filter that drops the reference structure must not turn ``reference``
+    into ``lowest``: the fallbacks stay those of the unfiltered ensembles."""
+    reference = SingleConformer(name="reference", choose="reference")
+    fallbacks = {}
+    for name, conformer_filter in (
+        ("reference_unfiltered", ConformerFilter()),
+        ("reference_filtered", ConformerFilter(maximum_conformers=1)),
+    ):
+        run = _run(
+            roots,
+            name,
+            BenchmarkPanelConfig(
+                eval_root=roots["ensembles"],
+                learners=[LinearLearner()],
+                conformer_strategies=[reference],
+                conformer_filter=conformer_filter,
+            ),
+        )
+        statistics = pd.read_csv(run / "benchmark" / "conformer_statistics.csv")
+        results = pd.read_csv(run / "benchmark" / "results.csv")
+        fallbacks[name] = (
+            int(statistics["reference_fallbacks"].iloc[0]),
+            float(results["metric_value"].iloc[0]),
+        )
+    assert fallbacks["reference_filtered"] == fallbacks["reference_unfiltered"]
+    assert fallbacks["reference_filtered"][0] == 2
+
+
 def test_a_panel_without_strategies_scores_the_one_structure_of_a_molecule(
     roots: dict[str, Path], tmp_path: Path
 ) -> None:

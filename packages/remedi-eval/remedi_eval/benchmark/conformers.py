@@ -190,6 +190,11 @@ class _Strategy(BaseModel):
     keeps_conformer_rows: ClassVar[bool] = False
     objective: ClassVar[ConformerObjective] = ConformerObjective.per_conformer
 
+    @property
+    def behind_filter(self) -> bool:
+        """Whether the strategy sees only the conformers the panel's filter keeps."""
+        return True
+
 
 class SingleConformer(_Strategy):
     """One conformer per molecule.
@@ -199,12 +204,20 @@ class SingleConformer(_Strategy):
     where it did not survive as a distinct one); ``random`` a uniform draw
     seeded by ``conformer_seed`` alone, so the conformer noise can be told from
     the split and model seed.
+
+    ``reference`` is chosen before the panel's filter: the reference structure
+    often lies well above the lowest conformer, and an energy window would
+    silently replace it by the lowest one.
     """
 
     kind: Literal["single"] = "single"
     name: str = "single"
     choose: Literal["lowest_energy", "reference", "random"] = "lowest_energy"
     conformer_seed: int = 0
+
+    @property
+    def behind_filter(self) -> bool:
+        return self.choose != "reference"
 
     def prepare(self, values: np.ndarray, groups: ConformerGroups) -> MoleculeRows:
         first = groups.first_row[:-1]
