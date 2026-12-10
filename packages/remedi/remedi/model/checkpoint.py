@@ -10,8 +10,8 @@ and one ``state_dict`` file per trained part::
     classification_head.pth                  only for a model with heads (chiral classifier)
 
 The frozen MACE foundation model is not saved; the architecture yaml names it.
-:data:`DESCRIPTOR_IDENTITY_FILES` are the files that decide a descriptor
-(``RemediConfig.identity`` hashes them together with the MACE model file).
+A checkpoint is what training resumes from; descriptors are computed from the
+exported model directory written from it (``remedi.inference``).
 """
 
 from __future__ import annotations
@@ -34,11 +34,6 @@ ENCODER_WEIGHT_FILES: tuple[str, ...] = (
     ENCODER_FILENAME,
     ATOMIC_PREPROCESSOR_FILENAME,
     GEOMETRIC_PREPROCESSOR_FILENAME,
-)
-#: The files whose contents decide the descriptor a checkpoint computes.
-DESCRIPTOR_IDENTITY_FILES: tuple[str, ...] = (
-    ARCHITECTURE_FILENAME,
-    *ENCODER_WEIGHT_FILES,
 )
 
 
