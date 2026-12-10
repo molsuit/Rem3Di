@@ -42,12 +42,27 @@ IDENTITY_COLUMNS: tuple[str, ...] = ("stereoisomer_id", "molecule_id", "enantiom
 SMILES_COLUMNS: tuple[str, ...] = ("isomeric_smiles", "nonisomeric_smiles")
 #: The per-structure physics a dataset table carries (the model reads them with the frames).
 CHARGE_COLUMNS: tuple[str, ...] = ("total_charge", "multiplicity")
+#: Present iff the spec declares a ``conformer_ensemble`` block: the molecule a
+#: row is a conformer of (the ``structure_id`` of its row in the dataset the
+#: ensembles were built for), its rank by energy within the molecule (0 is the
+#: lowest), its energy above the molecule's lowest conformer, and where the
+#: conformer came from.
+CONFORMER_COLUMNS: tuple[str, ...] = (
+    "source_structure_id",
+    "conformer_rank",
+    "relative_energy",
+    "conformer_source",
+)
+#: The values of ``conformer_source``: a generated conformer, the relaxed
+#: structure of the source dataset, or the source dataset's own structure kept
+#: because the molecule has no valid conformer.
+CONFORMER_SOURCES: frozenset[str] = frozenset({"generated", "reference", "source"})
 
 #: The only values a split column may hold (invariant 5): the ``Split`` names.
 SPLIT_VALUES: frozenset[str] = frozenset(SPLIT_CODE_BY_NAME)
 
 #: Where a dataset's coordinates came from.
-GeometryOrigin = Literal["source", "etkdg_mmff"]
+GeometryOrigin = Literal["source", "etkdg_mmff", "relaxed_conformer_ensemble"]
 
 #: The identity level a split column must be constant within (invariant 6).
 SplitGroup = Literal["molecule_id", "stereoisomer_id"]
@@ -247,6 +262,25 @@ class EvaluationSpec(BaseModel):
         return self
 
 
+class ConformerEnsembleSpec(BaseModel):
+    """Declares that a dataset's rows are the conformers of its molecules.
+
+    The table then carries ``CONFORMER_COLUMNS``, the conformers of a molecule
+    are consecutive rows in rank order, and every label and split column is
+    constant within a molecule (invariant 11). A dataset whose labels differ
+    between conformers (a docking benchmark) declares no block.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    #: The unit of ``relative_energy``.
+    energy_unit: Literal["kcal_per_mol"] = "kcal_per_mol"
+    #: ``structures_sha256`` of the dataset ``source_structure_id`` refers to.
+    source_structures_sha256: str = Field(min_length=1)
+    #: Free text: how the conformers were generated, relaxed and selected.
+    description: str = ""
+
+
 class DatasetSpec(BaseModel):
     """``dataset.yaml``. A reader refuses any ``format_version`` but 1."""
 
@@ -259,6 +293,8 @@ class DatasetSpec(BaseModel):
     smiles: bool = False
     #: Set on a dataset (structures exist), unset on a bundle.
     geometry_origin: GeometryOrigin | None = None
+    #: Set when the rows are conformer ensembles (``CONFORMER_COLUMNS`` present).
+    conformer_ensemble: ConformerEnsembleSpec | None = None
     labels: list[LabelColumn] = Field(default_factory=list)
     extra_columns: list[str] = Field(default_factory=list)
     evaluation: EvaluationSpec | None = None
@@ -272,6 +308,10 @@ class DatasetSpec(BaseModel):
             raise ValueError(f"duplicate label names in {names}")
         if self.evaluation is not None and not self.labels:
             raise ValueError("an evaluation block needs at least one label to score")
+        if self.conformer_ensemble is not None and self.geometry_origin is None:
+            raise ValueError(
+                "a conformer_ensemble block needs structures; set geometry_origin"
+            )
         seen: set[str] = set()
         for column_name in self.expected_columns():
             if column_name in seen:
@@ -291,13 +331,16 @@ class DatasetSpec(BaseModel):
         return [] if self.evaluation is None else list(self.evaluation.split_columns)
 
     def fixed_columns(self) -> list[str]:
-        """The leading columns: ids, SMILES if declared, charge if structures exist."""
+        """The leading columns: ids, SMILES if declared, charge if structures
+        exist, the conformer columns if the rows are conformer ensembles."""
         columns = ["structure_id"] if self.has_structures else []
         columns += IDENTITY_COLUMNS
         if self.smiles:
             columns += SMILES_COLUMNS
         if self.has_structures:
             columns += CHARGE_COLUMNS
+        if self.conformer_ensemble is not None:
+            columns += CONFORMER_COLUMNS
         return columns
 
     def expected_columns(self) -> list[str]:

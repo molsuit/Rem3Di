@@ -1,0 +1,54 @@
+# The 37 panel datasets with one row per conformer of every molecule
+# (CONFORMER_ENSEMBLES_DESIGN.md section 3). The conformers are experiment 20's:
+# stage C of the relaxed ensembles of the benchmark molecules.
+#   uv run --no-sync python scripts/dataset_creation/write_conformer_ensemble_datasets.py \
+#       --config configs/dataset_creation/benchmark_conformer_ensembles.yaml
+source_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/datasets
+conformer_directory: /dais/fs/scratch/wedigs/remedi/conformers/benchmarks/stage_c_valid
+rows_file: /dais/fs/scratch/wedigs/remedi/conformers/benchmarks/molecules/rows.parquet
+output_root: /dais/fs/scratch/wedigs/remedi/benchmark_data_ensembles/datasets
+description: >-
+  Up to 20 ETKDGv3 + MMFF94 conformers per molecule (nvMolKit) and the
+  structure of the source dataset, relaxed with MACE-POLAR-1-S (float32, L-BFGS,
+  force tolerance 0.05 eV/Angstrom, at most 500 steps), checked (atoms too
+  close, bond compressed, bond graph changed, stereochemistry changed) and
+  deduplicated; relative energies are the potential's gas-phase energies
+  (experiment 20).
+dataset_ids:
+- Caco2_Wang
+- HIA_Hou
+- Pgp_Broccatelli
+- Bioavailability_Ma
+- Lipophilicity_AstraZeneca
+- Solubility_AqSolDB
+- BBB_Martins
+- PPBR_AZ
+- VDss_Lombardo
+- CYP2C9_Veith
+- CYP2D6_Veith
+- CYP3A4_Veith
+- CYP2C9_Substrate_CarbonMangels
+- CYP2D6_Substrate_CarbonMangels
+- CYP3A4_Substrate_CarbonMangels
+- Half_Life_Obach
+- Clearance_Hepatocyte_AZ
+- Clearance_Microsome_AZ
+- LD50_Zhu
+- hERG
+- AMES
+- DILI
+- esol
+- freesolv
+- lipophilicity
+- bace_pic50
+- bace
+- bbbp
+- hiv
+- clintox
+- sider
+- tox21
+- polaris_antiviral_admet
+- polaris_antiviral_potency
+- polaris_adme_fang
+- polaris_pkis2_subset
+- polaris_pkis2_subset_cls

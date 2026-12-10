@@ -18,7 +18,7 @@ from remedi.configuration.architecture_config import ArchitectureConfig
 from remedi.configuration.mace_config import MaceConfig
 from remedi.configuration.training_config import PretrainingConfig
 from remedi.embedding.pipeline import EmbedAndEvaluateConfig
-from remedi_data.build import DatasetBuildConfig
+from remedi_data.build import ConformerEnsembleDatasetsConfig, DatasetBuildConfig
 from remedi_data.preparation.structures import StructurePreparationConfig
 from remedi_data.selection import SelectionBatchConfig
 from remedi_data.yaml_io import read_model
@@ -35,6 +35,10 @@ CONFIGS = REPOSITORY_ROOT / "configs"
 
 #: (glob pattern relative to configs/, the model the consuming script reads it with).
 SHIPPED_CONFIG_MODELS: list[tuple[str, Any]] = [
+    (
+        "dataset_creation/benchmark_conformer_ensembles.yaml",
+        ConformerEnsembleDatasetsConfig,
+    ),
     ("dataset_creation/build_*.yaml", DatasetBuildConfig),
     ("dataset_creation/cluster_molecules.yaml", MoleculeClusteringBatchConfig),
     ("dataset_creation/dataset_comparison_*.yaml", DatasetComparisonConfig),

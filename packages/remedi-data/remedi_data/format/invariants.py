@@ -22,6 +22,8 @@ from remedi_data.chemistry.geometry import (
     frame_geometry_violations,
 )
 from remedi_data.format.spec import (
+    CONFORMER_COLUMNS,
+    CONFORMER_SOURCES,
     SMILES_COLUMNS,
     SPLIT_VALUES,
     DatasetSpec,
@@ -218,10 +220,19 @@ def _check_columns(table: pd.DataFrame, spec: DatasetSpec) -> list[str]:
     expected = spec.expected_columns()
     if list(table.columns) != expected:
         problems.append(f"7: columns {list(table.columns)} != expected {expected}")
-    for column_name in ("structure_id", "stereoisomer_id", "molecule_id"):
-        if column_name in table.columns and table[column_name].dtype != np.int64:
+    int64_columns = ["structure_id", "stereoisomer_id", "molecule_id"]
+    float64_columns = ["total_charge", "multiplicity"]
+    if spec.conformer_ensemble is not None:
+        int64_columns += ["source_structure_id", "conformer_rank"]
+        float64_columns += ["relative_energy"]
+    expected_dtypes = {
+        **dict.fromkeys(int64_columns, np.dtype("int64")),
+        **dict.fromkeys(float64_columns, np.dtype("float64")),
+    }
+    for column_name, dtype in expected_dtypes.items():
+        if column_name in table.columns and table[column_name].dtype != dtype:
             problems.append(
-                f"7: {column_name} is {table[column_name].dtype}, not int64"
+                f"7: {column_name} is {table[column_name].dtype}, not {dtype}"
             )
     if (
         "enantiomer_of" in table.columns
@@ -239,11 +250,6 @@ def _check_columns(table: pd.DataFrame, spec: DatasetSpec) -> list[str]:
         if not _is_string_column(table[column_name]):
             problems.append(
                 f"7: {column_name} is {table[column_name].dtype}, not a string dtype"
-            )
-    for column_name in ("total_charge", "multiplicity"):
-        if column_name in table.columns and table[column_name].dtype != np.float64:
-            problems.append(
-                f"7: {column_name} is {table[column_name].dtype}, not float64"
             )
     problems += _check_smiles_columns(table, spec)
     for label in spec.labels:
@@ -404,13 +410,75 @@ def _check_splits(table: pd.DataFrame, spec: DatasetSpec) -> list[str]:
     return problems
 
 
+def _conformer_order_problems(table: pd.DataFrame) -> list[str]:
+    """Invariant 11, the rows: consecutive per molecule, ranked, energies ordered."""
+    molecule = table["source_structure_id"].to_numpy()
+    rank = table["conformer_rank"].to_numpy()
+    energy = table["relative_energy"].to_numpy(dtype=float)
+    starts = np.flatnonzero(np.append(True, molecule[1:] != molecule[:-1]))
+    if len(np.unique(molecule)) != len(starts):
+        return ["11: the conformers of a source_structure_id are not consecutive rows"]
+    problems: list[str] = []
+    sizes = np.diff(np.append(starts, len(table)))
+    expected_rank = np.arange(len(table)) - np.repeat(starts, sizes)
+    if not np.array_equal(rank, expected_rank):
+        rows = np.flatnonzero(rank != expected_rank).tolist()
+        problems.append(
+            "11: conformer_rank is not 0 … n-1 in row order within a "
+            f"source_structure_id in {_summarise_rows(rows)}"
+        )
+    first = expected_rank == 0
+    falling = np.append(False, energy[1:] < energy[:-1]) & ~first
+    wrong_energy = np.isnan(energy) | (first & (energy != 0.0)) | falling
+    if wrong_energy.any():
+        problems.append(
+            "11: relative_energy is missing, not 0 for the lowest conformer or "
+            "falls with the rank in "
+            f"{_summarise_rows(np.flatnonzero(wrong_energy).tolist())}"
+        )
+    return problems
+
+
+def _check_conformer_ensembles(table: pd.DataFrame, spec: DatasetSpec) -> list[str]:
+    """Invariant 11: the rows of a ``conformer_ensemble`` dataset.
+
+    The conformers of one molecule (``source_structure_id``) are consecutive
+    rows in rank order, 0 … n-1; ``relative_energy`` is 0 at rank 0 and never
+    falls with the rank; ``conformer_source`` holds a known value; and the
+    stereoisomer, every label and every split column are constant within a
+    molecule, so that a molecule is scored once whatever its conformer count.
+    """
+    if spec.conformer_ensemble is None or len(table) == 0:
+        return []
+    if not set(CONFORMER_COLUMNS).issubset(table.columns):
+        return []  # invariant 7 already reported the missing columns
+    problems = _conformer_order_problems(table)
+    unknown = sorted(set(table["conformer_source"].unique()) - CONFORMER_SOURCES)
+    if unknown:
+        problems.append(
+            f"11: conformer_source has values {unknown} outside "
+            f"{sorted(CONFORMER_SOURCES)}"
+        )
+    grouped = table.groupby("source_structure_id", sort=False)
+    for column_name in ("stereoisomer_id", *spec.label_names(), *spec.split_columns()):
+        if (
+            column_name in table.columns
+            and grouped[column_name].nunique(dropna=False).max() > 1
+        ):
+            problems.append(
+                f"11: {column_name} is not constant within a source_structure_id"
+            )
+    return problems
+
+
 def validate_table(spec: DatasetSpec, table: pd.DataFrame) -> list[str]:
-    """The cheap invariants (1-7) of a bundle or dataset table; empty means valid."""
+    """The cheap invariants (1-7, 11) of a bundle or dataset table; empty means valid."""
     return [
         *_check_columns(table, spec),
         *_check_identity(table, spec),
         *_check_enantiomer_relation(table, spec),
         *_check_splits(table, spec),
+        *_check_conformer_ensembles(table, spec),
     ]
 
 
