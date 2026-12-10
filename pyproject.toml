@@ -69,6 +69,13 @@ pythonpath = ["tests/support"]
 mace = [
     "mace-torch",
 ]
+# Batched MLIP relaxations of molecules (experiments/10): torch-sim drives the optimiser,
+# mace-torch supplies the model wrapper (mace.calculators.mace_torchsim). Not a default group.
+relaxation = [
+    "torch-sim-atomistic>=0.6.2,<0.7",
+    "openconf>=0.0.21,<0.1",
+    "prism-pruner>=0.1.2,<0.2",
+]
 dev = [
     # Declared vs imported dependencies of every member (tests/integration/test_declared_dependencies.py).
     "deptry",

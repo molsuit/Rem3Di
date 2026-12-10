@@ -28,6 +28,7 @@ from remedi_data.preparation.structures.source import StructureSourceBase
 from remedi_data.preparation.structures.sources import (
     GeomDrugsSource,
     Pcqm4mv2Source,
+    RelaxedConformersSource,
     StructureSource,
     TmqmSource,
 )
@@ -39,6 +40,7 @@ __all__ = [
     "PreparationSummary",
     "PrepareStructuresTask",
     "PreparedFrame",
+    "RelaxedConformersSource",
     "ShardFailures",
     "StructurePreparationConfig",
     "StructurePreparationSettings",

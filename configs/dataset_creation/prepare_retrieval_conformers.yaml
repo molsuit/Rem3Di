@@ -1,0 +1,19 @@
+# The relaxed conformer ensembles of the retrieval set (experiment 13: ETKDG +
+# MMFF, MACE-POLAR-1-S relaxation, every distinct conformer per stereoisomer)
+# as a pretraining corpus.
+#   sbatch /dais/u/wedigs/descriptors/jobs/retrieval_dataset.slurm
+# Restartable shards under work_root/<dataset_id>/shards.
+output_root: /dais/fs/scratch/wedigs/remedi/pretraining
+work_root: /dais/fs/scratch/wedigs/remedi/pretraining_work
+settings:
+  shard_size: 10000   # ensembles; about 60,000 conformers
+  workers: 32
+sources:
+  - kind: relaxed_conformers
+    dataset_id: retrieval_ensembles_valid
+    directory: /dais/fs/scratch/wedigs/remedi/conformers/retrieval_set/stage_c_valid
+    geometry: >-
+      nvMolKit ETKDGv3 + MMFF94 conformers of benchmark molecules and their
+      ChEMBL / PubChem neighbours (up to four stereoisomers per molecule),
+      relaxed with MACE-POLAR-1-S (float32, L-BFGS, 0.05 eV/Å); the
+      distinct conformers per stereoisomer with their Boltzmann weights (298 K)

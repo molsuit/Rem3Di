@@ -45,6 +45,7 @@ from remedi_data.preparation.structures import (
     GeomDrugsSource,
     Pcqm4mv2Source,
     PreparedFrame,
+    RelaxedConformersSource,
     ShardFailures,
     StructurePreparationConfig,
     StructurePreparationSettings,
@@ -584,6 +585,74 @@ def test_geom_source_keeps_the_top_conformers_by_weight(tmp_path: Path) -> None:
     # five molecules in the summary, although seven records (five conformers
     # and two missing pickles) were read
     assert read_provenance(output).counts.source_molecules == 5
+    assert verify_dataset(output).problems == []
+
+
+# ----------------------------------------------------------- relaxed conformers
+
+
+def conformer_row(
+    molecule_index: int, smiles: str, rank: int, moved_hydrogen: bool = False
+) -> dict[str, object]:
+    molecule = embedded_molecule(smiles, seed=rank, shuffle=False)
+    positions = molecule.GetConformer().GetPositions()
+    if moved_hydrogen:
+        # The hydroxyl hydrogen (last atom of ethanol's AddHs order is a
+        # carbon hydrogen; the oxygen's is found by its neighbour) placed on
+        # top of a methyl carbon's hydrogen shell: another connectivity.
+        oxygen = next(a for a in molecule.GetAtoms() if a.GetSymbol() == "O")
+        hydrogen = next(n for n in oxygen.GetNeighbors() if n.GetSymbol() == "H")
+        carbon = next(
+            a
+            for a in molecule.GetAtoms()
+            if a.GetSymbol() == "C"
+            and oxygen.GetIdx() not in [n.GetIdx() for n in a.GetNeighbors()]
+        )
+        direction = positions[carbon.GetIdx()] - positions[oxygen.GetIdx()]
+        positions[hydrogen.GetIdx()] = positions[
+            carbon.GetIdx()
+        ] + 1.09 * direction / np.linalg.norm(direction)
+    return {
+        "molecule_index": molecule_index,
+        "stereoisomer": 0,
+        "isomeric_smiles": smiles,
+        "atomic_numbers": [atom.GetAtomicNum() for atom in molecule.GetAtoms()],
+        "positions": positions.astype(np.float32).ravel().tolist(),
+        "conformer_rank": rank,
+        "relative_energy": 0.5 * rank,
+        "boltzmann_weight": 0.7 if rank == 0 else 0.3,
+        "mlip_energy": -100.0 + 0.02 * rank,
+    }
+
+
+def test_relaxed_conformers_source_checks_the_connectivity(tmp_path: Path) -> None:
+    directory = tmp_path / "chunks"
+    directory.mkdir()
+    pd.DataFrame(
+        [
+            conformer_row(4, "CCO", 0),
+            conformer_row(4, "CCO", 1, moved_hydrogen=True),
+            conformer_row(9, "CCCC[NH3+]", 0),
+        ]
+    ).to_parquet(directory / "chunk_0000.parquet", index=False)
+    pd.DataFrame(
+        [conformer_row(11, "c1ccccc1N", 0), conformer_row(11, "c1ccccc1N", 1)]
+    ).to_parquet(directory / "chunk_0001.parquet", index=False)
+    source = RelaxedConformersSource(
+        dataset_id="relaxed", directory=directory, geometry="test structures"
+    )
+    output = tmp_path / "datasets" / "relaxed"
+    result = prepare_structures(source, SETTINGS, output, tmp_path / "work")
+    table = read_bundle(output).table
+    assert table["source_key"].tolist() == ["4/0#0", "9/0#0", "11/0#0", "11/0#1"]
+    assert table["ensemble"].tolist() == ["4/0", "9/0", "11/0", "11/0"]
+    assert table["conformer_rank"].tolist() == [0, 0, 0, 1]
+    assert table["boltzmann_weight"].tolist() == [0.7, 0.7, 0.7, 0.3]
+    assert table["total_charge"].tolist() == [0.0, 1.0, 0.0, 0.0]
+    assert table["molecule_id"].tolist() == [0, 1, 2, 2]
+    assert result.dropped == {CONNECTIVITY_DIFFERS_FROM_SOURCE: 1}
+    # three ensembles, five conformers
+    assert read_provenance(output).counts.source_molecules == 3
     assert verify_dataset(output).problems == []
 
 

@@ -1,0 +1,36 @@
+# Selections of the relaxed retrieval-set conformers. An "ensemble" is one
+# stereoisomer; boltzmann_weight is within the ensemble at 298 K.
+#   sbatch /dais/u/wedigs/descriptors/jobs/retrieval_dataset.slurm
+workers: 32
+
+corpora:
+  - dataset: /dais/fs/scratch/wedigs/remedi/pretraining/retrieval_ensembles_valid
+    selections:
+      - name: top1
+        steps:
+          - &top1 {kind: conformers_per_molecule, rank_by: conformer_rank, group_by: ensemble, count: 1}
+      - name: top5
+        steps:
+          - &top5 {kind: conformers_per_molecule, rank_by: conformer_rank, group_by: ensemble, count: 5}
+      # Boltzmann cutoffs: every conformer that holds at least this share.
+      - name: weight_20
+        steps:
+          - &weight_20 {kind: conformers_per_molecule, rank_by: boltzmann_weight, group_by: ensemble, descending: true, minimum: 0.2}
+      - name: weight_05
+        steps:
+          - &weight_05 {kind: conformers_per_molecule, rank_by: boltzmann_weight, group_by: ensemble, descending: true, minimum: 0.05}
+      - name: weight_01
+        steps:
+          - &weight_01 {kind: conformers_per_molecule, rank_by: boltzmann_weight, group_by: ensemble, descending: true, minimum: 0.01}
+      # The inductive setting: the benchmark molecules themselves removed, their
+      # ChEMBL / PubChem neighbours kept.
+      - name: without_benchmarks
+        steps:
+          - &exclude_benchmarks
+            kind: exclude_overlap
+            datasets: [/dais/u/wedigs/descriptors/Rem3Di/benchmark_data/datasets]
+            match_on: nonisomeric_smiles
+      - name: without_benchmarks_top1
+        steps: [*exclude_benchmarks, *top1]
+      - name: without_benchmarks_weight_05
+        steps: [*exclude_benchmarks, *weight_05]
