@@ -4,7 +4,7 @@
 # strategies it supports (LightGBM the one-row strategies only). Predictions are
 # keyed by the rows of the single-conformer datasets, so they compare with the
 # earlier runs through an arm comparison with same_structures: false.
-#   sbatch --job-name=eval_drug_like_1m_per_atom_256_benchmark_ensembles --time=<from the smoke run> /dais/u/wedigs/descriptors/jobs/embed_and_evaluate_develop.slurm configs/evaluation/conformer_ensembles/drug_like_1m_per_atom_256.yaml
+#   sbatch --job-name=eval_drug_like_1m_per_atom_256_benchmark_ensembles --time=14:00:00 /dais/u/wedigs/descriptors/jobs/embed_and_evaluate_develop.slurm configs/evaluation/conformer_ensembles/drug_like_1m_per_atom_256.yaml
 embedding:
   kind: remedi
   name: drug_like_1m_per_atom_256_benchmark_ensembles
