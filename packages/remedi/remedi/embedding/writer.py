@@ -1,9 +1,9 @@
-"""Write precomputed-embeddings files from a Rem3Di checkpoint.
+"""Write precomputed-embeddings files from an exported Rem3Di model.
 
 One embeddings pair per dataset (``BENCHMARK_DATA_FORMAT.md`` §7.5), read by
 ``remedi_eval``'s ``precomputed`` descriptor. Each pair goes through
 :func:`~remedi_eval.descriptors.embeddings_file.ensure_embeddings`, so a dataset
-whose pair already matches its structures and the checkpoint identity is
+whose pair already matches its structures and the descriptor identity is
 skipped. One dataset failing is recorded and the rest are still embedded; the
 evaluation then reports the missing embeddings for that dataset.
 """
@@ -15,7 +15,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field
 
-from remedi.embedding.calculator import EmbeddingConfig
+from remedi.embedding.configs import EmbeddingConfig
 from remedi_data.dataset import Dataset
 from remedi_data.format import read_spec
 from remedi_eval.descriptors.embeddings_file import ensure_embeddings, producer_record
@@ -32,7 +32,7 @@ class EmbeddingReport(BaseModel):
     """What one :func:`embed_datasets` call did, per dataset id."""
 
     descriptor_name: str
-    checkpoint_sha256: str
+    descriptor_identity: str
     written: list[str] = Field(default_factory=list)
     skipped: list[str] = Field(default_factory=list)
     failed: list[EmbeddingFailure] = Field(default_factory=list)
@@ -44,13 +44,14 @@ def embed_datasets(
     """Embed every dataset in ``dataset_dirs`` into ``embeddings_root``.
 
     Raises:
-        FileNotFoundError: if the checkpoint directory holds no weights.
+        FileNotFoundError: if the model directory is not an exported model.
+        ValueError: if its files do not match its recorded identity.
     """
-    checkpoint_sha256 = config.identity()
+    descriptor_identity = config.identity()
     report = EmbeddingReport(
-        descriptor_name=config.name, checkpoint_sha256=checkpoint_sha256
+        descriptor_name=config.name, descriptor_identity=descriptor_identity
     )
-    calculator = config.build()
+    embedder = config.build()
     producer = producer_record("remedi")
     for dataset_dir in dataset_dirs:
         dataset_dir = Path(dataset_dir)
@@ -63,8 +64,8 @@ def embed_datasets(
                 dataset,
                 dataset_id=dataset_id,
                 descriptor_name=config.name,
-                descriptor_identity=checkpoint_sha256,
-                compute=lambda dataset=dataset: calculator.calculate(dataset),
+                descriptor_identity=descriptor_identity,
+                compute=lambda dataset=dataset: embedder.embed_dataset(dataset),
                 producer=producer,
             )
             if result.computed:

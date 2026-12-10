@@ -1,6 +1,6 @@
-"""Embed every dataset a manifest needs with a Rem3Di checkpoint, then run it.
+"""Embed every dataset a manifest needs with an exported Rem3Di model, then run it.
 
-The yaml holds the checkpoint (``embedding``) and an eval manifest whose
+The yaml holds the model (``embedding``) and an eval manifest whose
 ``model`` reads those embeddings back (``kind: precomputed``, same
 ``name``). Its tasks are any of the eval framework's: benchmark panels and
 descriptor analyses (``kind: descriptor_analysis``,
@@ -15,7 +15,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, model_validator
 
-from remedi.embedding.calculator import EmbeddingConfig
+from remedi.embedding.configs import EmbeddingConfig
 from remedi.embedding.writer import EmbeddingReport, embed_datasets
 from remedi_data.yaml_io import write_model
 from remedi_eval.descriptors import PrecomputedEmbeddingsConfig
@@ -28,7 +28,7 @@ EMBEDDING_REPORT_FILENAME = "embedding_status.yaml"
 
 
 class EmbedAndEvaluateConfig(BaseModel):
-    """A descriptor (a Rem3Di checkpoint, or its mean-pooled MACE baseline)
+    """A descriptor (an exported Rem3Di model, or its mean-pooled MACE baseline)
     plus the manifest that evaluates its embeddings."""
 
     model_config = ConfigDict(extra="forbid")

@@ -10,8 +10,7 @@ import pytest
 
 from remedi.embedding import MaceMeanConfig, MaceMeanProjectionConfig
 from remedi.embedding.projection import PooledProjection, fit_pooled_projection
-from remedi.model.checkpoint import ARCHITECTURE_FILENAME, ENCODER_WEIGHT_FILES
-from testing import write_stand_in_featurizer
+from remedi_testing import write_stand_in_exported_model
 
 
 def _values(count: int = 500) -> np.ndarray:
@@ -52,22 +51,17 @@ def test_fitting_refuses_bad_input() -> None:
 
 
 def test_the_projection_identity_covers_the_projection_file(tmp_path: Path) -> None:
-    model_dir = tmp_path / "checkpoint"
-    model_dir.mkdir()
-    featurizer = write_stand_in_featurizer(tmp_path / "featurizer")
-    (model_dir / ARCHITECTURE_FILENAME).write_text(
-        f"mace_config: {{model_path: {featurizer}}}\n"
-    )
-    for filename in ENCODER_WEIGHT_FILES:
-        (model_dir / filename).write_bytes(filename.encode())
+    model_directory = write_stand_in_exported_model(tmp_path / "model")
     first, second = tmp_path / "first.npz", tmp_path / "second.npz"
     fit_pooled_projection(_values(), dimension=2).save(first)
     fit_pooled_projection(_values(), dimension=3).save(second)
 
     def identity(path: Path) -> str:
         return MaceMeanProjectionConfig(
-            name="mace_pca", model_dir=model_dir, projection_path=path
+            name="mace_pca", model_directory=model_directory, projection_path=path
         ).identity()
 
     assert identity(first) != identity(second)
-    assert identity(first) != MaceMeanConfig(name="m", model_dir=model_dir).identity()
+    assert identity(first) != (
+        MaceMeanConfig(name="m", model_directory=model_directory).identity()
+    )

@@ -1,13 +1,15 @@
 # Baseline on the conformer-ensemble benchmark datasets (CONFORMER_ENSEMBLES_DESIGN.md):
 # MACE-POLAR-1-M layer-1 invariants (512-d), averaged over each conformer's atoms.
-# The mace_mean identity ignores the encoder weights, so the production run's
-# directory only supplies the featurizer and layer. Same panel as
+# The mace_mean identity ignores the encoder weights, so the exported
+# model only supplies the featurizer and layer. Same panel as
 # conformer_ensembles/drug_like_1m_per_atom_256.yaml:
 #   sbatch --job-name=eval_mace_polar_layer1_mean_benchmark_ensembles --time=14:00:00 /dais/u/wedigs/descriptors/jobs/embed_and_evaluate_develop.slurm configs/evaluation/conformer_ensembles/mace_polar_layer1_mean.yaml
 embedding:
   kind: mace_mean
   name: mace_polar_layer1_mean_benchmark_ensembles
-  model_dir: /dais/fs/scratch/wedigs/remedi/training_runs/drug_like_1m/0-2026_11_20_14_27_34-per_atom_256
+  model_directory: /dais/fs/scratch/wedigs/remedi/models/drug_like_1m_per_atom_256
+  settings:
+    compile_cache_directory: /dais/fs/scratch/wedigs/remedi/compile_cache
 manifest:
   model:
     kind: precomputed

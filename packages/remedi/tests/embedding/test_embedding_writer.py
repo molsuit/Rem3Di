@@ -1,7 +1,8 @@
 """``remedi.embedding``: writing embeddings pairs and the embed-then-evaluate pipeline.
 
-The encoder is replaced by a stub calculator (the GPU path is checked on the
-cluster); the checkpoint identity comes from a real ``.pth`` file hash.
+The model directory is a stand-in exported model (only its ``model.yaml``) and
+the calculator a stand-in that computes ECFP (the model path is checked in
+``tests/inference``); the identities are the ones the spec records.
 """
 
 from __future__ import annotations
@@ -11,8 +12,6 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
-import torch
-from ase.build import molecule
 from pydantic import ValidationError
 
 from remedi.embedding import (
@@ -23,27 +22,23 @@ from remedi.embedding import (
     embed_and_evaluate,
     embed_datasets,
 )
-from remedi.embedding.calculator import RemediCalculator
-from remedi.model.checkpoint import ARCHITECTURE_FILENAME, ENCODER_WEIGHT_FILES
+from remedi.inference import InferenceSettings
 from remedi_data.dataset import Dataset
 from remedi_data.format import EvalMetric, LabelColumn, TaskType
 from remedi_data.yaml_io import read_model
 from remedi_eval.descriptors import EcfpConfig, read_embeddings, read_metadata
-from testing import (
-    ACHIRAL_TEN_SMILES,
-    write_small_dataset,
-    write_stand_in_featurizer,
-)
+from remedi_testing import write_stand_in_exported_model
+from testing import ACHIRAL_TEN_SMILES, write_small_dataset
 
 N_ROWS = len(ACHIRAL_TEN_SMILES)
 
 
 class _EcfpStandIn:
-    """Stands in for the encoder: ECFP-128, counting how often it is called."""
+    """Stands in for the model's embedder: ECFP-128, counting how often it is called."""
 
     calls: list[str] = []  # noqa: RUF012 - shared on purpose, reset per test
 
-    def calculate(self, dataset: Dataset) -> np.ndarray:
+    def embed_dataset(self, dataset: Dataset) -> np.ndarray:
         _EcfpStandIn.calls.append(Path(dataset.path).name)
         return EcfpConfig(name="ecfp_128", fingerprint_size=128).calculate(dataset)
 
@@ -55,28 +50,9 @@ def stub_encoder(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     return _EcfpStandIn.calls
 
 
-def _mace_config(tmp_path: Path) -> str:
-    """The architecture yaml's mace_config naming a stand-in featurizer."""
-    featurizer = write_stand_in_featurizer(tmp_path / "featurizer")
-    return f"mace_config: {{model_path: {featurizer}}}\n"
-
-
-def _checkpoint(
-    tmp_path: Path,
-    weights: bytes = b"weights-v1",
-    architecture: str | None = None,
-    name: str = "checkpoint",
-) -> Path:
-    """A checkpoint directory with stand-in files (and featurizer); only their
-    bytes are hashed."""
-    model_dir = tmp_path / name
-    model_dir.mkdir(exist_ok=True)
-    if architecture is None:
-        architecture = _mace_config(tmp_path)
-    (model_dir / ARCHITECTURE_FILENAME).write_text(architecture)
-    for filename in ENCODER_WEIGHT_FILES:
-        (model_dir / filename).write_bytes(weights + filename.encode())
-    return model_dir
+def _model(tmp_path: Path, name: str = "model", **spec) -> Path:
+    """A stand-in exported model directory below ``tmp_path``."""
+    return write_stand_in_exported_model(tmp_path / "models" / name, **spec)
 
 
 def _datasets(tmp_path: Path, dataset_ids: list[str]) -> list[Path]:
@@ -96,7 +72,7 @@ def test_embed_datasets_writes_then_skips_up_to_date_pairs(
     tmp_path: Path, stub_encoder: list[str]
 ) -> None:
     dataset_dirs = _datasets(tmp_path, ["toy_a", "toy_b"])
-    config = RemediConfig(name="remedi_test", model_dir=_checkpoint(tmp_path))
+    config = RemediConfig(name="remedi_test", model_directory=_model(tmp_path))
 
     first = embed_datasets(config, dataset_dirs, tmp_path / "emb")
     second = embed_datasets(config, dataset_dirs, tmp_path / "emb")
@@ -104,6 +80,7 @@ def test_embed_datasets_writes_then_skips_up_to_date_pairs(
     assert first.written == ["toy_a", "toy_b"] and not first.skipped
     assert second.skipped == ["toy_a", "toy_b"] and not second.written
     assert stub_encoder == ["toy_a", "toy_b"]
+    assert first.descriptor_identity == config.identity()
     metadata = read_metadata(tmp_path / "emb", "toy_a", "remedi_test")
     assert metadata is not None
     assert metadata.descriptor_identity == config.identity()
@@ -112,24 +89,26 @@ def test_embed_datasets_writes_then_skips_up_to_date_pairs(
     assert embeddings.embedding.shape == (N_ROWS, 128)
 
 
-def test_new_weights_under_the_same_name_are_re_embedded(
+def test_a_new_model_under_the_same_name_is_re_embedded(
     tmp_path: Path, stub_encoder: list[str]
 ) -> None:
     dataset_dirs = _datasets(tmp_path, ["toy_a"])
     embed_datasets(
-        RemediConfig(name="remedi_test", model_dir=_checkpoint(tmp_path)),
+        RemediConfig(name="remedi_test", model_directory=_model(tmp_path)),
         dataset_dirs,
         tmp_path / "emb",
     )
     retrained = RemediConfig(
-        name="remedi_test", model_dir=_checkpoint(tmp_path, b"weights-v2")
+        name="remedi_test",
+        model_directory=_model(tmp_path, "retrained", identity="retrained-identity"),
     )
 
     report = embed_datasets(retrained, dataset_dirs, tmp_path / "emb")
 
     assert report.written == ["toy_a"]
     metadata = read_metadata(tmp_path / "emb", "toy_a", "remedi_test")
-    assert metadata is not None and metadata.descriptor_identity == retrained.identity()
+    assert metadata is not None
+    assert metadata.descriptor_identity == "retrained-identity"
 
 
 def test_one_failing_dataset_is_recorded_and_the_rest_are_embedded(
@@ -138,7 +117,7 @@ def test_one_failing_dataset_is_recorded_and_the_rest_are_embedded(
     dataset_dirs = _datasets(tmp_path, ["toy_a"])
     broken = tmp_path / "datasets" / "broken"
     broken.mkdir()
-    config = RemediConfig(name="remedi_test", model_dir=_checkpoint(tmp_path))
+    config = RemediConfig(name="remedi_test", model_directory=_model(tmp_path))
 
     report = embed_datasets(config, [broken, *dataset_dirs], tmp_path / "emb")
 
@@ -146,12 +125,34 @@ def test_one_failing_dataset_is_recorded_and_the_rest_are_embedded(
     assert [failure.dataset_id for failure in report.failed] == ["broken"]
 
 
-def _pipeline_config(tmp_path: Path, model_name: str = "remedi_test") -> dict:
+def test_a_directory_that_is_not_an_exported_model_is_refused(tmp_path: Path) -> None:
+    """A training run directory (or any other) has no ``model.yaml``: no
+    identity, so nothing is embedded."""
+    training_run = tmp_path / "training_run"
+    training_run.mkdir()
+    for config in (
+        RemediConfig(name="remedi", model_directory=training_run),
+        MaceMeanConfig(name="mace_mean", model_directory=training_run),
+    ):
+        with pytest.raises(FileNotFoundError, match="not an exported Rem3Di model"):
+            config.identity()
+    with pytest.raises(FileNotFoundError, match="not an exported Rem3Di model"):
+        embed_datasets(
+            RemediConfig(name="remedi", model_directory=training_run),
+            _datasets(tmp_path, ["toy_a"]),
+            tmp_path / "emb",
+        )
+
+
+def _pipeline_config(
+    tmp_path: Path, model_directory: Path, model_name: str = "remedi_test"
+) -> dict:
     return {
         "embedding": {
             "kind": "remedi",
             "name": "remedi_test",
-            "model_dir": str(_checkpoint(tmp_path)),
+            "model_directory": str(model_directory),
+            "settings": {"device": "cpu", "loader_workers": 0, "compile": False},
         },
         "manifest": {
             "model": {
@@ -175,7 +176,9 @@ def test_embed_and_evaluate_scores_the_written_embeddings(
     tmp_path: Path, stub_encoder: list[str]
 ) -> None:
     _datasets(tmp_path, ["toy_a", "toy_b"])
-    config = EmbedAndEvaluateConfig.model_validate(_pipeline_config(tmp_path))
+    config = EmbedAndEvaluateConfig.model_validate(
+        _pipeline_config(tmp_path, _model(tmp_path))
+    )
 
     embedding_report, run_report = embed_and_evaluate(config)
 
@@ -187,15 +190,19 @@ def test_embed_and_evaluate_scores_the_written_embeddings(
     recorded = read_model(
         tmp_path / "eval_out" / "embedding_status.yaml", EmbeddingReport
     )
-    assert recorded.checkpoint_sha256 == config.embedding.identity()
+    assert recorded.descriptor_identity == config.embedding.identity()
+    assert recorded.descriptor_identity == "model-identity"
 
 
 def test_the_pipeline_refuses_a_manifest_that_reads_other_embeddings(
     tmp_path: Path,
 ) -> None:
+    model_directory = _model(tmp_path)
     with pytest.raises(ValidationError, match=r"differs from embedding\.name"):
-        EmbedAndEvaluateConfig.model_validate(_pipeline_config(tmp_path, "other"))
-    ecfp_model = _pipeline_config(tmp_path)
+        EmbedAndEvaluateConfig.model_validate(
+            _pipeline_config(tmp_path, model_directory, "other")
+        )
+    ecfp_model = _pipeline_config(tmp_path, model_directory)
     ecfp_model["manifest"]["model"] = {"kind": "ecfp", "name": "ecfp"}
     with pytest.raises(ValidationError, match="precomputed"):
         EmbedAndEvaluateConfig.model_validate(ecfp_model)
@@ -203,74 +210,10 @@ def test_the_pipeline_refuses_a_manifest_that_reads_other_embeddings(
 
 def test_the_pipeline_embeds_only_the_selected_datasets(tmp_path: Path) -> None:
     _datasets(tmp_path, ["toy_a", "toy_b"])
-    raw = _pipeline_config(tmp_path)
+    raw = _pipeline_config(tmp_path, _model(tmp_path))
     raw["manifest"]["tasks"][0]["dataset_ids"] = ["toy_b"]
     config = EmbedAndEvaluateConfig.model_validate(raw)
     assert [path.name for path in config.dataset_dirs()] == ["toy_b"]
-
-
-def test_the_remedi_identity_is_the_checkpoint_hash_and_is_memoised(
-    tmp_path: Path,
-) -> None:
-    model_dir = _checkpoint(tmp_path)
-    cfg = RemediConfig(name="remedi", model_dir=model_dir)
-
-    identity = cfg.identity()
-
-    assert cfg.checkpoint_sha256 == identity
-    # Knobs that do not change the matrix do not change the identity.
-    assert (
-        RemediConfig(
-            name="remedi", model_dir=model_dir, batch_size=8, device="cpu"
-        ).identity()
-        == identity
-    )
-    # Different weights under the same name do.
-    other_dir = _checkpoint(tmp_path, b"weights-v2", name="other")
-    assert RemediConfig(name="remedi", model_dir=other_dir).identity() != identity
-
-    # A model directory without one of its files names the problem.
-    (other_dir / ENCODER_WEIGHT_FILES[1]).unlink()
-    with pytest.raises(FileNotFoundError, match=ENCODER_WEIGHT_FILES[1]):
-        RemediConfig(name="remedi", model_dir=other_dir).identity()
-
-
-def test_the_remedi_identity_covers_the_architecture_and_the_mace_model(
-    tmp_path: Path,
-) -> None:
-    """The same weights under another architecture yaml, or with another MACE
-    model file, compute other descriptors and must not share embeddings."""
-    baseline = RemediConfig(name="remedi", model_dir=_checkpoint(tmp_path)).identity()
-
-    other_architecture = _checkpoint(
-        tmp_path,
-        architecture=_mace_config(tmp_path) + "n_layers: 3\n",
-        name="other_architecture",
-    )
-    assert RemediConfig(name="remedi", model_dir=other_architecture).identity() != (
-        baseline
-    )
-
-    first_mace = write_stand_in_featurizer(tmp_path / "first", b"mace-a")
-    second_mace = write_stand_in_featurizer(tmp_path / "second", b"mace-b")
-    with_first = RemediConfig(
-        name="remedi", model_dir=_checkpoint(tmp_path), mace_model_path=first_mace
-    ).identity()
-    with_second = RemediConfig(
-        name="remedi", model_dir=_checkpoint(tmp_path), mace_model_path=second_mace
-    ).identity()
-    assert len({baseline, with_first, with_second}) == 3
-
-    # The MACE file the yaml names counts too, and a missing one is an error.
-    named_in_yaml = _checkpoint(
-        tmp_path,
-        architecture=f"mace_config: {{model_path: {first_mace}}}\n",
-        name="named_in_yaml",
-    )
-    assert RemediConfig(name="remedi", model_dir=named_in_yaml).identity() != baseline
-    (first_mace / "weights.pt").unlink()
-    with pytest.raises(FileNotFoundError, match=r"weights\.pt"):
-        RemediConfig(name="remedi", model_dir=named_in_yaml).identity()
 
 
 def test_embed_and_evaluate_runs_descriptor_analyses_on_the_embeddings(
@@ -278,7 +221,7 @@ def test_embed_and_evaluate_runs_descriptor_analyses_on_the_embeddings(
 ) -> None:
     """A ``descriptor_analysis`` task gets its dataset embedded and analysed in one run."""
     (corpus,) = _datasets(tmp_path, ["corpus"])
-    raw = _pipeline_config(tmp_path)
+    raw = _pipeline_config(tmp_path, _model(tmp_path))
     raw["manifest"]["tasks"] = [
         {
             "kind": "descriptor_analysis",
@@ -298,42 +241,64 @@ def test_embed_and_evaluate_runs_descriptor_analyses_on_the_embeddings(
     assert output.exists()
 
 
-def test_the_mace_mean_identity_ignores_the_encoder_weights(tmp_path: Path) -> None:
-    """The mean-pooled MACE baseline depends on the MACE model and the layer
-    selection only: retraining the encoder must not force a re-embedding, and
-    it must never share embeddings with the Rem3Di descriptor."""
-    architecture = (
-        _mace_config(tmp_path)
-        + "embedding_preprocess_config: {mace_layer_indices: [1]}\n"
-    )
-    first = _checkpoint(tmp_path, b"weights-v1", architecture=architecture)
-    retrained = _checkpoint(
-        tmp_path, b"weights-v2", architecture=architecture, name="retrained"
-    )
-    other_layer = _checkpoint(
-        tmp_path,
-        architecture=architecture.replace("[1]", "[0]"),
-        name="other_layer",
-    )
-    identity = MaceMeanConfig(name="mace_mean", model_dir=first).identity()
-    assert MaceMeanConfig(name="mace_mean", model_dir=retrained).identity() == identity
-    assert MaceMeanConfig(name="mace_mean", model_dir=other_layer).identity() != (
-        identity
-    )
-    assert RemediConfig(name="mace_mean", model_dir=first).identity() != identity
-
-
-def test_an_identity_needs_a_named_mace_featurizer(tmp_path: Path) -> None:
-    model_dir = _checkpoint(tmp_path, architecture="encoder_config: {N_layers: 2}\n")
-    with pytest.raises(ValueError, match="names no MACE featurizer"):
-        RemediConfig(name="remedi", model_dir=model_dir).identity()
-
-
-def test_the_calculator_refuses_cuda_without_a_gpu(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_the_remedi_identity_is_the_identity_the_model_records(
+    tmp_path: Path,
 ) -> None:
-    """No silent fallback to the CPU."""
-    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
-    calculator = RemediCalculator(model_dir=_checkpoint(tmp_path), device="cuda")
-    with pytest.raises(RuntimeError, match="requested CUDA"):
-        calculator.embed_atoms([molecule("H2O")])
+    model_directory = _model(tmp_path, identity="recorded-identity")
+
+    identity = RemediConfig(name="remedi", model_directory=model_directory).identity()
+
+    assert identity == "recorded-identity"
+    # How the calculator runs does not change the matrix, nor the identity.
+    settings = InferenceSettings(
+        device="cpu", maximum_atoms_per_batch=10, loader_workers=0, compile=False
+    )
+    assert (
+        RemediConfig(
+            name="other_name", model_directory=model_directory, settings=settings
+        ).identity()
+        == identity
+    )
+
+
+def test_the_mace_mean_identity_ignores_the_encoder_weights(tmp_path: Path) -> None:
+    """The mean-pooled MACE baseline depends on the MACE featurizer and the
+    layer selection only: retraining the encoder must not force a re-embedding,
+    and it must never share embeddings with the Rem3Di descriptor."""
+
+    def mace_mean_identity(model_directory: Path) -> str:
+        return MaceMeanConfig(
+            name="mace_mean", model_directory=model_directory
+        ).identity()
+
+    first = _model(tmp_path, "first", identity="first", mace_layer_indices=[1])
+    retrained = _model(
+        tmp_path, "retrained", identity="retrained", mace_layer_indices=[1]
+    )
+    other_layer = _model(
+        tmp_path, "other_layer", identity="first", mace_layer_indices=[0]
+    )
+    other_featurizer = _model(
+        tmp_path,
+        "other_featurizer",
+        identity="first",
+        featurizer_identity="other-featurizer",
+        mace_layer_indices=[1],
+    )
+
+    identity = mace_mean_identity(first)
+
+    assert mace_mean_identity(retrained) == identity
+    assert mace_mean_identity(other_layer) != identity
+    assert mace_mean_identity(other_featurizer) != identity
+    # Settings do not change it either.
+    assert (
+        MaceMeanConfig(
+            name="mace_mean",
+            model_directory=first,
+            settings=InferenceSettings(device="cpu", compile=False),
+        ).identity()
+        == identity
+    )
+    # The two descriptors of one model never share embeddings.
+    assert RemediConfig(name="mace_mean", model_directory=first).identity() != identity

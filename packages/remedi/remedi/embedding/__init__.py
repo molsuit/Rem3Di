@@ -1,12 +1,10 @@
-"""Embedding datasets with a trained Rem3Di encoder, as precomputed-embeddings files."""
+"""Embedding datasets with an exported Rem3Di model, as precomputed-embeddings files."""
 
-from remedi.embedding.calculator import (
+from remedi.embedding.configs import (
+    DatasetEmbedder,
     EmbeddingConfig,
-    MaceMeanCalculator,
     MaceMeanConfig,
-    MaceMeanProjectionCalculator,
     MaceMeanProjectionConfig,
-    RemediCalculator,
     RemediConfig,
 )
 from remedi.embedding.pipeline import (
@@ -17,14 +15,12 @@ from remedi.embedding.pipeline import (
 from remedi.embedding.writer import EmbeddingReport, embed_datasets
 
 __all__ = [
+    "DatasetEmbedder",
     "EmbedAndEvaluateConfig",
     "EmbeddingConfig",
     "EmbeddingReport",
-    "MaceMeanCalculator",
     "MaceMeanConfig",
-    "MaceMeanProjectionCalculator",
     "MaceMeanProjectionConfig",
-    "RemediCalculator",
     "RemediConfig",
     "embed",
     "embed_and_evaluate",

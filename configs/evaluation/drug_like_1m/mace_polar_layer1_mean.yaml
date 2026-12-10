@@ -1,6 +1,6 @@
 # Baseline for the drug_like_1m comparison: MACE-POLAR-1-M layer-1 invariants (512-d), averaged over
 # each molecule's atoms, from the exported featurizer. The mace_mean identity ignores the encoder
-# weights, so the production run's directory only supplies the featurizer and layer. Re-runs the
+# weights, so the exported model only supplies the featurizer and layer. Re-runs the
 # drug_like_small/mace_polar_layer1_mean panel with per-cell predictions for the paired bootstrap
 # (issue 32). Same panel as drug_like_1m/per_atom_256.yaml:
 #   sbatch --job-name=eval_drug_like_1m_mace_polar_layer1_mean \
@@ -9,7 +9,9 @@
 embedding:
   kind: mace_mean
   name: mace_polar_layer1_mean
-  model_dir: /dais/fs/scratch/wedigs/remedi/training_runs/drug_like_1m/0-2026_11_20_14_27_34-per_atom_256
+  model_directory: /dais/fs/scratch/wedigs/remedi/models/drug_like_1m_per_atom_256
+  settings:
+    compile_cache_directory: /dais/fs/scratch/wedigs/remedi/compile_cache
 manifest:
   model:
     kind: precomputed

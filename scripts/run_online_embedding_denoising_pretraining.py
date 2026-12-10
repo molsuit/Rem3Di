@@ -1,5 +1,6 @@
 import argparse
 import logging
+import shutil
 from pathlib import Path
 
 import numpy as np
@@ -10,6 +11,7 @@ from remedi.configuration.architecture_config import (
     ArchitectureConfig,
 )
 from remedi.configuration.training_config import PretrainingConfig, ProbeConfig
+from remedi.inference import EXPORTED_MODEL_DIRECTORY, export_model
 from remedi.model.checkpoint import ARCHITECTURE_FILENAME, save_checkpoint
 from remedi.model.preprocessing.invariant_statistics import (
     ensure_invariant_statistics,
@@ -504,6 +506,13 @@ def main():  # noqa: C901 - one training loop
             # A fresh window, so the next epoch's first window does not count
             # validation and checkpointing time.
             window = ThroughputWindow(device, forward_timers)
+
+        # The run is complete: write the model that inference loads (the encoder
+        # half of the best epoch's checkpoint with its featurizer).
+        exported_directory = training_data_dir / EXPORTED_MODEL_DIRECTORY
+        if exported_directory.exists():
+            shutil.rmtree(exported_directory)
+        export_model(training_data_dir, exported_directory, device=device)
 
 
 if __name__ == "__main__":

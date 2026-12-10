@@ -1,9 +1,11 @@
 """Helpers of the remedi tests that need a trained-like model: a tiny run
-directory in the checkpoint layout (CPU). Imports ``remedi``, so only tests of
-that package use it."""
+directory in the checkpoint layout (CPU), and a stand-in exported model
+directory that holds only its ``model.yaml``. Imports ``remedi``, so only tests
+of that package use it."""
 
 from __future__ import annotations
 
+import datetime
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -13,12 +15,55 @@ from ase.build import molecule
 
 from remedi.configuration.architecture_config import EncoderOnlyArchitectureConfig
 from remedi.inference.export import atoms_sample
+from remedi.inference.exported_model import (
+    DescriptorShape,
+    ExportedArchitecture,
+    ExportedModelSpec,
+    FeaturizerReference,
+    Provenance,
+    write_spec,
+)
 from remedi.model.checkpoint import ARCHITECTURE_FILENAME, save_checkpoint
 from remedi.model.pair_block import PairTransition
 from remedi.model.preprocessing.invariant_statistics import (
     ensure_invariant_statistics,
 )
 from remedi.model.remedi_model import REM3DIModel
+
+
+def _tiny_architecture_data(mace_layer_indices: list[int] | None) -> dict:
+    """The tiny architecture without its MACE featurizer."""
+    return {
+        "embedding_preprocess_config": {
+            "pseudoscalars": True,
+            "pseudoscalar_dimension": 8,
+            "chiral_embedding_dimension": 8,
+            "mace_layer_indices": mace_layer_indices,
+        },
+        "encoder_config": {
+            "N_layers": 2,
+            "embedding_dimension": 32,
+            "attention_layer_config": {
+                "num_heads": 2,
+                "dim_feedforward": 32,
+                "dropout": 0.0,
+            },
+        },
+        "global_aggregator_config": {
+            "aggregator_config": {
+                "kind": "pma_attention",
+                "head_dim": 4,
+                "num_heads": 2,
+                "num_seeds": 3,
+            },
+            "output_dim": 16,
+        },
+        "positional_encoding_config": {
+            "N_radial_basis_functions": 8,
+            "distance_cutoff": 5.0,
+            "d_projection": 8,
+        },
+    }
 
 
 def _architecture(featurizer_directory: Path) -> EncoderOnlyArchitectureConfig:
@@ -30,35 +75,7 @@ def _architecture(featurizer_directory: Path) -> EncoderOnlyArchitectureConfig:
                 "dtype": "float32",
                 "enable_cueq": False,
             },
-            "embedding_preprocess_config": {
-                "pseudoscalars": True,
-                "pseudoscalar_dimension": 8,
-                "chiral_embedding_dimension": 8,
-                "mace_layer_indices": [0],
-            },
-            "encoder_config": {
-                "N_layers": 2,
-                "embedding_dimension": 32,
-                "attention_layer_config": {
-                    "num_heads": 2,
-                    "dim_feedforward": 32,
-                    "dropout": 0.0,
-                },
-            },
-            "global_aggregator_config": {
-                "aggregator_config": {
-                    "kind": "pma_attention",
-                    "head_dim": 4,
-                    "num_heads": 2,
-                    "num_seeds": 3,
-                },
-                "output_dim": 16,
-            },
-            "positional_encoding_config": {
-                "N_radial_basis_functions": 8,
-                "distance_cutoff": 5.0,
-                "d_projection": 8,
-            },
+            **_tiny_architecture_data(mace_layer_indices=[0]),
         }
     )
 
@@ -98,3 +115,45 @@ def write_training_run(
     )
     save_checkpoint(model, directory)
     return TrainingRun(directory=directory, model=model.eval())
+
+
+def write_stand_in_exported_model(
+    directory: Path,
+    *,
+    identity: str = "model-identity",
+    featurizer_identity: str = "featurizer-identity",
+    mace_layer_indices: list[int] | None = None,
+) -> Path:
+    """An exported model directory with only a valid ``model.yaml``: enough for
+    everything that reads the spec alone (:func:`remedi.inference.read_spec`),
+    not for loading the model. ``identity`` is the recorded model identity, not
+    a hash of any file. The MACE irreps are given explicitly (two layers), so no
+    featurizer is needed to describe the architecture."""
+    data = _tiny_architecture_data(mace_layer_indices)
+    data["embedding_preprocess_config"]["mace_per_layer_irreps"] = [
+        "8x0e+8x1o",
+        "8x0e",
+    ]
+    architecture = EncoderOnlyArchitectureConfig.model_validate(data)
+    dimensions = architecture.dimensions
+    directory.mkdir(parents=True)
+    write_spec(
+        directory,
+        ExportedModelSpec(
+            name=directory.name,
+            descriptor=DescriptorShape(
+                tokens=dimensions.descriptor_sequence_length,
+                width=dimensions.descriptor_dimension,
+                dimension=dimensions.descriptor_flat_dimension,
+            ),
+            architecture=ExportedArchitecture.model_validate(
+                {"featurizer_dtype": "float32", **data}
+            ),
+            featurizer=FeaturizerReference(identity=featurizer_identity, cutoff=5.0),
+            provenance=Provenance(
+                training_run="stand_in", exported=datetime.date(2026, 1, 1)
+            ),
+            identity=identity,
+        ),
+    )
+    return directory
