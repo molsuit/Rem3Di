@@ -1,0 +1,78 @@
+# Paired bootstrap comparison of the learned descriptors on the benchmark
+# conformer ensembles against the baselines: mean-pooled MACE-POLAR-1-M layer 1
+# on the same ensembles and ECFP-2048 (no geometry). Linear and MLP average
+# predictions over the conformers; LightGBM uses the lowest-energy conformer.
+#   sbatch /dais/u/wedigs/descriptors/jobs/compare_arms_develop.slurm configs/evaluation/arm_comparison/conformer_ensembles_against_baselines.yaml
+run_roots:
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/conformer_ensembles/drug_like_ensembles_weight_05
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/conformer_ensembles/drug_like_1m_per_atom_256
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/conformer_ensembles/mace_polar_layer1_mean
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/ecfp_2048/panel
+# Predictions are keyed by molecule, so they are checked against the datasets
+# with one structure per molecule (same rows, labels and folds).
+eval_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/datasets
+same_structures: false
+output_root: /dais/fs/scratch/wedigs/remedi/eval_runs/conformer_ensembles/arm_comparison/against_baselines
+arms:
+  - descriptor_name: drug_like_ensembles_weight_05_benchmark_ensembles
+    conformer_strategy: prediction_mean_uniform
+    learner_name: linear
+    label: ensembles_weight_05 + linear
+  - descriptor_name: drug_like_ensembles_weight_05_benchmark_ensembles
+    conformer_strategy: prediction_mean_uniform
+    learner_name: mlp
+    label: ensembles_weight_05 + mlp
+  - descriptor_name: drug_like_ensembles_weight_05_benchmark_ensembles
+    conformer_strategy: lowest
+    learner_name: lightgbm
+    label: ensembles_weight_05 + lightgbm
+  - descriptor_name: drug_like_1m_per_atom_256_benchmark_ensembles
+    conformer_strategy: prediction_mean_uniform
+    learner_name: linear
+    label: 1m_per_atom_256 + linear
+  - descriptor_name: drug_like_1m_per_atom_256_benchmark_ensembles
+    conformer_strategy: prediction_mean_uniform
+    learner_name: mlp
+    label: 1m_per_atom_256 + mlp
+  - descriptor_name: drug_like_1m_per_atom_256_benchmark_ensembles
+    conformer_strategy: lowest
+    learner_name: lightgbm
+    label: 1m_per_atom_256 + lightgbm
+  - descriptor_name: mace_polar_layer1_mean_benchmark_ensembles
+    conformer_strategy: prediction_mean_uniform
+    learner_name: linear
+    label: mace_polar_mean + linear
+  - descriptor_name: mace_polar_layer1_mean_benchmark_ensembles
+    conformer_strategy: prediction_mean_uniform
+    learner_name: mlp
+    label: mace_polar_mean + mlp
+  - descriptor_name: mace_polar_layer1_mean_benchmark_ensembles
+    conformer_strategy: lowest
+    learner_name: lightgbm
+    label: mace_polar_mean + lightgbm
+  - descriptor_name: ecfp_2048
+    learner_name: linear
+    run_root: /dais/fs/scratch/wedigs/remedi/eval_runs/ecfp_2048/panel
+    label: ecfp_2048 + linear
+  - descriptor_name: ecfp_2048
+    learner_name: mlp
+    run_root: /dais/fs/scratch/wedigs/remedi/eval_runs/ecfp_2048/panel
+    label: ecfp_2048 + mlp
+  - descriptor_name: ecfp_2048
+    learner_name: lightgbm
+    run_root: /dais/fs/scratch/wedigs/remedi/eval_runs/ecfp_2048/panel
+    label: ecfp_2048 + lightgbm
+bootstrap:
+  n_resamples: 2000
+  resample_splits: true
+  # TDC and MoleculeNet test folds are scaffold splits; the Polaris test folds
+  # are the shipped (temporal or curated) sets, resampled by molecule.
+  default_resampling_unit: scaffold
+  resampling_units:
+    polaris_adme_fang: molecule
+    polaris_antiviral_admet: molecule
+    polaris_antiviral_potency: molecule
+    polaris_pkis2_subset: molecule
+    polaris_pkis2_subset_cls: molecule
+false_discovery_rate: 0.05
+workers: 16
