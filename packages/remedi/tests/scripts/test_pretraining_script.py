@@ -3,8 +3,8 @@
 Runs ``scripts/run_online_embedding_denoising_pretraining.py`` on a twelve
 molecule corpus: the invariant statistics are estimated, an epoch trains, the
 checkpoint and the training state are written, and a second launch on the same
-run directory resumes instead of starting over (but not with a changed schedule).
-A non-finite step ends the run before anything is saved.
+run directory resumes instead of starting over (but not with a changed schedule),
+and the completed run is exported for inference. A non-finite step ends the run before anything is saved.
 """
 
 from __future__ import annotations
@@ -21,7 +21,11 @@ import pytest
 import torch
 import yaml
 
-from remedi.embedding.calculator import RemediCalculator
+from remedi.inference import (
+    EXPORTED_MODEL_DIRECTORY,
+    InferenceSettings,
+    RemediCalculator,
+)
 from remedi.model.checkpoint import (
     ARCHITECTURE_FILENAME,
     ATOMIC_PREPROCESSOR_FILENAME,
@@ -261,8 +265,11 @@ def test_the_script_trains_checkpoints_and_resumes(
     assert state["global_step"] == 2 * first_epoch_steps
     assert "Resumed from" in (run_directory / "logfile.info").read_text()
 
-    # The checkpoint embeds new molecules through the calculator.
-    calculator = RemediCalculator(model_dir=run_directory, device="cpu")
+    # The completed run is exported, and the exported model embeds new molecules.
+    calculator = RemediCalculator.load(
+        run_directory / EXPORTED_MODEL_DIRECTORY,
+        InferenceSettings(device="cpu", compile=False, loader_workers=0),
+    )
     embedded = calculator.embed_atoms([embed_frame("CCO"), embed_frame("c1ccccc1")])
     assert embedded.shape == (2, 8)
     assert torch.isfinite(torch.from_numpy(embedded)).all()

@@ -3,7 +3,7 @@ followed by principal components, fitted once on a reference set (e.g. the
 pretraining corpus) and stored as an ``.npz`` file.
 
 It makes the mean-pooled MACE baseline comparable in dimension to a learned
-descriptor (:class:`~remedi.embedding.calculator.MaceMeanProjectionConfig`).
+descriptor (:class:`~remedi.embedding.configs.MaceMeanProjectionConfig`).
 """
 
 from __future__ import annotations

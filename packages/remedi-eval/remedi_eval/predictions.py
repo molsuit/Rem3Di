@@ -5,12 +5,18 @@ predictions for the validation and the test fold of that cell's single fit:
 
 .. code-block:: text
 
-    <run_root>/predictions/<dataset_id>__<descriptor>__<learner_name>__<split_column>__seed<k>.npz
-      structure_id  (n_rows,)              int64
+    <run_root>/predictions/<dataset_id>__<descriptor>__<conformer_strategy>__<learner_name>__<split_column>__seed<k>.npz
+      structure_id  (n_rows,)              int64; one row per molecule
       fold          (n_rows,)              "valid" | "test"
       y_pred        (n_rows, n_columns)    float64; class-1 probabilities for binary
                                            and multilabel, class probabilities for multiclass
       metadata      ()                     JSON of PredictionsMetadata
+
+A prediction belongs to a molecule. ``structure_id`` is the molecule's key: its
+row in the dataset with one structure per molecule, which for a
+conformer-ensemble dataset is the ``source_structure_id`` its conformers share.
+Predictions of an ensemble run and of a run on the single-conformer dataset
+therefore carry the same ids and compare row by row.
 
 There is no ``y_true``: a scorer reads the labels from the dataset (transforms
 applied), so the panel's own cells and outside producers (a fine-tuned model)
@@ -62,6 +68,11 @@ class PredictionsMetadata(BaseModel):
     descriptor_name: str
     #: What produced the descriptor's numbers (:class:`DescriptorMatrix.identity`).
     descriptor_identity: str
+    #: The conformer strategy's name and the sha256 over its config and the
+    #: conformer filter. Files written before strategies existed used the one
+    #: structure of every molecule: ``single`` without an identity.
+    conformer_strategy: str = "single"
+    conformer_strategy_identity: str | None = None
     learner_name: str
     learner_kind: str
     #: sha256 over the learner config (:func:`learner_identity`).
@@ -156,6 +167,7 @@ class CellPredictions:
             [
                 metadata.dataset_id,
                 metadata.descriptor_name,
+                metadata.conformer_strategy,
                 metadata.learner_name,
                 metadata.split_column,
                 f"seed{metadata.seed}",
@@ -226,12 +238,19 @@ def check_predictions(
     target columns and the folds are still checked.
 
     Raises:
-        PredictionsError: if the predictions name another dataset, were made on
+        PredictionsError: if the benchmark is a conformer-ensemble dataset, or
+            the predictions name another dataset, were made on
             other structures (``structures_sha256``), name other target columns,
             or their valid / test structure ids are not exactly the folds of
             their split column.
     """
     metadata = predictions.metadata
+    if benchmark.spec.conformer_ensemble is not None:
+        raise PredictionsError(
+            f"{benchmark.path} is a conformer-ensemble dataset; predictions are "
+            "keyed by molecule and are checked against the dataset with one "
+            "structure per molecule (with same_structures=False)"
+        )
     if metadata.dataset_id != benchmark.dataset_id:
         raise PredictionsError(
             f"predictions for {metadata.dataset_id} cannot be scored on "

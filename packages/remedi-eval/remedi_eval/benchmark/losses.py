@@ -38,8 +38,8 @@ class FocalLoss(nn.Module):
         else:
             self.alpha = None
 
-    def forward(self, logits: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
-        """logits: ``(B, n_classes)``; target: ``(B,)`` integer class indices."""
+    def per_example(self, logits: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
+        """The loss of every example, ``(B,)``."""
         target = target.view(-1).long()
         log_p = torch.log_softmax(logits, dim=-1)
         log_pt = log_p.gather(1, target.unsqueeze(1)).squeeze(1)
@@ -47,7 +47,11 @@ class FocalLoss(nn.Module):
         loss = -((1.0 - pt) ** self.gamma) * log_pt
         if self.alpha is not None:
             loss = loss * self.alpha.to(logits.device)[target]
-        return loss.mean()
+        return loss
+
+    def forward(self, logits: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
+        """logits: ``(B, n_classes)``; target: ``(B,)`` integer class indices."""
+        return self.per_example(logits, target).mean()
 
 
 def inverse_frequency_alpha(

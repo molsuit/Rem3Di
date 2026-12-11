@@ -9,7 +9,7 @@
 #SBATCH --cpus-per-task=12
 #SBATCH --mem=200G
 #SBATCH --time=02:00:00
-#SBATCH --chdir=/dais/u/wedigs/descriptors/worktrees/compiled-featurizer
+#SBATCH --chdir=/dais/u/wedigs/descriptors/Rem3Di
 #SBATCH --output=/dais/fs/scratch/wedigs/remedi/logs/%x_%j.out
 #
 # Replay the validation pass of finished pretraining runs, reporting the
@@ -32,7 +32,6 @@ export MKL_NUM_THREADS=1
 # The MACE foundation models are full pickles.
 export TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1
 # This worktree's environment, not the main checkout's.
-export UV_PROJECT_ENVIRONMENT=/dais/fs/scratch/wedigs/compiled-featurizer/venv
 
 RUN_ARGUMENTS=()
 for directory in "$@"; do

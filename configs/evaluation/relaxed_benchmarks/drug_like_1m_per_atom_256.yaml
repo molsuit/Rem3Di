@@ -6,7 +6,7 @@
 embedding:
   kind: remedi
   name: drug_like_1m_per_atom_256_relaxed_benchmarks
-  model_dir: /dais/fs/scratch/wedigs/remedi/training_runs/drug_like_1m/0-2026_11_20_14_27_34-per_atom_256
+  model_directory: /dais/fs/scratch/wedigs/remedi/models/drug_like_1m_per_atom_256
 manifest:
   model:
     kind: precomputed

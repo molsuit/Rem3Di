@@ -20,6 +20,7 @@ import pytest
 
 from remedi_data.format import EvalMetric, LabelColumn, TaskType
 from remedi_eval.benchmark.learners import (
+    Fold,
     LightGBMLearner,
     LinearLearner,
     MlpLearner,
@@ -51,15 +52,33 @@ def _synthetic_multiclass(n_per_class: int, dimension: int, seed: int = 0):
     return np.vstack(features)[permutation], labels_array[permutation]
 
 
+def _fit_folds(
+    train_features: np.ndarray,
+    train_labels: np.ndarray,
+    valid_features: np.ndarray,
+    valid_labels: np.ndarray,
+    test_features: np.ndarray,
+) -> tuple[Fold, Fold, Fold]:
+    """Train, valid and test folds with one row per molecule; the test labels
+    are placeholders the fit ignores."""
+    return (
+        Fold.one_row_per_molecule(train_features, train_labels),
+        Fold.one_row_per_molecule(valid_features, valid_labels),
+        Fold.one_row_per_molecule(test_features, np.zeros(len(test_features))),
+    )
+
+
 def _fit_predict(learner, features, labels, n_train: int, n_valid: int) -> np.ndarray:
     """Train on the first ``n_train`` rows, validate on the next ``n_valid``."""
     end = n_train + n_valid
     return learner.fit_predict_multiclass(
-        features[:n_train],
-        labels[:n_train],
-        features[n_train:end],
-        labels[n_train:end],
-        features[end:],
+        *_fit_folds(
+            features[:n_train],
+            labels[:n_train],
+            features[n_train:end],
+            labels[n_train:end],
+            features[end:],
+        ),
         N_CLASSES,
     )
 
@@ -171,7 +190,10 @@ def test_panel_task_scores_multiclass_and_writes_the_per_class_report(
     assert 0.0 <= row["metric_value"] <= 1.0
 
     cell_dir = (
-        benchmark_dir / "toy_multiclass" / "ecfp_256__linear" / row["split_column"]
+        benchmark_dir
+        / "toy_multiclass"
+        / "ecfp_256__single__linear"
+        / row["split_column"]
     )
     per_class = pd.read_csv(cell_dir / "per_class.csv")
     assert list(per_class["class_name"]) == class_names
@@ -195,11 +217,13 @@ def test_lightgbm_multiclass_ignores_valid_rows_of_a_class_absent_from_train() -
     assert (valid_labels == 4).any()
 
     probabilities = LightGBMLearner(n_estimators=20).fit_predict_multiclass(
-        train_features[keep],
-        train_labels[keep],
-        features[100:130],
-        valid_labels,
-        features[130:],
+        *_fit_folds(
+            train_features[keep],
+            train_labels[keep],
+            features[100:130],
+            valid_labels,
+            features[130:],
+        ),
         N_CLASSES,
     )
     assert probabilities.shape == (len(features) - 130, N_CLASSES)
@@ -269,4 +293,4 @@ def test_two_learners_of_one_kind_write_separate_multiclass_reports(
     results = pd.read_csv(benchmark_dir / "results.csv")
     assert sorted(results["learner_name"]) == ["logreg_strong", "logreg_weak"]
     for name in ("logreg_weak", "logreg_strong"):
-        assert (benchmark_dir / "toy_multiclass" / f"ecfp_256__{name}").is_dir()
+        assert (benchmark_dir / "toy_multiclass" / f"ecfp_256__single__{name}").is_dir()

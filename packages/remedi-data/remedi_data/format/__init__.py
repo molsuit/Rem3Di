@@ -40,8 +40,11 @@ from remedi_data.format.provenance import (
     git_head_sha,
 )
 from remedi_data.format.spec import (
+    CONFORMER_COLUMNS,
+    CONFORMER_SOURCES,
     METRICS_BY_TASK_TYPE,
     SPLIT_VALUES,
+    ConformerEnsembleSpec,
     DatasetSpec,
     EvalMetric,
     EvaluationSpec,
@@ -81,6 +84,8 @@ from remedi_data.format.table import (
 )
 
 __all__ = [
+    "CONFORMER_COLUMNS",
+    "CONFORMER_SOURCES",
     "FORMAT_VERSION",
     "METRICS_BY_TASK_TYPE",
     "PROVENANCE_FILENAME",
@@ -94,6 +99,7 @@ __all__ = [
     "BundleProvenance",
     "BundleValidationError",
     "CanonicalSmilesPair",
+    "ConformerEnsembleSpec",
     "ConformerGenerationRecord",
     "DatasetSpec",
     "EvalMetric",

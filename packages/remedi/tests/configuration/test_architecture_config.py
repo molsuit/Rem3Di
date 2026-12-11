@@ -13,7 +13,6 @@ from remedi.configuration.architecture_config import (
     EmbeddingPreprocessConfig,
     EncoderConfig,
     EncoderDecoderArchitectureConfig,
-    EncoderOnlyArchitectureConfig,
     GlobalAggregatorConfig,
     MeanAggregatorConfig,
     RegressionArchitectureConfig,
@@ -224,21 +223,6 @@ def test_encoder_decoder_yaml_parses_against_current_schema(
     assert cfg.dimensions.embedding_dimension == 256
     assert cfg.dimensions.descriptor_dimension == 256
     assert cfg.decoder_config.embedding_dimension == 128
-
-
-def test_encoder_only_from_encoder_yaml_strips_decoder(
-    tmp_path: Path, encoder_decoder_architecture_yaml: Path
-):
-    target = tmp_path / "post_training_architecture_config.yaml"
-    target.write_bytes(encoder_decoder_architecture_yaml.read_bytes())
-
-    cfg = EncoderOnlyArchitectureConfig.from_encoder_yaml(tmp_path)
-
-    assert cfg.kind == "encoder_only"
-    encoder_decoder = read_model(
-        encoder_decoder_architecture_yaml, EncoderDecoderArchitectureConfig
-    )
-    assert cfg.dimensions == encoder_decoder.dimensions
 
 
 def test_the_encoder_is_reconstructed_from_the_yaml(regression_architecture_yaml: Path):

@@ -1,0 +1,149 @@
+# Baseline on the conformer-ensemble benchmark datasets (CONFORMER_ENSEMBLES_DESIGN.md):
+# MACE-POLAR-1-M layer-1 invariants (512-d), averaged over each conformer's atoms.
+# The mace_mean identity ignores the encoder weights, so the exported
+# model only supplies the featurizer and layer. Same panel as
+# conformer_ensembles/drug_like_1m_per_atom_256.yaml:
+#   sbatch --job-name=eval_mace_polar_layer1_mean_benchmark_ensembles --time=14:00:00 /dais/u/wedigs/descriptors/jobs/embed_and_evaluate_develop.slurm configs/evaluation/conformer_ensembles/mace_polar_layer1_mean.yaml
+embedding:
+  kind: mace_mean
+  name: mace_polar_layer1_mean_benchmark_ensembles
+  model_directory: /dais/fs/scratch/wedigs/remedi/models/drug_like_1m_per_atom_256
+manifest:
+  model:
+    kind: precomputed
+    name: mace_polar_layer1_mean_benchmark_ensembles
+    embeddings_root: /dais/fs/scratch/wedigs/remedi/eval_runs/embeddings
+  output_root: /dais/fs/scratch/wedigs/remedi/eval_runs/conformer_ensembles/mace_polar_layer1_mean
+  tasks:
+  - kind: benchmark_panel
+    eval_root: /dais/fs/scratch/wedigs/remedi/benchmark_data_ensembles/datasets
+    dataset_ids:
+    - Caco2_Wang
+    - HIA_Hou
+    - Pgp_Broccatelli
+    - Bioavailability_Ma
+    - Lipophilicity_AstraZeneca
+    - Solubility_AqSolDB
+    - BBB_Martins
+    - PPBR_AZ
+    - VDss_Lombardo
+    - CYP2C9_Veith
+    - CYP2D6_Veith
+    - CYP3A4_Veith
+    - CYP2C9_Substrate_CarbonMangels
+    - CYP2D6_Substrate_CarbonMangels
+    - CYP3A4_Substrate_CarbonMangels
+    - Half_Life_Obach
+    - Clearance_Hepatocyte_AZ
+    - Clearance_Microsome_AZ
+    - LD50_Zhu
+    - hERG
+    - AMES
+    - DILI
+    - esol
+    - freesolv
+    - lipophilicity
+    - bace_pic50
+    - bace
+    - bbbp
+    - hiv
+    - clintox
+    - sider
+    - tox21
+    - polaris_antiviral_admet
+    - polaris_antiviral_potency
+    - polaris_adme_fang
+    - polaris_pkis2_subset
+    - polaris_pkis2_subset_cls
+    cell_workers: 12
+    conformer_filter:
+      maximum_relative_energy: 5.0
+      maximum_conformers: 10
+    conformer_strategies:
+    - kind: single
+      name: lowest
+      choose: lowest_energy
+    - kind: single
+      name: reference
+      choose: reference
+    - kind: single
+      name: random_0
+      choose: random
+      conformer_seed: 0
+    - kind: single
+      name: random_1
+      choose: random
+      conformer_seed: 1
+    - kind: single
+      name: random_2
+      choose: random
+      conformer_seed: 2
+    - kind: single
+      name: random_3
+      choose: random
+      conformer_seed: 3
+    - kind: single
+      name: random_4
+      choose: random
+      conformer_seed: 4
+    - kind: single
+      name: random_5
+      choose: random
+      conformer_seed: 5
+    - kind: single
+      name: random_6
+      choose: random
+      conformer_seed: 6
+    - kind: single
+      name: random_7
+      choose: random
+      conformer_seed: 7
+    - kind: single
+      name: random_8
+      choose: random
+      conformer_seed: 8
+    - kind: single
+      name: random_9
+      choose: random
+      conformer_seed: 9
+    - kind: embedding_mean
+      name: embedding_mean_uniform
+      weighting:
+        kind: uniform
+    - kind: embedding_mean
+      name: embedding_mean_boltzmann
+      weighting:
+        kind: boltzmann
+        temperature_kelvin: 298.15
+    - kind: prediction_mean
+      name: prediction_mean_uniform
+      weighting:
+        kind: uniform
+    - kind: prediction_mean
+      name: prediction_mean_boltzmann
+      weighting:
+        kind: boltzmann
+        temperature_kelvin: 298.15
+    - kind: ensemble_loss
+      name: ensemble_loss_uniform
+      weighting:
+        kind: uniform
+    - kind: ensemble_loss
+      name: ensemble_loss_boltzmann
+      weighting:
+        kind: boltzmann
+        temperature_kelvin: 298.15
+    learners:
+    - kind: linear
+      name: linear
+    - kind: lightgbm
+      name: lightgbm
+    - kind: mlp
+      name: mlp
+    split_columns:
+    - split__seed1
+    - split__seed2
+    - split__seed3
+    - split__seed4
+    - split__seed5
+  seed: 0

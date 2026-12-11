@@ -1,6 +1,5 @@
 from dataclasses import dataclass
 from enum import Enum
-from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Literal, Self
 
 import torch.nn as nn
@@ -9,12 +8,10 @@ from pydantic import ConfigDict, Field, model_validator
 
 from remedi.configuration.config_utils import IrrepType, StrictBaseModel
 from remedi.configuration.mace_config import MaceConfig
-from remedi.model.checkpoint import ARCHITECTURE_FILENAME
 from remedi.model.pooling import AttnPool, MeanPool, PMAAggregator
 from remedi.model.preprocessing.radial_basis_functions import GaussianBasisFunctions
 from remedi.training.data.sample import MoleculeCollator
 from remedi.utils.model_utils import concatenate_irreps, get_invariant_indices
-from remedi_data.yaml_io import read_yaml
 
 if TYPE_CHECKING:
     from remedi.model.preprocessing.atomic_descriptor_preprocessor import (
@@ -611,40 +608,6 @@ class _BaseArchitectureConfig(StrictBaseModel):
 
 class EncoderOnlyArchitectureConfig(_BaseArchitectureConfig):
     kind: Literal["encoder_only"] = "encoder_only"
-
-    @classmethod
-    def from_encoder_yaml(
-        cls,
-        directory: str | Path,
-        mace_device: str | None = None,
-        mace_model_path: Path | None = None,
-    ) -> Self:
-        """Load encoder + preprocessor from a checkpoint, ignoring decoder fields.
-
-        Pretraining writes ``kind: encoder_decoder`` configs; descriptor probes
-        only need the encoder half. This reads the yaml as a dict, strips the
-        decoder block, and forces ``kind: encoder_only`` so the same checkpoint
-        directory can be consumed without staging a patched config on disk.
-
-        ``mace_device`` / ``mace_model_path`` replace the training-time MACE
-        device and (absolute, machine-specific) model path before validation,
-        which already loads MACE to read its irreps.
-        """
-        data = read_yaml(Path(directory) / ARCHITECTURE_FILENAME)
-        data.pop("decoder_config", None)
-        data["kind"] = "encoder_only"
-        if mace_device is not None or mace_model_path is not None:
-            mace_data = data.get("mace_config")
-            if mace_data is None:
-                raise ValueError(
-                    f"{Path(directory) / ARCHITECTURE_FILENAME} has no mace_config "
-                    "to apply the MACE device / model path override to."
-                )
-            if mace_device is not None:
-                mace_data["device"] = mace_device
-            if mace_model_path is not None:
-                mace_data["model_path"] = str(mace_model_path)
-        return cls.model_validate(data)
 
     def build(self) -> "REM3DIModel":
         from remedi.model.remedi_model import REM3DIModel

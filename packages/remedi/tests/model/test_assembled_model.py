@@ -20,9 +20,7 @@ from ase.build import molecule
 from scipy.spatial.transform import Rotation
 
 from remedi.configuration.architecture_config import EncoderOnlyArchitectureConfig
-from remedi.embedding.calculator import RemediCalculator
-from remedi.model.checkpoint import ARCHITECTURE_FILENAME, save_checkpoint
-from remedi.model.featurizer import MaceFeaturizer, pad_molecules
+from remedi.model.featurizer import pad_molecules
 from remedi.model.pair_block import PairTransition
 from remedi.model.preprocessing.invariant_statistics import (
     ensure_invariant_statistics,
@@ -267,34 +265,6 @@ def test_float64_mace_runs(float64_model):
     )
     assert descriptors.shape == (2, 3 * 16)
     assert torch.isfinite(descriptors).all()
-
-
-def test_calculator_runs_mace_on_the_requested_device(
-    tmp_path, architecture, model, mace_off_medium: Path
-):
-    # Regression: RemediConfig.device never reached MACE (built on the yaml's
-    # training device), and the yaml's machine-specific MACE path was loaded
-    # before the mace_model_path override was applied.
-    data = architecture.model_dump(mode="json")
-    data["mace_config"]["device"] = "cuda"
-    data["mace_config"]["enable_cueq"] = True
-    data["mace_config"]["model_path"] = "/nonexistent/mace_off23_medium"
-    (tmp_path / ARCHITECTURE_FILENAME).write_text(yaml.safe_dump(data))
-    save_checkpoint(model, tmp_path)
-
-    calculator = RemediCalculator(
-        model_dir=tmp_path, device="cpu", mace_model_path=mace_off_medium
-    )
-    embedded = calculator.embed_atoms([CHIRAL_MOLECULE])
-
-    assert calculator._model is not None
-    featurizer = calculator._model.preprocessor.mace_featurizer
-    assert isinstance(featurizer, MaceFeaturizer)
-    assert next(featurizer.parameters()).device.type == "cpu"
-    assert not featurizer.use_kernels  # cuequivariance's naive method on the CPU
-    np.testing.assert_allclose(
-        embedded, _descriptors(model, [_sample(CHIRAL_MOLECULE)]).numpy(), atol=1e-5
-    )
 
 
 def test_architecture_yaml_roundtrip_is_loadable(architecture):

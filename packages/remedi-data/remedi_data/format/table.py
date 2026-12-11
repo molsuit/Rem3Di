@@ -145,17 +145,26 @@ def normalize_table(table: pd.DataFrame, spec: DatasetSpec) -> pd.DataFrame:
     a property of the data and not of the parquet reader's dtype guesses.
     """
     normalized = table.copy()
-    for column_name in ("structure_id", "stereoisomer_id", "molecule_id"):
+    dtypes: dict[str, str] = {
+        **dict.fromkeys(("structure_id", "stereoisomer_id", "molecule_id"), "int64"),
+        **dict.fromkeys(
+            ("isomeric_smiles", "nonisomeric_smiles", *spec.split_columns()), "str"
+        ),
+        "enantiomer_of": "Int64",
+        **dict.fromkeys(
+            ("total_charge", "multiplicity", *spec.label_names()), "float64"
+        ),
+    }
+    if spec.conformer_ensemble is not None:
+        dtypes |= {
+            "source_structure_id": "int64",
+            "conformer_rank": "int64",
+            "relative_energy": "float64",
+            "conformer_source": "str",
+        }
+    for column_name, dtype in dtypes.items():
         if column_name in normalized.columns:
-            normalized[column_name] = normalized[column_name].astype("int64")
-    for column_name in ("isomeric_smiles", "nonisomeric_smiles", *spec.split_columns()):
-        if column_name in normalized.columns:
-            normalized[column_name] = normalized[column_name].astype("str")
-    if "enantiomer_of" in normalized.columns:
-        normalized["enantiomer_of"] = normalized["enantiomer_of"].astype("Int64")
-    for column_name in ("total_charge", "multiplicity", *spec.label_names()):
-        if column_name in normalized.columns:
-            normalized[column_name] = normalized[column_name].astype("float64")
+            normalized[column_name] = normalized[column_name].astype(dtype)
     ordered = [
         column_name
         for column_name in spec.expected_columns()

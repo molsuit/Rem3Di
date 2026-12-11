@@ -97,18 +97,20 @@ Training reads structures through `TrainingMoleculeDataset` (`remedi/training/da
 
 ## Using Pretrained Model
 
+A training run is used through its exported model directory, written by `uv run python scripts/export_model.py <training run> <model directory>`.
+
 ```python
 from pathlib import Path
 
-from remedi.embedding import RemediConfig
+from remedi.inference import RemediCalculator
 from remedi_data.dataset import Dataset
 
-calculator = RemediConfig(name="my_model", model_dir=Path(model_dir)).build()
+calculator = RemediCalculator.load(Path(model_directory))
 dataset = Dataset.open(dataset_path)
-descriptors = calculator.calculate(dataset)  # (structures, descriptor length)
+descriptors = calculator.embed_dataset(dataset)  # (structures, descriptor length)
 ```
 
-To score a checkpoint on the benchmark panel or run the descriptor-space analyses (`configs/evaluation/descriptor_analysis/`), use `scripts/evaluation/embed_and_evaluate.py`.
+To score an exported model on the benchmark panel or run the descriptor-space analyses (`configs/evaluation/descriptor_analysis/`), use `scripts/evaluation/embed_and_evaluate.py`.
 
 ## Citation
 

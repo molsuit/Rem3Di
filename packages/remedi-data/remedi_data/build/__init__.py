@@ -4,7 +4,9 @@
 :func:`build_datasets` turns SMILES bundles into datasets by generating
 conformers, then verifies every dataset
 (:func:`remedi_data.format.verify.verify_dataset`); :func:`expand_to_structures`
-turns a bundle's rows into one row per structure.
+turns a bundle's rows into one row per structure;
+:func:`write_conformer_ensemble_datasets` writes a dataset again with one row
+per conformer of every molecule.
 """
 
 from remedi_data.build.build import (
@@ -19,6 +21,14 @@ from remedi_data.build.build import (
     VerifyDatasetTask,
     build_datasets,
     embed_bundle,
+)
+from remedi_data.build.conformer_ensembles import (
+    ConformerEnsembleDatasetsConfig,
+    ConformerEnsembleReport,
+    ConformerEnsembleRunSummary,
+    ConformerStore,
+    ensemble_rows,
+    write_conformer_ensemble_datasets,
 )
 from remedi_data.build.expansion import (
     ENANTIOMER_PARTNER_FAILED,
@@ -36,11 +46,17 @@ __all__ = [
     "TIMINGS_FILENAME",
     "BuildDatasetTask",
     "BuildSummary",
+    "ConformerEnsembleDatasetsConfig",
+    "ConformerEnsembleReport",
+    "ConformerEnsembleRunSummary",
+    "ConformerStore",
     "DatasetBuildConfig",
     "ExpandedDataset",
     "VerifyDatasetTask",
     "build_datasets",
     "embed_bundle",
+    "ensemble_rows",
     "expand_to_structures",
+    "write_conformer_ensemble_datasets",
     "write_dataset",
 ]

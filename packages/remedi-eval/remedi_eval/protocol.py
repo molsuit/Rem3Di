@@ -13,6 +13,13 @@ fine-tuning run, another group's model):
 Structure ids are the rows of the dataset's ``table.parquet`` and the records of
 its ``structures.atp`` (invariant 1), so a ``Partition``'s sorted id arrays
 index descriptor matrices in structure order directly.
+
+Rows are grouped into molecules (:meth:`Benchmark.conformers`): the conformers
+of a molecule in a conformer-ensemble dataset, and every row on its own in any
+other dataset. A benchmark is fitted and scored per molecule, so
+:meth:`ConformerGroups.molecules_of` turns a row partition into a molecule
+partition and :meth:`Benchmark.molecule_targets` gives one target row per
+molecule.
 """
 
 from __future__ import annotations
@@ -27,6 +34,7 @@ import pandas as pd
 
 from remedi_data.dataset import Dataset
 from remedi_data.format import (
+    CONFORMER_COLUMNS,
     TABLE_FILENAME,
     DatasetSpec,
     EvalMetric,
@@ -49,6 +57,85 @@ class Partition:
     train: np.ndarray
     valid: np.ndarray
     test: np.ndarray
+
+
+@dataclass(frozen=True)
+class ConformerGroups:
+    """Which rows of a dataset are the conformers of which molecule.
+
+    The rows of a molecule are consecutive, lowest energy first, and molecule
+    ``m``'s are ``first_row[m] : first_row[m + 1]``. ``molecule_key`` is what a
+    molecule's predictions are written under: the ``structure_id`` of its row
+    in the dataset with one structure per molecule, increasing with ``m``.
+    """
+
+    #: ``(rows,)`` the dense molecule index of every row.
+    molecule: np.ndarray
+    #: ``(molecules,)``
+    molecule_key: np.ndarray
+    #: ``(rows,)`` energy above the molecule's lowest conformer, kcal/mol.
+    relative_energy: np.ndarray
+    #: ``(rows,)`` ``generated``, ``reference`` or ``source``.
+    conformer_source: np.ndarray
+
+    @classmethod
+    def one_row_per_molecule(cls, row_count: int) -> ConformerGroups:
+        """Every row its own molecule, keyed by its ``structure_id``."""
+        rows = np.arange(row_count, dtype=np.int64)
+        return cls(
+            molecule=rows,
+            molecule_key=rows,
+            relative_energy=np.zeros(row_count),
+            conformer_source=np.full(row_count, "source", dtype=object),
+        )
+
+    @classmethod
+    def from_table(cls, table: pd.DataFrame) -> ConformerGroups:
+        """From the conformer columns of a conformer-ensemble dataset's table."""
+        key = table["source_structure_id"].to_numpy(dtype=np.int64)
+        starts = np.flatnonzero(np.append(True, key[1:] != key[:-1]))
+        if not (np.diff(key[starts]) > 0).all():
+            raise ValueError(
+                "invariant 11 is violated: the conformers of a source_structure_id "
+                "are not consecutive rows in increasing order"
+            )
+        sizes = np.diff(np.append(starts, len(key)))
+        return cls(
+            molecule=np.repeat(np.arange(len(starts), dtype=np.int64), sizes),
+            molecule_key=key[starts],
+            relative_energy=table["relative_energy"].to_numpy(dtype=np.float64),
+            conformer_source=table["conformer_source"].to_numpy(dtype=object),
+        )
+
+    @property
+    def molecule_count(self) -> int:
+        return len(self.molecule_key)
+
+    @cached_property
+    def first_row(self) -> np.ndarray:
+        """``(molecules + 1,)`` the first row of every molecule, then the row count."""
+        return np.searchsorted(self.molecule, np.arange(self.molecule_count + 1))
+
+    @property
+    def conformer_counts(self) -> np.ndarray:
+        return np.diff(self.first_row)
+
+    def molecules_of(self, rows: np.ndarray) -> np.ndarray:
+        """The sorted molecule indices that ``rows`` belong to."""
+        return np.unique(self.molecule[np.asarray(rows, dtype=np.int64)])
+
+    def take(self, rows: np.ndarray) -> ConformerGroups:
+        """The groups of a sorted subset of rows that keeps every molecule."""
+        rows = np.asarray(rows, dtype=np.int64)
+        molecule = self.molecule[rows]
+        if len(np.unique(molecule)) != self.molecule_count:
+            raise ValueError("a subset of the rows must keep every molecule")
+        return ConformerGroups(
+            molecule=molecule,
+            molecule_key=self.molecule_key,
+            relative_energy=self.relative_energy[rows],
+            conformer_source=self.conformer_source[rows],
+        )
 
 
 def evaluation_of(spec: DatasetSpec) -> EvaluationSpec:
@@ -245,6 +332,30 @@ class Benchmark:
         if structure_ids is None:
             return self._all_targets
         return self._all_targets[np.asarray(structure_ids, dtype=np.int64)]
+
+    @cached_property
+    def _conformers(self) -> ConformerGroups:
+        if self.spec.conformer_ensemble is None:
+            return ConformerGroups.one_row_per_molecule(self.n_structures)
+        return ConformerGroups.from_table(
+            read_table(self.path, columns=list(CONFORMER_COLUMNS))
+        )
+
+    def conformers(self) -> ConformerGroups:
+        """The molecules the rows belong to.
+
+        The conformer ensembles of a dataset that declares them; every row its
+        own molecule otherwise.
+        """
+        return self._conformers
+
+    def molecule_targets(self) -> np.ndarray:
+        """``(molecules, n_target_columns)`` targets, one row per molecule.
+
+        The labels are constant within a molecule (invariant 11), so they are
+        read from its first row.
+        """
+        return self._all_targets[self._conformers.first_row[:-1]]
 
     def class_indices(self) -> np.ndarray:
         """The multiclass label as ``int64`` class indices, one per structure.

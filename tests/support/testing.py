@@ -422,16 +422,6 @@ def write_ten_structure_dataset(directory: Path, frames: Sequence[Atoms]) -> Pat
     )
 
 
-def write_stand_in_featurizer(directory: Path, content: bytes = b"featurizer") -> Path:
-    """A directory holding the two files of an exported MACE featurizer
-    (``featurizer.yaml``, ``weights.pt``) with stand-in bytes: enough for the
-    descriptor identities, which hash them, not for loading."""
-    directory.mkdir(parents=True, exist_ok=True)
-    (directory / "featurizer.yaml").write_bytes(b"stand-in: " + content + b"\n")
-    (directory / "weights.pt").write_bytes(content)
-    return directory
-
-
 # ------------------------------------------------------------------- scripts
 
 

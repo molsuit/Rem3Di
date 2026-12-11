@@ -250,7 +250,7 @@ def test_a_predictions_file_round_trips(tmp_path: Path) -> None:
     np.testing.assert_array_equal(read.fold, predictions.fold)
     np.testing.assert_array_equal(read.y_pred, predictions.y_pred)
     assert result.file_name == Path(
-        "predictions/toy_binary__external__finetuned__split__seed1__seed3.npz"
+        "predictions/toy_binary__external__single__finetuned__split__seed1__seed3.npz"
     )
 
 

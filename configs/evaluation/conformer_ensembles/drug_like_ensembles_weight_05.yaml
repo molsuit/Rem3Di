@@ -1,0 +1,150 @@
+# The descriptor of the drug_like_ensembles run 2 (pretrained on conformer ensembles) on the conformer-ensemble
+# benchmark datasets (CONFORMER_ENSEMBLES_DESIGN.md): one embedding per conformer,
+# every conformer strategy, the usual learners and splits. A learner runs the
+# strategies it supports (LightGBM the one-row strategies only). Predictions are
+# keyed by the rows of the single-conformer datasets, so they compare with the
+# earlier runs through an arm comparison with same_structures: false.
+#   sbatch --job-name=eval_drug_like_ensembles_weight_05_benchmark_ensembles --time=14:00:00 /dais/u/wedigs/descriptors/jobs/embed_and_evaluate_develop.slurm configs/evaluation/conformer_ensembles/drug_like_ensembles_weight_05.yaml
+embedding:
+  kind: remedi
+  name: drug_like_ensembles_weight_05_benchmark_ensembles
+  model_directory: /dais/fs/scratch/wedigs/remedi/models/drug_like_ensembles_weight_05
+manifest:
+  model:
+    kind: precomputed
+    name: drug_like_ensembles_weight_05_benchmark_ensembles
+    embeddings_root: /dais/fs/scratch/wedigs/remedi/eval_runs/embeddings
+  output_root: /dais/fs/scratch/wedigs/remedi/eval_runs/conformer_ensembles/drug_like_ensembles_weight_05
+  tasks:
+  - kind: benchmark_panel
+    eval_root: /dais/fs/scratch/wedigs/remedi/benchmark_data_ensembles/datasets
+    dataset_ids:
+    - Caco2_Wang
+    - HIA_Hou
+    - Pgp_Broccatelli
+    - Bioavailability_Ma
+    - Lipophilicity_AstraZeneca
+    - Solubility_AqSolDB
+    - BBB_Martins
+    - PPBR_AZ
+    - VDss_Lombardo
+    - CYP2C9_Veith
+    - CYP2D6_Veith
+    - CYP3A4_Veith
+    - CYP2C9_Substrate_CarbonMangels
+    - CYP2D6_Substrate_CarbonMangels
+    - CYP3A4_Substrate_CarbonMangels
+    - Half_Life_Obach
+    - Clearance_Hepatocyte_AZ
+    - Clearance_Microsome_AZ
+    - LD50_Zhu
+    - hERG
+    - AMES
+    - DILI
+    - esol
+    - freesolv
+    - lipophilicity
+    - bace_pic50
+    - bace
+    - bbbp
+    - hiv
+    - clintox
+    - sider
+    - tox21
+    - polaris_antiviral_admet
+    - polaris_antiviral_potency
+    - polaris_adme_fang
+    - polaris_pkis2_subset
+    - polaris_pkis2_subset_cls
+    cell_workers: 12
+    conformer_filter:
+      maximum_relative_energy: 5.0
+      maximum_conformers: 10
+    conformer_strategies:
+    - kind: single
+      name: lowest
+      choose: lowest_energy
+    - kind: single
+      name: reference
+      choose: reference
+    - kind: single
+      name: random_0
+      choose: random
+      conformer_seed: 0
+    - kind: single
+      name: random_1
+      choose: random
+      conformer_seed: 1
+    - kind: single
+      name: random_2
+      choose: random
+      conformer_seed: 2
+    - kind: single
+      name: random_3
+      choose: random
+      conformer_seed: 3
+    - kind: single
+      name: random_4
+      choose: random
+      conformer_seed: 4
+    - kind: single
+      name: random_5
+      choose: random
+      conformer_seed: 5
+    - kind: single
+      name: random_6
+      choose: random
+      conformer_seed: 6
+    - kind: single
+      name: random_7
+      choose: random
+      conformer_seed: 7
+    - kind: single
+      name: random_8
+      choose: random
+      conformer_seed: 8
+    - kind: single
+      name: random_9
+      choose: random
+      conformer_seed: 9
+    - kind: embedding_mean
+      name: embedding_mean_uniform
+      weighting:
+        kind: uniform
+    - kind: embedding_mean
+      name: embedding_mean_boltzmann
+      weighting:
+        kind: boltzmann
+        temperature_kelvin: 298.15
+    - kind: prediction_mean
+      name: prediction_mean_uniform
+      weighting:
+        kind: uniform
+    - kind: prediction_mean
+      name: prediction_mean_boltzmann
+      weighting:
+        kind: boltzmann
+        temperature_kelvin: 298.15
+    - kind: ensemble_loss
+      name: ensemble_loss_uniform
+      weighting:
+        kind: uniform
+    - kind: ensemble_loss
+      name: ensemble_loss_boltzmann
+      weighting:
+        kind: boltzmann
+        temperature_kelvin: 298.15
+    learners:
+    - kind: linear
+      name: linear
+    - kind: lightgbm
+      name: lightgbm
+    - kind: mlp
+      name: mlp
+    split_columns:
+    - split__seed1
+    - split__seed2
+    - split__seed3
+    - split__seed4
+    - split__seed5
+  seed: 0
