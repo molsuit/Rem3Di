@@ -83,6 +83,22 @@ def element_block(atomic_number: int) -> ElementBlock:
     return "other"
 
 
+def transition_metal_group(atomic_number: int) -> int | None:
+    """The periodic group (3-12) of a d-block metal, ``None`` for any other element.
+
+    Sc, Y, La and Ac are group 3; the lanthanides and actinides have no group.
+    """
+    for first_of_row in (21, 39):
+        if first_of_row <= atomic_number <= first_of_row + 9:
+            return atomic_number - first_of_row + 3
+    if atomic_number in (57, 89):
+        return 3
+    for group_four_metal in (72, 104):
+        if group_four_metal <= atomic_number <= group_four_metal + 8:
+            return atomic_number - group_four_metal + 4
+    return None
+
+
 #: Transition metals: the d block, groups 3-12 (Sc-Zn, Y-Cd, La and Hf-Hg, Ac
 #: and Rf-Cn).
 D_BLOCK_ATOMIC_NUMBERS: frozenset[int] = frozenset(

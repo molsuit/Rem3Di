@@ -64,13 +64,8 @@ def test_an_analysis_without_its_extra_names_the_extra(
         ChemiscopeProjectionTask,
         DescriptorAnalysisContext,
     )
-    from remedi_eval.framework.tasks.descriptor_analysis.tmqm_chemical_features import (
-        compute_metal_environment_features,
-    )
 
     monkeypatch.setitem(sys.modules, "chemiscope", None)
-    monkeypatch.setitem(sys.modules, "pymatgen", None)
-    monkeypatch.setitem(sys.modules, "pymatgen.core", None)
     ctx = DescriptorAnalysisContext.build(
         dataset=cast("Any", None),
         descriptors=np.eye(4),
@@ -78,13 +73,6 @@ def test_an_analysis_without_its_extra_names_the_extra(
     )
     with pytest.raises(ImportError, match=r"remedi-eval\[descriptor-analysis\]"):
         ChemiscopeProjectionTask().run(ctx)
-
-    from ase import Atoms
-
-    with pytest.raises(ImportError, match=r"remedi-eval\[descriptor-analysis\]"):
-        compute_metal_environment_features(
-            [Atoms("FeH", positions=[[0, 0, 0], [1.5, 0, 0]])]
-        )
 
 
 def _write_corpus(root: Path) -> Path:

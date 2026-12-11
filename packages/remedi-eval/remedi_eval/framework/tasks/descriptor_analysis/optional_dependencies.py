@@ -1,7 +1,7 @@
-"""The ``descriptor-analysis`` extra: pymatgen (tmQM chemistry) and chemiscope.
+"""The ``descriptor-analysis`` extra: chemiscope.
 
-Both are imported where they are used, so the analyses that need neither run on
-a base install; an analysis that needs one fails with an error naming the extra.
+It is imported where it is used, so the analyses that do not need it run on a
+base install; an analysis that needs it fails with an error naming the extra.
 """
 
 from __future__ import annotations
