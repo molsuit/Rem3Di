@@ -1,0 +1,77 @@
+# The baseline descriptors of the iridium luminescence benchmark on the dataset
+# with one structure per complex: RACs and the reference without structure
+# information (solvent, charge, size), over the three k-fold split families
+# (5 folds x 3 repeats). Each of the three labels is fitted and scored on the
+# complexes that have it (quantum yield and lifetime are missing for some).
+# The pairs are written by configs/dataset_creation/ir_luminescence/table_descriptors.yaml.
+#   uv run --no-sync python scripts/evaluation/run_eval.py \
+#       --config configs/evaluation/ir_luminescence/baselines.yaml
+model:
+  kind: precomputed
+  name: rac
+  embeddings_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/descriptors
+output_root: /dais/fs/scratch/wedigs/remedi/eval_runs/ir_luminescence/baselines
+tasks:
+  - kind: benchmark_panel
+    eval_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/datasets
+    dataset_ids:
+    - ir_luminescence
+    cell_workers: 16
+    baseline_descriptors:
+    - kind: precomputed
+      name: solvent_size
+      embeddings_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/descriptors
+    split_columns:
+    - split__random__r0f0
+    - split__random__r0f1
+    - split__random__r0f2
+    - split__random__r0f3
+    - split__random__r0f4
+    - split__random__r1f0
+    - split__random__r1f1
+    - split__random__r1f2
+    - split__random__r1f3
+    - split__random__r1f4
+    - split__random__r2f0
+    - split__random__r2f1
+    - split__random__r2f2
+    - split__random__r2f3
+    - split__random__r2f4
+    - split__unseen_ancillary_ligand__r0f0
+    - split__unseen_ancillary_ligand__r0f1
+    - split__unseen_ancillary_ligand__r0f2
+    - split__unseen_ancillary_ligand__r0f3
+    - split__unseen_ancillary_ligand__r0f4
+    - split__unseen_ancillary_ligand__r1f0
+    - split__unseen_ancillary_ligand__r1f1
+    - split__unseen_ancillary_ligand__r1f2
+    - split__unseen_ancillary_ligand__r1f3
+    - split__unseen_ancillary_ligand__r1f4
+    - split__unseen_ancillary_ligand__r2f0
+    - split__unseen_ancillary_ligand__r2f1
+    - split__unseen_ancillary_ligand__r2f2
+    - split__unseen_ancillary_ligand__r2f3
+    - split__unseen_ancillary_ligand__r2f4
+    - split__unseen_article__r0f0
+    - split__unseen_article__r0f1
+    - split__unseen_article__r0f2
+    - split__unseen_article__r0f3
+    - split__unseen_article__r0f4
+    - split__unseen_article__r1f0
+    - split__unseen_article__r1f1
+    - split__unseen_article__r1f2
+    - split__unseen_article__r1f3
+    - split__unseen_article__r1f4
+    - split__unseen_article__r2f0
+    - split__unseen_article__r2f1
+    - split__unseen_article__r2f2
+    - split__unseen_article__r2f3
+    - split__unseen_article__r2f4
+    learners:
+    - kind: lightgbm
+      name: lightgbm
+    - kind: linear
+      name: linear
+    - kind: null_baseline
+      name: null_baseline
+seed: 0

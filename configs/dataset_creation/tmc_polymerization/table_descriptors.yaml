@@ -12,7 +12,7 @@ datasets:
     embeddings_root: /dais/fs/scratch/wedigs/remedi/benchmark_data_ensembles/descriptors
 key_column: complex_id
 descriptors:
-  # 82 revised autocorrelation functions (molSimplify).
+  # 100 revised autocorrelation functions (molSimplify).
   - name: rac
     parts:
       - kind: table_file

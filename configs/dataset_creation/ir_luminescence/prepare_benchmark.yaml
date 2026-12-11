@@ -1,0 +1,39 @@
+# The iridium luminescence benchmark: one structure per complex (the rank-0
+# template conformer of the chosen binding mode), three regression labels
+# (emission wavelength, quantum yield, log10 lifetime; the last two missing for
+# some complexes), the ligand, article and condition columns, and three families
+# of 5 x 3 k-fold split columns (random, unseen ancillary ligand, unseen article).
+# The label rules: tmc_polymerization_dataset docs/ir_luminescence_labels.md.
+# Step 1 of 4; the other configs in this directory follow in this order:
+#   uv run --no-sync python scripts/dataset_creation/prepare_structures.py \
+#       --config configs/dataset_creation/ir_luminescence/prepare_benchmark.yaml
+#   uv run --no-sync python scripts/dataset_creation/write_template_conformer_store.py \
+#       --config configs/dataset_creation/ir_luminescence/conformer_store.yaml
+#   uv run --no-sync python scripts/dataset_creation/write_conformer_ensemble_datasets.py \
+#       --config configs/dataset_creation/ir_luminescence/conformer_ensembles.yaml
+#   uv run --no-sync python scripts/evaluation/write_table_descriptors.py \
+#       --config configs/dataset_creation/ir_luminescence/table_descriptors.yaml
+# Raw files: tmc_polymerization_dataset git 11b80ab (branch monorepo; labels.csv
+# and rac.csv are in its git, the extxyz files are not; their sha256 goes into
+# provenance.yaml).
+output_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/datasets
+work_root: /dais/fs/scratch/wedigs/remedi/pretraining_work/ir_luminescence_benchmark
+settings:
+  shard_size: 1000
+  workers: 4
+sources:
+  - kind: ir_luminescence
+    structures: /dais/u/wedigs/tmc_polymerization_dataset/datasets/ir_luminescence/outputs/benchmarks/rank0.extxyz
+    labels_file: /dais/u/wedigs/tmc_polymerization_dataset/datasets/ir_luminescence/outputs/benchmarks/labels.csv
+    folds:
+      fold_count: 5
+      repeats: 3
+      valid_fraction: 0.15
+      seed: 0
+    # No size cap: 20 complexes have more than 200 atoms (up to 317).
+    geometry_limits:
+      max_atoms: null
+      elements: mace_polar
+      reject_zero_hydrogen: true
+      min_hydrogen_heavy_ratio: 0.1
+      min_interatomic_distance: 0.5

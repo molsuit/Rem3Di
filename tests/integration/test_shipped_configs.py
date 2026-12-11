@@ -32,11 +32,15 @@ from remedi_eval.dataset_analysis.molecule_clustering import (
     MoleculeClusteringBatchConfig,
 )
 from remedi_eval.descriptors.table_descriptors import TableDescriptorsConfig
-from remedi_eval.framework import EvalManifest
+from remedi_eval.framework import BenchmarkPanelConfig, EvalManifest
 from testing import load_script_module
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 CONFIGS = REPOSITORY_ROOT / "configs"
+#: The benchmarks built from template conformers: their four build configs live
+#: in ``dataset_creation/<dataset_id>/``, their baselines in
+#: ``evaluation/<dataset_id>/baselines.yaml``.
+TMC_BENCHMARKS = ["tmc_polymerization", "ir_luminescence"]
 
 #: (glob pattern relative to configs/, the model the consuming script reads it with).
 SHIPPED_CONFIG_MODELS: list[tuple[str, Any]] = [
@@ -44,22 +48,11 @@ SHIPPED_CONFIG_MODELS: list[tuple[str, Any]] = [
         "dataset_creation/benchmark_conformer_ensembles.yaml",
         ConformerEnsembleDatasetsConfig,
     ),
-    (
-        "dataset_creation/tmc_polymerization/prepare_benchmark.yaml",
-        StructurePreparationConfig,
-    ),
-    (
-        "dataset_creation/tmc_polymerization/conformer_store.yaml",
-        TemplateConformerStoreConfig,
-    ),
-    (
-        "dataset_creation/tmc_polymerization/conformer_ensembles.yaml",
-        ConformerEnsembleDatasetsConfig,
-    ),
-    (
-        "dataset_creation/tmc_polymerization/table_descriptors.yaml",
-        TableDescriptorsConfig,
-    ),
+    # The transition-metal benchmarks, one directory each (TMC_BENCHMARKS).
+    ("dataset_creation/*/prepare_benchmark.yaml", StructurePreparationConfig),
+    ("dataset_creation/*/conformer_store.yaml", TemplateConformerStoreConfig),
+    ("dataset_creation/*/conformer_ensembles.yaml", ConformerEnsembleDatasetsConfig),
+    ("dataset_creation/*/table_descriptors.yaml", TableDescriptorsConfig),
     ("dataset_creation/build_*.yaml", DatasetBuildConfig),
     ("dataset_creation/cluster_molecules.yaml", MoleculeClusteringBatchConfig),
     ("dataset_creation/dataset_comparison_*.yaml", DatasetComparisonConfig),
@@ -67,7 +60,7 @@ SHIPPED_CONFIG_MODELS: list[tuple[str, Any]] = [
     ("dataset_creation/select_*.yaml", SelectionBatchConfig),
     ("evaluation/arm_comparison/*.yaml", ComparisonConfig),
     ("evaluation/*.yaml", EvalManifest),
-    ("evaluation/tmc_polymerization/baselines.yaml", EvalManifest),
+    ("evaluation/*/baselines.yaml", EvalManifest),
     ("evaluation/*/*.yaml", EmbedAndEvaluateConfig),
     ("training/**/architecture_config.yaml", ArchitectureConfig),
     ("training/**/*.yaml", PretrainingConfig),
@@ -160,3 +153,56 @@ def test_the_mace_invariant_analysis_config_parses() -> None:
     )
     model = load_script_module(script).MaceInvariantAnalysisConfig
     read_model(script.with_suffix(".yaml"), model)
+
+
+@pytest.mark.parametrize("dataset_id", TMC_BENCHMARKS)
+def test_the_build_steps_of_a_tmc_benchmark_fit_together(dataset_id: str) -> None:
+    """Each step reads what the one before writes, the table descriptors are
+    written for both datasets, and the baselines score every split column the
+    source declares."""
+    directory = CONFIGS / "dataset_creation" / dataset_id
+    prepare = read_model(
+        directory / "prepare_benchmark.yaml", StructurePreparationConfig
+    )
+    store = read_model(directory / "conformer_store.yaml", TemplateConformerStoreConfig)
+    ensembles = read_model(
+        directory / "conformer_ensembles.yaml", ConformerEnsembleDatasetsConfig
+    )
+    descriptors = read_model(
+        directory / "table_descriptors.yaml", TableDescriptorsConfig
+    )
+    baselines = read_model(
+        CONFIGS / "evaluation" / dataset_id / "baselines.yaml", EvalManifest
+    )
+    (source,) = prepare.sources
+    assert source.dataset_id == dataset_id
+    benchmark = prepare.output_root / dataset_id
+    assert store.dataset == benchmark
+    assert ensembles.source_root == prepare.output_root
+    assert ensembles.dataset_ids == [dataset_id]
+    assert ensembles.conformer_directory == store.conformer_directory
+    assert ensembles.rows_file == store.rows_file
+    assert [target.dataset for target in descriptors.datasets] == [
+        benchmark,
+        ensembles.output_root / dataset_id,
+    ]
+    (panel,) = baselines.tasks
+    assert isinstance(panel, BenchmarkPanelConfig)
+    assert panel.eval_root == prepare.output_root
+    assert panel.dataset_ids == [dataset_id]
+    evaluation = source.evaluation()
+    assert evaluation is not None
+    assert panel.split_columns == evaluation.split_columns
+    written = {descriptor.name for descriptor in descriptors.descriptors}
+    scored = {
+        descriptor.name for descriptor in [baselines.model, *panel.baseline_descriptors]
+    }
+    assert scored == written
+
+
+def test_the_iridium_conformer_store_keeps_only_the_chosen_binding_mode() -> None:
+    store = read_model(
+        CONFIGS / "dataset_creation" / "ir_luminescence" / "conformer_store.yaml",
+        TemplateConformerStoreConfig,
+    )
+    assert store.variant_column == "task_id"

@@ -1,0 +1,26 @@
+# Step 4: the baseline descriptors of the iridium luminescence benchmark as
+# precomputed embeddings pairs, for the dataset with one structure per complex
+# and for the conformer-ensemble dataset (see prepare_benchmark.yaml). The RACs
+# come from the tmc_polymerization_dataset repository (git 11b80ab): computed
+# from the template bond graph, so every conformer of a complex gets the same row.
+datasets:
+  - dataset: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/datasets/ir_luminescence
+    embeddings_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/descriptors
+  - dataset: /dais/fs/scratch/wedigs/remedi/benchmark_data_ensembles/datasets/ir_luminescence
+    embeddings_root: /dais/fs/scratch/wedigs/remedi/benchmark_data_ensembles/descriptors
+key_column: complex_id
+descriptors:
+  # 100 revised autocorrelation functions (the polymerization set; 23 columns
+  # are constant here because the metal is always iridium).
+  - name: rac
+    parts:
+      - kind: table_file
+        file: /dais/u/wedigs/tmc_polymerization_dataset/datasets/ir_luminescence/outputs/benchmarks/rac.csv
+        file_key_column: complex_id
+  # A reference without any structure information: the solvent the labels were
+  # measured in, the charge and the size.
+  - name: solvent_size
+    parts:
+      - kind: dataset_columns
+        one_hot: [solvent]
+        numeric: [charge, atom_count]
