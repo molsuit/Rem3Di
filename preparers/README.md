@@ -12,7 +12,11 @@ workspace, each with its own `pyproject.toml`.
 | `moleculenet/` | `remedi-prepare-moleculenet` | `prepare-moleculenet` | 10 bundles from the pinned DeepChem S3 files (`--download` fetches missing ones) |
 | `polaris/` | `remedi-prepare-polaris` | `prepare-polaris` | 5 bundles from the parquets `dump_polaris.py` writes to `benchmark_data/raw/polaris/` |
 | `chiralcat/` | `chiralcat-dataset` | `build-chiralcat-dataset` | the curated dataset in `benchmark_data/curated/chiralcat/` |
-| `qm9or/` | `remedi-prepare-qm9or` | `prepare-qm9or` | nothing yet: rebuilds the QM9-OR table from the pinned Zenodo download and verifies it byte for byte |
+
+QM9-OR ships structures, so it is not a preparer here but a structure source
+of `remedi-data` (`preparation/structures/sources/qm9or.py`), written straight
+into the dataset format by
+`configs/dataset_creation/qm9or/prepare_benchmark.yaml`.
 
 ## Data
 
@@ -26,8 +30,7 @@ benchmark_data/
 ```
 
 What stays in git is what makes the benchmarks reproducible and is small: the
-preparers, the frozen split files (`qm9or/qm9or_splits.csv`,
-`chiralcat/paper_splits.csv`) and the sha256 pins of every input (in each
+preparers, the frozen split file (`chiralcat/paper_splits.csv`) and the sha256 pins of every input (in each
 preparer's config or provenance). The data itself is to be published
 separately (build-order step 11).
 

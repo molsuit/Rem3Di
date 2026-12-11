@@ -11,11 +11,14 @@ members = [
     "preparers/moleculenet",
     "preparers/polaris",
     "preparers/chiralcat",
-    "preparers/qm9or",
 ]
 
 [tool.uv]
 default-groups = ["dev", "mace"]
+# RDKit canonicalises the SMILES of every bundle and dataset, and with them the
+# ids; another release can change the strings. Held at the version of the
+# 2026-11-16 lock; an upgrade needs a rebuild and a comparison.
+constraint-dependencies = ["rdkit==2026.3.6"]
 
 [tool.uv.sources]
 mace-torch = { git = "https://github.com/steffen-wedig/mace.git", rev = "3b7adce92a8499efd50b3cf578031f73d3fecc3c" }
@@ -107,7 +110,6 @@ paths = [
     "tools/vulture/generated_whitelist.py",
     "tools/vulture/whitelist_reviewed.py",
 ]
-exclude = ["preparers/qm9or/generators/"]
 ignore_decorators = [
     "@model_validator",
     "@field_validator",

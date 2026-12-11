@@ -25,7 +25,6 @@ MEMBERS = [
     "preparers/moleculenet",
     "preparers/polaris",
     "preparers/chiralcat",
-    "preparers/qm9or",
 ]
 
 

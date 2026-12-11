@@ -35,6 +35,6 @@ jobs:
         # Each preparer runs its own suite from its own directory (their
         # conftest modules share a name).
         run: |
-          for preparer in tdc moleculenet polaris chiralcat qm9or; do
+          for preparer in tdc moleculenet polaris chiralcat; do
             (cd "preparers/$preparer" && uv run --no-sync pytest -q -m "not gpu and not slow")
           done

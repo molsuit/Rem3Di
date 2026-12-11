@@ -9,6 +9,7 @@ from remedi_data.preparation.structures.sources.ir_luminescence import (
     IrLuminescenceSource,
 )
 from remedi_data.preparation.structures.sources.pcqm4mv2 import Pcqm4mv2Source
+from remedi_data.preparation.structures.sources.qm9or import Qm9orSource
 from remedi_data.preparation.structures.sources.relaxed_conformers import (
     RelaxedConformersSource,
 )
@@ -22,6 +23,7 @@ StructureSource = Annotated[
     GeomDrugsSource
     | IrLuminescenceSource
     | Pcqm4mv2Source
+    | Qm9orSource
     | RelaxedConformersSource
     | TmcPolymerizationConformersSource
     | TmcPolymerizationSource
@@ -33,6 +35,7 @@ __all__ = [
     "GeomDrugsSource",
     "IrLuminescenceSource",
     "Pcqm4mv2Source",
+    "Qm9orSource",
     "RelaxedConformersSource",
     "StructureSource",
     "TmcPolymerizationConformersSource",

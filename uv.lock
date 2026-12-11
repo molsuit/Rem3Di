@@ -21,9 +21,9 @@ members = [
     "remedi-eval",
     "remedi-prepare-moleculenet",
     "remedi-prepare-polaris",
-    "remedi-prepare-qm9or",
     "remedi-prepare-tdc",
 ]
+constraints = [{ name = "rdkit", specifier = "==2026.3.6" }]
 
 [manifest.dependency-groups]
 dev = [
@@ -3672,29 +3672,6 @@ requires-dist = [
     { name = "pandas" },
     { name = "pydantic" },
     { name = "rdkit", specifier = ">=2024.9.4" },
-    { name = "remedi-data", editable = "packages/remedi-data" },
-]
-
-[[package]]
-name = "remedi-prepare-qm9or"
-version = "0.1.0"
-source = { editable = "preparers/qm9or" }
-dependencies = [
-    { name = "ase" },
-    { name = "numpy" },
-    { name = "pandas" },
-    { name = "pydantic" },
-    { name = "rdkit" },
-    { name = "remedi-data" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "ase" },
-    { name = "numpy" },
-    { name = "pandas" },
-    { name = "pydantic" },
-    { name = "rdkit", specifier = "==2026.3.6" },
     { name = "remedi-data", editable = "packages/remedi-data" },
 ]
 

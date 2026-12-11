@@ -1,0 +1,20 @@
+# The QM9-OR chirality benchmark (Zhou et al., J. Chem. Inf. Model. 2025, 65, 4281):
+# all 121,416 QM9 structures of Zenodo record 13380412, each written with its
+# mirror image, with three binary labels (R/S configuration of single-centre
+# molecules; sign of the 589.3 nm optical rotation, for all and for single-centre
+# molecules) and four scaffold plus four random splits that never divide a
+# molecule. The source module documents every rule:
+# packages/remedi-data/remedi_data/preparation/structures/sources/qm9or.py
+#
+#   uv run --no-sync python scripts/dataset_creation/prepare_structures.py \
+#       --config configs/dataset_creation/qm9or/prepare_benchmark.yaml
+#
+# Raw file: qm9-or.npy (237 MB, sha256 pinned in the source module), from
+# https://zenodo.org/records/13380412/files/qm9-or.npy?download=1
+output_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/datasets
+work_root: /dais/fs/scratch/wedigs/remedi/pretraining_work/qm9or_benchmark
+settings:
+  shard_size: 5000
+sources:
+  - kind: qm9or
+    raw_directory: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/raw/qm9or
