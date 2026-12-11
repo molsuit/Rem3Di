@@ -183,6 +183,27 @@ def test_panel_scores_one_row_per_target(
     assert failures_text(tmp_path) == ""
 
 
+def test_a_missing_label_in_the_test_fold_is_left_out_of_its_score(
+    tmp_path: Path,
+) -> None:
+    """A regression target without a value for a test molecule (a missing
+    quantum yield) is scored on the test molecules that have one."""
+    targets = np.random.default_rng(0).normal(size=(N_ROWS, 2))
+    targets[TEN_ROW_SPLIT.index("test"), 1] = np.nan
+    build_dataset(
+        tmp_path,
+        labels=_labels(TaskType.regression, "y0", "y1"),
+        metrics=(EvalMetric.mae,),
+        targets=targets,
+    )
+
+    rows = run_panel(tmp_path)
+
+    assert sorted(rows["target_col"]) == ["y0", "y1"]
+    assert np.isfinite(rows["metric_value"]).all()
+    assert failures_text(tmp_path) == ""
+
+
 # ------------------------------------------------------------- split columns
 
 
