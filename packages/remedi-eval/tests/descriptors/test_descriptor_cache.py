@@ -8,6 +8,7 @@ surfaced only as an ``IndexError`` four datasets into a panel.
 
 from __future__ import annotations
 
+import hashlib
 import threading
 import time
 from pathlib import Path
@@ -253,3 +254,30 @@ def test_a_broken_cached_pair_is_recomputed(tmp_path: Path) -> None:
     np.testing.assert_array_equal(
         read_embeddings(cache_dir, "toy", "ecfp").embedding, expected
     )
+
+
+def test_the_chirality_switch_changes_the_identity_only_when_on() -> None:
+    """Fingerprints cached before the switch existed keep their key."""
+    key_before_the_switch = hashlib.sha256(
+        b'{"kind":"ecfp","name":"ecfp","radius":2,"fingerprint_size":2048}'
+    ).hexdigest()
+    assert EcfpConfig().identity() == key_before_the_switch
+    assert EcfpConfig(include_chirality=False).identity() == key_before_the_switch
+    assert EcfpConfig(include_chirality=True).identity() != key_before_the_switch
+
+
+def test_chiral_fingerprints_tell_enantiomers_apart(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import remedi_eval.descriptors.ecfp as ecfp
+
+    monkeypatch.setattr(
+        ecfp,
+        "smiles_per_structure",
+        lambda dataset: ["C[C@H](N)C(=O)O", "C[C@@H](N)C(=O)O"],
+    )
+    dataset = write_stub_dataset(tmp_path / "toy", "a" * 64)
+    achiral = EcfpConfig(fingerprint_size=256).calculate(dataset)
+    chiral = EcfpConfig(fingerprint_size=256, include_chirality=True).calculate(dataset)
+    np.testing.assert_array_equal(achiral[0], achiral[1])
+    assert (chiral[0] != chiral[1]).any()

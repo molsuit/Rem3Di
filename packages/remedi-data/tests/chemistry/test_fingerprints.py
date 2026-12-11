@@ -138,3 +138,21 @@ def test_an_unparsable_smiles_is_an_error() -> None:
 def test_a_size_that_does_not_fill_the_layout_is_refused() -> None:
     with pytest.raises(ValueError, match="multiple of 32"):
         morgan_fingerprints(SMILES, layout="packed_words", size=100)
+
+
+def test_chirality_separates_enantiomers_only_when_switched_on() -> None:
+    enantiomers = ["C[C@H](N)C(=O)O", "C[C@@H](N)C(=O)O"]
+    without = morgan_fingerprints(enantiomers, layout="dense")
+    np.testing.assert_array_equal(without[0], without[1])
+    np.testing.assert_array_equal(
+        without,
+        morgan_fingerprints(enantiomers, layout="dense", include_chirality=False),
+    )
+    chiral = morgan_fingerprints(enantiomers, layout="dense", include_chirality=True)
+    assert (chiral[0] != chiral[1]).any()
+    generator = rdFingerprintGenerator.GetMorganGenerator(
+        radius=2, fpSize=2048, includeChirality=True
+    )
+    np.testing.assert_array_equal(
+        chiral[0], generator.GetFingerprintAsNumPy(Chem.MolFromSmiles(enantiomers[0]))
+    )

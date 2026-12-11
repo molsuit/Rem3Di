@@ -50,15 +50,24 @@ class EcfpConfig(BaseModel):
     name: str = "ecfp"
     radius: int = Field(2, ge=0)
     fingerprint_size: int = Field(2048, gt=0)
+    #: Let the tetrahedral tags of the isomeric SMILES enter the bits, so two
+    #: enantiomers get different fingerprints. Off for the property benchmarks;
+    #: the chirality benchmarks (QM9-OR) switch it on.
+    include_chirality: bool = False
 
     def identity(self) -> str:
         """sha256 over the config: every knob that changes the matrix.
 
         ``name`` is a label the user picks and is free to reuse, so it cannot
-        be the cache key on its own — ``radius`` and ``fingerprint_size`` decide
-        the numbers and both ride in here.
+        be the cache key on its own — ``radius``, ``fingerprint_size`` and
+        ``include_chirality`` decide the numbers and ride in here. The
+        chirality switch is left out while it is off, so the fingerprints
+        cached before it existed keep their key.
         """
-        return hashlib.sha256(self.model_dump_json().encode()).hexdigest()
+        excluded = set() if self.include_chirality else {"include_chirality"}
+        return hashlib.sha256(
+            self.model_dump_json(exclude=excluded).encode()
+        ).hexdigest()
 
     def calculate(self, dataset: Dataset) -> np.ndarray:
         """``(N, fingerprint_size)`` float32 bits, one row per structure."""
@@ -67,6 +76,7 @@ class EcfpConfig(BaseModel):
             layout="dense",
             radius=self.radius,
             size=self.fingerprint_size,
+            include_chirality=self.include_chirality,
         )
         return bits.astype(np.float32)
 

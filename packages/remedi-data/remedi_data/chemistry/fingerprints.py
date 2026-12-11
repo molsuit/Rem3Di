@@ -1,7 +1,9 @@
 """Morgan fingerprints for many SMILES: the one fingerprint definition.
 
 Every fingerprint in the workspace is RDKit's ``GetMorganGenerator(radius,
-fpSize)`` bit vector of the parsed (fully sanitised) SMILES, chirality off. The
+fpSize)`` bit vector of the parsed (fully sanitised) SMILES. Chirality is off
+unless a caller asks for it (``include_chirality``: the tetrahedral tags of the
+SMILES then enter the atom invariants, so two enantiomers get different bits). The
 ECFP descriptor, the dataset analyses (BitBIRCH, nearest-neighbour Tanimoto)
 and the pretraining clustering all come through :func:`morgan_fingerprints`;
 they differ only in how the bits are stored (:data:`FingerprintLayout`):
@@ -51,9 +53,16 @@ def _stored(bits: np.ndarray, layout: FingerprintLayout) -> np.ndarray:
 
 
 def _fingerprint_chunk(
-    smiles: Sequence[str], *, radius: int, size: int, layout: FingerprintLayout
+    smiles: Sequence[str],
+    *,
+    radius: int,
+    size: int,
+    layout: FingerprintLayout,
+    include_chirality: bool,
 ) -> np.ndarray:
-    generator = rdFingerprintGenerator.GetMorganGenerator(radius=radius, fpSize=size)
+    generator = rdFingerprintGenerator.GetMorganGenerator(
+        radius=radius, fpSize=size, includeChirality=include_chirality
+    )
     bits = np.zeros((len(smiles), size), dtype=np.uint8)
     for row, text in enumerate(smiles):
         molecule = Chem.MolFromSmiles(text)
@@ -69,9 +78,13 @@ def morgan_fingerprints(
     layout: FingerprintLayout,
     radius: int = 2,
     size: int = 2048,
+    include_chirality: bool = False,
     workers: int = 1,
 ) -> np.ndarray:
     """Morgan fingerprints of ``smiles``, one row each, stored as ``layout``.
+
+    ``include_chirality`` makes the bits depend on the tetrahedral tags of an
+    isomeric SMILES; without it enantiomers share one fingerprint.
 
     Raises:
         FingerprintError: if a SMILES does not parse.
@@ -86,7 +99,13 @@ def morgan_fingerprints(
     if not smiles:
         return _stored(np.zeros((0, size), dtype=np.uint8), layout)
     chunks = process_map_chunks(
-        partial(_fingerprint_chunk, radius=radius, size=size, layout=layout),
+        partial(
+            _fingerprint_chunk,
+            radius=radius,
+            size=size,
+            layout=layout,
+            include_chirality=include_chirality,
+        ),
         smiles,
         workers=workers,
         chunk_size=_CHUNK,
