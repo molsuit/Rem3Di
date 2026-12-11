@@ -1,7 +1,8 @@
 """Nearest-neighbour retrieval in descriptor space: do the neighbours share chemistry?
 
 Two tests on stored embeddings (``<embeddings root>/<dataset id>/<descriptor>.npz``),
-with cosine similarity, every structure used once as the query:
+with cosine similarity (exact, on the GPU when there is one), every structure
+used once as the query:
 
 ``traits`` (tmQM): the share of the ``k`` nearest neighbours that have the query's
 metal, donor set, ligand motif, geometry class, ... against the share expected from
@@ -12,7 +13,12 @@ drawing neighbours at random; and whether a complex with the query's ligands on 
 conformer are the other conformers of the same complex.
 
 A descriptor of the element counts alone (``composition``) is always added as the
-reference for what needs no geometry.
+reference for what needs no geometry; the trait test also adds revised
+autocorrelations (``rac``, computed here and cached with the embeddings) as the
+reference for what the bond graph alone gives. The traits are read from the same
+bond graph, and the metal and its donors enter the autocorrelations directly, so
+``rac`` is an upper reference for those traits, not a competitor on equal terms.
+Compare it standardised: unscaled, the nuclear-charge columns decide the cosine.
 
     uv run --no-sync python scripts/evaluation/nearest_neighbour_retrieval.py traits \
         --descriptors tmc_tmqm_and_benchmark_conformers mace_polar_layer1_mean \
@@ -24,14 +30,17 @@ from __future__ import annotations
 import argparse
 import logging
 from collections import Counter
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import torch
 import yaml
 from ase import Atoms
 
 from remedi_data.dataset import Dataset
+from remedi_eval.descriptors import RevisedAutocorrelationConfig
 from remedi_eval.framework.tasks.descriptor_analysis.tmqm_chemical_features import (
     compute_metal_environment_features,
 )
@@ -90,24 +99,51 @@ def normalise(matrix: np.ndarray, standardise: bool) -> np.ndarray:
     return matrix / (np.linalg.norm(matrix, axis=1, keepdims=True) + 1e-12)
 
 
+@dataclass(frozen=True)
+class Neighbours:
+    """``(N, neighbour_count)`` indices of the most similar other rows, nearest first."""
+
+    among_all: np.ndarray
+    """Every other row is a candidate."""
+    outside_group: np.ndarray | None
+    """Rows of the query's own group are not candidates (``None`` without groups)."""
+
+
+def _most_similar(similarity: torch.Tensor, neighbour_count: int) -> np.ndarray:
+    return torch.topk(similarity, neighbour_count, dim=1).indices.cpu().numpy()
+
+
 def nearest_neighbours(
     unit_rows: np.ndarray, neighbour_count: int, group: np.ndarray | None = None
-) -> np.ndarray:
-    """``(N, neighbour_count)`` indices of the most similar other rows, nearest first.
+) -> Neighbours:
+    """Exact cosine neighbours of every row, on the GPU when there is one.
 
-    With ``group``, rows of the query's own group are not candidates.
+    Both rankings are read from one similarity chunk. The arithmetic stays in
+    float64, so the CPU and the GPU agree except on exact ties.
+
+    Raises:
+        ValueError: if there are not more rows than neighbours asked for.
     """
-    result = np.empty((len(unit_rows), neighbour_count), dtype=np.int64)
-    for start in range(0, len(unit_rows), _QUERY_CHUNK):
-        stop = min(start + _QUERY_CHUNK, len(unit_rows))
-        similarity = unit_rows[start:stop] @ unit_rows.T
-        similarity[np.arange(stop - start), np.arange(start, stop)] = -np.inf
-        if group is not None:
-            similarity[group[start:stop, None] == group[None, :]] = -np.inf
-        top = np.argpartition(-similarity, neighbour_count, axis=1)[:, :neighbour_count]
-        order = np.argsort(-np.take_along_axis(similarity, top, axis=1), axis=1)
-        result[start:stop] = np.take_along_axis(top, order, axis=1)
-    return result
+    row_count = len(unit_rows)
+    if row_count <= neighbour_count:
+        raise ValueError(
+            f"{neighbour_count} neighbours need more than {row_count} rows"
+        )
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    rows = torch.from_numpy(np.ascontiguousarray(unit_rows)).to(device)
+    groups = None if group is None else torch.from_numpy(group).to(device)
+    among_all = np.empty((row_count, neighbour_count), dtype=np.int64)
+    outside_group = None if group is None else np.empty_like(among_all)
+    for start in range(0, row_count, _QUERY_CHUNK):
+        stop = min(start + _QUERY_CHUNK, row_count)
+        similarity = rows[start:stop] @ rows.T
+        query = torch.arange(stop - start, device=device)
+        similarity[query, query + start] = -torch.inf
+        among_all[start:stop] = _most_similar(similarity, neighbour_count)
+        if groups is not None and outside_group is not None:
+            similarity[groups[start:stop, None] == groups[None, :]] = -torch.inf
+            outside_group[start:stop] = _most_similar(similarity, neighbour_count)
+    return Neighbours(among_all=among_all, outside_group=outside_group)
 
 
 def trait_test(descriptors: list[str], neighbour_count: int) -> dict:
@@ -135,19 +171,25 @@ def trait_test(descriptors: list[str], neighbour_count: int) -> dict:
         "ligand_analogue_queries": int(has_analogue.sum()),
         "descriptors": {},
     }
-    matrices = {COMPOSITION: composition_matrix(molecules)} | {
-        name: load_embedding("tmqm", name, structure_ids) for name in descriptors
-    }
+    autocorrelation = RevisedAutocorrelationConfig().load_matrix(
+        dataset, "tmqm", EMBEDDINGS_ROOT
+    )
+    matrices = {
+        COMPOSITION: composition_matrix(molecules),
+        autocorrelation.name: autocorrelation.values.astype(np.float64),
+    } | {name: load_embedding("tmqm", name, structure_ids) for name in descriptors}
     for name, matrix in matrices.items():
         for standardise in (False, True):
             label = f"{name}{'_standardised' if standardise else ''}"
             unit_rows = normalise(matrix, standardise)
-            neighbours = nearest_neighbours(unit_rows, neighbour_count)
+            found = nearest_neighbours(unit_rows, neighbour_count, group=metal)
+            neighbours, other_metal = found.among_all, found.outside_group
+            if other_metal is None:
+                raise RuntimeError("the search by metal returned no ranking")
             entry = {
                 trait: float(np.mean(values[neighbours] == values[:, None]))
                 for trait, values in traits.items()
             }
-            other_metal = nearest_neighbours(unit_rows, neighbour_count, group=metal)
             hit = (ligand_key[other_metal] == ligand_key[:, None]).any(axis=1)
             entry["ligand_analogue_on_other_metal_recall"] = float(
                 hit[has_analogue].mean()
@@ -187,7 +229,7 @@ def conformer_test(descriptors: list[str]) -> dict:
             label = f"{name}{'_standardised' if standardise else ''}"
             neighbours = nearest_neighbours(
                 normalise(matrix, standardise), neighbour_count
-            )
+            ).among_all
             same = complex_of[neighbours] == complex_of[:, None]
             # Among as many neighbours as the complex has other conformers.
             recalled = (same & (rank < others[:, None])).sum(axis=1) / np.maximum(

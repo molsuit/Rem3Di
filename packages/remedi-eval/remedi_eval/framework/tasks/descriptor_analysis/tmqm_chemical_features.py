@@ -29,9 +29,10 @@ from collections import Counter
 
 import numpy as np
 from ase import Atoms
-from ase.data import chemical_symbols, covalent_radii
+from ase.data import chemical_symbols
 from pydantic import BaseModel
 
+from remedi_data.chemistry.bond_graph import BOND_RADIUS_SCALE, covalent_bond_graph
 from remedi_data.chemistry.elements import element_block, transition_metal_group
 from remedi_eval.framework.tasks.descriptor_analysis.tmqm_clustering_utils import (
     METAL_CENTRE_ATOMIC_NUMBERS,
@@ -41,7 +42,7 @@ HALOGENS = {"F", "Cl", "Br", "I", "At"}
 
 # An atom is a donor when it is closer to the metal than this factor times the
 # sum of the two covalent radii (see the module docstring for the calibration).
-COORDINATION_RADIUS_SCALE = 1.2
+COORDINATION_RADIUS_SCALE = BOND_RADIUS_SCALE
 
 # Geometry index of four-coordinate complexes (Yang, Powell and Houser 2007):
 # 0 is square planar, 1 is tetrahedral.
@@ -361,11 +362,9 @@ def _ligands(
     kept = np.flatnonzero(np.arange(len(numbers)) != metal_idx)
     if kept.size == 0:
         return [], []
-    radii = covalent_radii[numbers[kept]]
-    separations = np.linalg.norm(
-        positions[kept][:, None, :] - positions[kept][None, :, :], axis=2
+    bonded = covalent_bond_graph(
+        numbers[kept], positions[kept], COORDINATION_RADIUS_SCALE
     )
-    bonded = separations < COORDINATION_RADIUS_SCALE * (radii[:, None] + radii[None, :])
     piece_count, piece_of = connected_components(coo_matrix(bonded), directed=False)
     donors = set(donor_local)
     ligands = []
@@ -426,11 +425,9 @@ def _first_coordination_sphere(
 ) -> list[int]:
     """Indices of the atoms bonded to the metal, nearest first."""
     distances = np.linalg.norm(positions - positions[metal_idx], axis=1)
-    cutoffs = COORDINATION_RADIUS_SCALE * (
-        covalent_radii[numbers[metal_idx]] + covalent_radii[numbers]
+    bonded = np.flatnonzero(
+        covalent_bond_graph(numbers, positions, COORDINATION_RADIUS_SCALE)[metal_idx]
     )
-    bonded = np.flatnonzero(distances < cutoffs)
-    bonded = bonded[bonded != metal_idx]
     return [int(index) for index in bonded[np.argsort(distances[bonded])]]
 
 

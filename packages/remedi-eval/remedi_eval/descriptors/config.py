@@ -6,7 +6,11 @@ from pydantic import Field
 
 from remedi_eval.descriptors.ecfp import EcfpConfig
 from remedi_eval.descriptors.precomputed import PrecomputedEmbeddingsConfig
+from remedi_eval.descriptors.revised_autocorrelation import (
+    RevisedAutocorrelationConfig,
+)
 
 DescriptorConfig = Annotated[
-    EcfpConfig | PrecomputedEmbeddingsConfig, Field(discriminator="kind")
+    EcfpConfig | PrecomputedEmbeddingsConfig | RevisedAutocorrelationConfig,
+    Field(discriminator="kind"),
 ]
