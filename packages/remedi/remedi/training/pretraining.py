@@ -155,6 +155,7 @@ def denoising_step(
     noise: NoiseLevelConfig,
     generator: torch.Generator | None = None,
     with_shuffled_descriptor: bool = False,
+    pseudoscalar_loss_weight: float = 1.0,
 ) -> DenoisingStepResult:
     """One denoising pass, shared by training and validation.
 
@@ -162,7 +163,9 @@ def denoising_step(
     inputs are detached for the decoder. Gradients flow as the caller's grad
     mode allows; none reaches the target. ``with_shuffled_descriptor`` runs the
     decoder a second time with the descriptors rolled by one molecule (a
-    diagnostic, for validation).
+    diagnostic, for validation). ``pseudoscalar_loss_weight`` weighs one frozen
+    pseudoscalar channel against one invariant channel in ``denoising_loss``
+    (and in the shuffled loss); the two parts are reported unweighted.
     """
     if samples.atomic_positions is None:
         raise ValueError("denoising_step needs atomic_positions on the samples")
@@ -180,6 +183,11 @@ def denoising_step(
     target = preprocessed.normalized_invariants.detach()
     invariant_dimension = target.shape[-1]
     has_pseudoscalar_target = preprocessed.frozen_pseudoscalars is not None
+    pseudoscalar_dimension = (
+        0
+        if preprocessed.frozen_pseudoscalars is None
+        else preprocessed.frozen_pseudoscalars.shape[-1]
+    )
     if preprocessed.frozen_pseudoscalars is not None:
         target = torch.cat(
             (target, preprocessed.frozen_pseudoscalars.detach().to(target.dtype)),
@@ -211,15 +219,19 @@ def denoising_step(
         decoder_output = decoder(noised_sample, descriptor, noise_level)
         squared_error = (decoder_output - decoder_target).square()
         squared_error = squared_error * real_atoms[:, :, None]
-        total = squared_error.sum() / (real_atoms.sum() * target.shape[-1])
         if not has_pseudoscalar_target:
+            total = squared_error.sum() / (real_atoms.sum() * target.shape[-1])
             return _Losses(total=total, invariant=None, pseudoscalar=None)
         channel_error = squared_error.sum(dim=(0, 1)) / real_atoms.sum()
-        return _Losses(
-            total=total,
-            invariant=channel_error[:invariant_dimension].mean(),
-            pseudoscalar=channel_error[invariant_dimension:].mean(),
-        )
+        invariant = channel_error[:invariant_dimension].mean()
+        pseudoscalar = channel_error[invariant_dimension:].mean()
+        # The mean over all channels, a pseudoscalar channel counting
+        # pseudoscalar_loss_weight times an invariant channel.
+        pseudoscalar_share = pseudoscalar_loss_weight * pseudoscalar_dimension
+        total = (
+            invariant_dimension * invariant + pseudoscalar_share * pseudoscalar
+        ) / (invariant_dimension + pseudoscalar_share)
+        return _Losses(total=total, invariant=invariant, pseudoscalar=pseudoscalar)
 
     shuffled = None
     if with_shuffled_descriptor and molecular_descriptor.batch_size > 1:

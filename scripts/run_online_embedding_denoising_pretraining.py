@@ -419,6 +419,7 @@ def main():  # noqa: C901 - one training loop
                     encoder=encoder,
                     decoder=decoder,
                     noise=noise,
+                    pseudoscalar_loss_weight=training_config.pseudoscalar_loss_weight,
                 )
                 batch_atoms = step.atom_count
                 denoising_loss = step.denoising_loss
@@ -482,6 +483,7 @@ def main():  # noqa: C901 - one training loop
                 device=device,
                 seed=training_config.seed,
                 max_batches=args.max_val_batches,
+                pseudoscalar_loss_weight=training_config.pseudoscalar_loss_weight,
             )
             avg_validation_loss = validation.denoising_loss
             extra_metrics = validation.metrics()

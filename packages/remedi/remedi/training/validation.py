@@ -147,12 +147,14 @@ def run_validation(
     seed: int,
     max_batches: int | None = None,
     with_descriptor_statistics: bool = True,
+    pseudoscalar_loss_weight: float = 1.0,
 ) -> ValidationResult:
     """Validate ``encoder``/``decoder`` over every component's loader.
 
     ``seed`` fixes the noise levels and the noise, freshly per component, so
     repeated passes over the same weights give the same numbers.
     ``max_batches`` caps the batches per component for smoke runs.
+    ``pseudoscalar_loss_weight`` is the training loss's (see ``denoising_step``).
 
     The modules are left in evaluation mode and gradients are never built.
 
@@ -195,6 +197,7 @@ def run_validation(
                     noise=noise,
                     generator=generator,
                     with_shuffled_descriptor=True,
+                    pseudoscalar_loss_weight=pseudoscalar_loss_weight,
                 )
                 component_loss += step.denoising_loss.detach()
                 component_atom_loss += step.denoising_loss.detach() * step.atom_count
