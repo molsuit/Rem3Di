@@ -50,6 +50,7 @@ SHIPPED_CONFIG_MODELS: list[tuple[str, Any]] = [
     ),
     # The transition-metal benchmarks, one directory each (TMC_BENCHMARKS).
     ("dataset_creation/*/prepare_benchmark.yaml", StructurePreparationConfig),
+    ("dataset_creation/*/prepare_ablations.yaml", StructurePreparationConfig),
     ("dataset_creation/*/conformer_store.yaml", TemplateConformerStoreConfig),
     ("dataset_creation/*/conformer_ensembles.yaml", ConformerEnsembleDatasetsConfig),
     ("dataset_creation/*/table_descriptors.yaml", TableDescriptorsConfig),
@@ -60,7 +61,7 @@ SHIPPED_CONFIG_MODELS: list[tuple[str, Any]] = [
     ("dataset_creation/select_*.yaml", SelectionBatchConfig),
     ("evaluation/arm_comparison/*.yaml", ComparisonConfig),
     ("evaluation/*.yaml", EvalManifest),
-    ("evaluation/*/baselines.yaml", EvalManifest),
+    ("evaluation/*/baselines*.yaml", EvalManifest),
     ("evaluation/*/*.yaml", EmbedAndEvaluateConfig),
     ("training/**/architecture_config.yaml", ArchitectureConfig),
     ("training/**/*.yaml", PretrainingConfig),

@@ -1,11 +1,11 @@
-# The descriptor of the TMC pretraining run tmqm_and_benchmark_conformers
-# (configs/training/tmc/training_config.yaml) on the conformer-ensemble dataset of
-# the TMC polymerization benchmark: one embedding per conformer, the lowest
-# conformer (the benchmark structure) against the ensemble strategies, over the
-# k-fold split families. For another TMC run, copy this file and change the three
-# names and model_directory. The baselines are in baselines.yaml; predictions of
-# both are keyed by the rows of the dataset with one structure per complex.
-#   sbatch --job-name=eval_tmc_tmqm_and_benchmark_conformers --time=01:00:00 /dais/u/wedigs/descriptors/jobs/embed_and_evaluate_develop.slurm configs/evaluation/tmc_polymerization/tmqm_and_benchmark_conformers.yaml
+# Descriptor: the TMC pretraining run tmqm_and_benchmark_conformers (50 epochs, noise median 2.0).
+# On the conformer-ensemble dataset of the TMC polymerization benchmark: one embedding per
+# conformer, the lowest conformer (the benchmark structure) against the ensemble
+# strategies, over the k-fold split families. The baselines are in baselines.yaml;
+# predictions of both are keyed by the rows of the dataset with one structure per complex.
+#   sbatch --job-name=eval_tmc_polymerization_tmqm_and_benchmark_conformers --time=00:40:00 \
+#       /dais/u/wedigs/descriptors/jobs/embed_and_evaluate_develop.slurm \
+#       configs/evaluation/tmc_polymerization/tmqm_and_benchmark_conformers.yaml
 #   uv run --no-sync python scripts/evaluation/score_within_groups.py \
 #       --run /dais/fs/scratch/wedigs/remedi/eval_runs/tmc_polymerization/tmqm_and_benchmark_conformers \
 #       --dataset /dais/fs/scratch/wedigs/remedi/benchmark_data_ensembles/datasets/tmc_polymerization \
@@ -51,6 +51,8 @@ manifest:
       name: linear
     - kind: lightgbm
       name: lightgbm
+    - kind: mlp
+      name: mlp
     split_columns:
     - split__within_family__r0f0
     - split__within_family__r0f1

@@ -1,0 +1,102 @@
+# Descriptor: the TMC pretraining run epochs_100 (as the baseline run, 100 epochs).
+# On the conformer-ensemble dataset of the TMC polymerization benchmark: one embedding per
+# conformer, the lowest conformer (the benchmark structure) against the ensemble
+# strategies, over the k-fold split families. The baselines are in baselines.yaml;
+# predictions of both are keyed by the rows of the dataset with one structure per complex.
+#   sbatch --job-name=eval_tmc_polymerization_epochs_100 --time=00:40:00 \
+#       /dais/u/wedigs/descriptors/jobs/embed_and_evaluate_develop.slurm \
+#       configs/evaluation/tmc_polymerization/epochs_100.yaml
+#   uv run --no-sync python scripts/evaluation/score_within_groups.py \
+#       --run /dais/fs/scratch/wedigs/remedi/eval_runs/tmc_polymerization/epochs_100 \
+#       --dataset /dais/fs/scratch/wedigs/remedi/benchmark_data_ensembles/datasets/tmc_polymerization \
+#       --group-columns condition_group scheme_id
+embedding:
+  kind: remedi
+  name: tmc_epochs_100
+  model_directory: /dais/fs/scratch/wedigs/remedi/training_runs/tmc/3-2026_12_10_17_09_17-epochs_100/exported_model
+manifest:
+  model:
+    kind: precomputed
+    name: tmc_epochs_100
+    embeddings_root: /dais/fs/scratch/wedigs/remedi/eval_runs/embeddings
+  output_root: /dais/fs/scratch/wedigs/remedi/eval_runs/tmc_polymerization/epochs_100
+  tasks:
+  - kind: benchmark_panel
+    eval_root: /dais/fs/scratch/wedigs/remedi/benchmark_data_ensembles/datasets
+    dataset_ids:
+    - tmc_polymerization
+    cell_workers: 12
+    conformer_filter:
+      maximum_relative_energy: 5.0
+      maximum_conformers: 10
+    conformer_strategies:
+    - kind: single
+      name: lowest
+      choose: lowest_energy
+    - kind: embedding_mean
+      name: embedding_mean_uniform
+      weighting:
+        kind: uniform
+    - kind: embedding_mean
+      name: embedding_mean_boltzmann
+      weighting:
+        kind: boltzmann
+        temperature_kelvin: 298.15
+    - kind: prediction_mean
+      name: prediction_mean_uniform
+      weighting:
+        kind: uniform
+    learners:
+    - kind: linear
+      name: linear
+    - kind: lightgbm
+      name: lightgbm
+    - kind: mlp
+      name: mlp
+    split_columns:
+    - split__within_family__r0f0
+    - split__within_family__r0f1
+    - split__within_family__r0f2
+    - split__within_family__r0f3
+    - split__within_family__r0f4
+    - split__within_family__r1f0
+    - split__within_family__r1f1
+    - split__within_family__r1f2
+    - split__within_family__r1f3
+    - split__within_family__r1f4
+    - split__within_family__r2f0
+    - split__within_family__r2f1
+    - split__within_family__r2f2
+    - split__within_family__r2f3
+    - split__within_family__r2f4
+    - split__unseen_family__r0f0
+    - split__unseen_family__r0f1
+    - split__unseen_family__r0f2
+    - split__unseen_family__r0f3
+    - split__unseen_family__r0f4
+    - split__unseen_family__r1f0
+    - split__unseen_family__r1f1
+    - split__unseen_family__r1f2
+    - split__unseen_family__r1f3
+    - split__unseen_family__r1f4
+    - split__unseen_family__r2f0
+    - split__unseen_family__r2f1
+    - split__unseen_family__r2f2
+    - split__unseen_family__r2f3
+    - split__unseen_family__r2f4
+    - split__random__r0f0
+    - split__random__r0f1
+    - split__random__r0f2
+    - split__random__r0f3
+    - split__random__r0f4
+    - split__random__r1f0
+    - split__random__r1f1
+    - split__random__r1f2
+    - split__random__r1f3
+    - split__random__r1f4
+    - split__random__r2f0
+    - split__random__r2f1
+    - split__random__r2f2
+    - split__random__r2f3
+    - split__random__r2f4
+  seed: 0

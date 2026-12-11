@@ -46,6 +46,13 @@ descriptors:
       - kind: table_file
         file: /dais/u/wedigs/tmc_polymerization_dataset/datasets/polymerization/outputs/benchmarks/rac.csv
         file_key_column: complex_id
+  # The 2D reference: Morgan count fingerprint (radius 2, 1024 bits) of the
+  # organic ligand as drawn, one-hot metal and the halide counts. No geometry.
+  - name: ligand_ecfp
+    parts:
+      - kind: table_file
+        file: /dais/u/wedigs/tmc_polymerization_dataset/datasets/polymerization/outputs/benchmarks/ligand_ecfp.csv
+        file_key_column: complex_id
   # References without any structure information: what the ligand family and
   # the reaction conditions alone predict, and size plus metal.
   - name: family_conditions

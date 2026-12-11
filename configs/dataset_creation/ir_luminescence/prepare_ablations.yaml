@@ -1,0 +1,49 @@
+# Geometry ablations of the iridium luminescence benchmark: the same complexes,
+# labels and split columns as prepare_benchmark.yaml, with another structure per
+# complex (tmc_polymerization_dataset, tmc_datasets.ir_luminescence.ablations):
+#   ir_luminescence_unrelaxed  the template geometry before the MACE-POLAR relaxation
+#                              (median all-atom RMSD to the benchmark structure 0.24 A)
+#   ir_luminescence_highest    the highest intact conformer of the same binding mode
+#                              (median RMSD 1.5 A, median +0.24 eV)
+# A descriptor that only encodes composition and connectivity scores the same on them.
+#   uv run --no-sync python scripts/dataset_creation/prepare_structures.py \
+#       --config configs/dataset_creation/ir_luminescence/prepare_ablations.yaml
+# Raw files: tmc_polymerization_dataset git e842cda (branch monorepo).
+output_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/datasets
+work_root: /dais/fs/scratch/wedigs/remedi/pretraining_work/ir_luminescence_ablations
+settings:
+  shard_size: 1000
+  workers: 4
+sources:
+  - kind: ir_luminescence
+    dataset_id: ir_luminescence_unrelaxed
+    structures: /dais/u/wedigs/tmc_polymerization_dataset/datasets/ir_luminescence/outputs/benchmarks/ablations/unrelaxed/rank0.extxyz
+    labels_file: /dais/u/wedigs/tmc_polymerization_dataset/datasets/ir_luminescence/outputs/benchmarks/ablations/unrelaxed/labels.csv
+    folds:
+      fold_count: 5
+      repeats: 3
+      valid_fraction: 0.15
+      seed: 0
+    # No size cap: 20 complexes have more than 200 atoms (up to 317).
+    geometry_limits:
+      max_atoms: null
+      elements: mace_polar
+      reject_zero_hydrogen: true
+      min_hydrogen_heavy_ratio: 0.1
+      min_interatomic_distance: 0.5
+  - kind: ir_luminescence
+    dataset_id: ir_luminescence_highest
+    structures: /dais/u/wedigs/tmc_polymerization_dataset/datasets/ir_luminescence/outputs/benchmarks/ablations/highest/rank0.extxyz
+    labels_file: /dais/u/wedigs/tmc_polymerization_dataset/datasets/ir_luminescence/outputs/benchmarks/ablations/highest/labels.csv
+    folds:
+      fold_count: 5
+      repeats: 3
+      valid_fraction: 0.15
+      seed: 0
+    # No size cap: 20 complexes have more than 200 atoms (up to 317).
+    geometry_limits:
+      max_atoms: null
+      elements: mace_polar
+      reject_zero_hydrogen: true
+      min_hydrogen_heavy_ratio: 0.1
+      min_interatomic_distance: 0.5

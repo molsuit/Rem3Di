@@ -1,0 +1,90 @@
+# The baseline descriptors of baselines.yaml with the MLP learner (default settings, on
+# the CPU: the descriptor tables are small), to compare with the MLP on the learned
+# descriptors.
+#   uv run --no-sync python scripts/evaluation/run_eval.py \
+#       --config configs/evaluation/tmc_polymerization/baselines_mlp.yaml
+model:
+  kind: precomputed
+  name: rac
+  embeddings_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/descriptors
+output_root: /dais/fs/scratch/wedigs/remedi/eval_runs/tmc_polymerization/baselines_mlp
+tasks:
+  - kind: benchmark_panel
+    eval_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/datasets
+    dataset_ids:
+    - tmc_polymerization
+    cell_workers: 16
+    baseline_descriptors:
+    - kind: precomputed
+      name: codessa29
+      embeddings_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/descriptors
+    - kind: precomputed
+      name: codessa29_graph
+      embeddings_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/descriptors
+    - kind: precomputed
+      name: codessa29_geometry_dft
+      embeddings_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/descriptors
+    - kind: precomputed
+      name: codessa29_geometry_dft_and_rac
+      embeddings_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/descriptors
+    - kind: precomputed
+      name: family_conditions
+      embeddings_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/descriptors
+    - kind: precomputed
+      name: size_metal
+      embeddings_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/descriptors
+    - kind: precomputed
+      name: ligand_ecfp
+      embeddings_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/descriptors
+    split_columns:
+    - split__within_family__r0f0
+    - split__within_family__r0f1
+    - split__within_family__r0f2
+    - split__within_family__r0f3
+    - split__within_family__r0f4
+    - split__within_family__r1f0
+    - split__within_family__r1f1
+    - split__within_family__r1f2
+    - split__within_family__r1f3
+    - split__within_family__r1f4
+    - split__within_family__r2f0
+    - split__within_family__r2f1
+    - split__within_family__r2f2
+    - split__within_family__r2f3
+    - split__within_family__r2f4
+    - split__unseen_family__r0f0
+    - split__unseen_family__r0f1
+    - split__unseen_family__r0f2
+    - split__unseen_family__r0f3
+    - split__unseen_family__r0f4
+    - split__unseen_family__r1f0
+    - split__unseen_family__r1f1
+    - split__unseen_family__r1f2
+    - split__unseen_family__r1f3
+    - split__unseen_family__r1f4
+    - split__unseen_family__r2f0
+    - split__unseen_family__r2f1
+    - split__unseen_family__r2f2
+    - split__unseen_family__r2f3
+    - split__unseen_family__r2f4
+    - split__random__r0f0
+    - split__random__r0f1
+    - split__random__r0f2
+    - split__random__r0f3
+    - split__random__r0f4
+    - split__random__r1f0
+    - split__random__r1f1
+    - split__random__r1f2
+    - split__random__r1f3
+    - split__random__r1f4
+    - split__random__r2f0
+    - split__random__r2f1
+    - split__random__r2f2
+    - split__random__r2f3
+    - split__random__r2f4
+    learners:
+    - kind: mlp
+      name: mlp
+      device: cpu
+      allow_cpu_mlp: true
+seed: 0

@@ -1,0 +1,78 @@
+# Geometry ablation of the iridium luminescence benchmark with the descriptor of
+# mace_polar_layer1_mean.yaml: the datasets of configs/dataset_creation/ir_luminescence/prepare_ablations.yaml
+# (unrelaxed template, highest intact conformer). Compare with the `lowest` rows of
+# the run of mace_polar_layer1_mean.yaml, which use the benchmark structure.
+#   sbatch --job-name=eval_ir_ablation_mace_polar_layer1_mean --time=00:30:00 \
+#       /dais/u/wedigs/descriptors/jobs/embed_and_evaluate_develop.slurm \
+#       configs/evaluation/ir_luminescence/geometry_ablation_mace_polar_layer1_mean.yaml
+embedding:
+  kind: mace_mean
+  name: mace_polar_layer1_mean
+  model_directory: /dais/fs/scratch/wedigs/remedi/training_runs/tmc/0-2026_12_10_17_09_13-tmqm_and_benchmark_conformers/exported_model
+manifest:
+  model:
+    kind: precomputed
+    name: mace_polar_layer1_mean
+    embeddings_root: /dais/fs/scratch/wedigs/remedi/eval_runs/embeddings
+  output_root: /dais/fs/scratch/wedigs/remedi/eval_runs/ir_luminescence/geometry_ablation_mace_polar_layer1_mean
+  tasks:
+  - kind: benchmark_panel
+    eval_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/datasets
+    dataset_ids:
+    - ir_luminescence_unrelaxed
+    - ir_luminescence_highest
+    cell_workers: 12
+    learners:
+    - kind: linear
+      name: linear
+    - kind: lightgbm
+      name: lightgbm
+    - kind: mlp
+      name: mlp
+    split_columns:
+    - split__random__r0f0
+    - split__random__r0f1
+    - split__random__r0f2
+    - split__random__r0f3
+    - split__random__r0f4
+    - split__random__r1f0
+    - split__random__r1f1
+    - split__random__r1f2
+    - split__random__r1f3
+    - split__random__r1f4
+    - split__random__r2f0
+    - split__random__r2f1
+    - split__random__r2f2
+    - split__random__r2f3
+    - split__random__r2f4
+    - split__unseen_ancillary_ligand__r0f0
+    - split__unseen_ancillary_ligand__r0f1
+    - split__unseen_ancillary_ligand__r0f2
+    - split__unseen_ancillary_ligand__r0f3
+    - split__unseen_ancillary_ligand__r0f4
+    - split__unseen_ancillary_ligand__r1f0
+    - split__unseen_ancillary_ligand__r1f1
+    - split__unseen_ancillary_ligand__r1f2
+    - split__unseen_ancillary_ligand__r1f3
+    - split__unseen_ancillary_ligand__r1f4
+    - split__unseen_ancillary_ligand__r2f0
+    - split__unseen_ancillary_ligand__r2f1
+    - split__unseen_ancillary_ligand__r2f2
+    - split__unseen_ancillary_ligand__r2f3
+    - split__unseen_ancillary_ligand__r2f4
+    - split__unseen_article__r0f0
+    - split__unseen_article__r0f1
+    - split__unseen_article__r0f2
+    - split__unseen_article__r0f3
+    - split__unseen_article__r0f4
+    - split__unseen_article__r1f0
+    - split__unseen_article__r1f1
+    - split__unseen_article__r1f2
+    - split__unseen_article__r1f3
+    - split__unseen_article__r1f4
+    - split__unseen_article__r2f0
+    - split__unseen_article__r2f1
+    - split__unseen_article__r2f2
+    - split__unseen_article__r2f3
+    - split__unseen_article__r2f4
+  seed: 0

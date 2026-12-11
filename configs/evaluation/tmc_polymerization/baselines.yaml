@@ -39,6 +39,9 @@ tasks:
     - kind: precomputed
       name: size_metal
       embeddings_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/descriptors
+    - kind: precomputed
+      name: ligand_ecfp
+      embeddings_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/descriptors
     split_columns:
     - split__within_family__r0f0
     - split__within_family__r0f1

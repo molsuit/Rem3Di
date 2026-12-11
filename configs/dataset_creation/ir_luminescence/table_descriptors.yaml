@@ -1,7 +1,7 @@
 # Step 4: the baseline descriptors of the iridium luminescence benchmark as
 # precomputed embeddings pairs, for the dataset with one structure per complex
 # and for the conformer-ensemble dataset (see prepare_benchmark.yaml). The RACs
-# come from the tmc_polymerization_dataset repository (git 11b80ab): computed
+# come from the tmc_polymerization_dataset repository (git e842cda): computed
 # from the template bond graph, so every conformer of a complex gets the same row.
 datasets:
   - dataset: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/datasets/ir_luminescence
@@ -16,6 +16,14 @@ descriptors:
     parts:
       - kind: table_file
         file: /dais/u/wedigs/tmc_polymerization_dataset/datasets/ir_luminescence/outputs/benchmarks/rac.csv
+        file_key_column: complex_id
+  # The 2D reference: Morgan count fingerprints (radius 2, 1024 bits) of the
+  # ligands, the two cyclometalating ones summed, then the ancillary one. No
+  # metal, donor atoms or geometry.
+  - name: ligand_ecfp
+    parts:
+      - kind: table_file
+        file: /dais/u/wedigs/tmc_polymerization_dataset/datasets/ir_luminescence/outputs/benchmarks/ligand_ecfp.csv
         file_key_column: complex_id
   # A reference without any structure information: the solvent the labels were
   # measured in, the charge and the size.
