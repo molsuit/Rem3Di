@@ -55,7 +55,26 @@ SMILES = [
 ]
 
 
-def _architecture(update_pair: bool, featurizer_directory: Path) -> dict:
+#: Experiment 22, arm B on the test model: the learned chiral embedding as
+#: encoder input and frozen pseudoscalars in the denoising target. Layer 0,
+#: because the last layer of MACE-OFF medium carries no vectors.
+STEREO_PREPROCESSING = {
+    "pseudoscalars": True,
+    "pseudoscalar_dimension": 4,
+    "chiral_embedding_dimension": 4,
+    "mace_layer_indices": [0],
+    "frozen_pseudoscalar_target_config": {
+        "kind": "frozen_triple_product",
+        "dimension": 6,
+    },
+}
+
+
+def _architecture(
+    update_pair: bool,
+    featurizer_directory: Path,
+    embedding_preprocess: dict | None = None,
+) -> dict:
     attention = {
         "num_heads": 2,
         "dim_feedforward": 32,
@@ -70,7 +89,8 @@ def _architecture(update_pair: bool, featurizer_directory: Path) -> dict:
             "dtype": "float32",
             "enable_cueq": False,
         },
-        "embedding_preprocess_config": {
+        "embedding_preprocess_config": embedding_preprocess
+        or {
             "pseudoscalars": False,
             "pseudoscalar_dimension": 0,
             "chiral_embedding_dimension": 0,
@@ -104,6 +124,7 @@ def _write_configs(
     *,
     epochs: int,
     update_pair: bool = True,
+    embedding_preprocess: dict | None = None,
 ) -> Path:
     dataset = write_small_dataset(
         tmp_path,
@@ -115,7 +136,9 @@ def _write_configs(
     )
     architecture_path = tmp_path / "architecture_config.yaml"
     architecture_path.write_text(
-        yaml.safe_dump(_architecture(update_pair, featurizer_directory))
+        yaml.safe_dump(
+            _architecture(update_pair, featurizer_directory, embedding_preprocess)
+        )
     )
     training_path = tmp_path / "training_config.yaml"
     training_path.write_text(
@@ -276,6 +299,45 @@ def test_the_script_trains_checkpoints_and_resumes(
     assert not torch.allclose(
         torch.from_numpy(embedded[0]), torch.from_numpy(embedded[1])
     )
+
+
+def test_the_script_trains_with_a_frozen_pseudoscalar_target(
+    tmp_path: Path, monkeypatch, load_script, mace_off_featurizer_directory: Path
+) -> None:
+    run_directory = tmp_path / "runs" / "smoke"
+    training_config = _write_configs(
+        tmp_path,
+        mace_off_featurizer_directory,
+        epochs=1,
+        embedding_preprocess=STEREO_PREPROCESSING,
+    )
+    _run_script(load_script, training_config, monkeypatch)
+
+    (record,) = read_yaml(run_directory / "training_losses.yaml")
+    for name in (
+        "denoising_val_loss",
+        "invariant_denoising_val_loss",
+        "pseudoscalar_denoising_val_loss",
+        "pseudoscalar_descriptor_gap",
+    ):
+        assert math.isfinite(record[name]), name
+    assert 0.2 < record["pseudoscalar_denoising_val_loss"] < 1.5
+
+    # The target's mixtures and scale travel with the checkpoint.
+    preprocessor_state = torch.load(
+        run_directory / ATOMIC_PREPROCESSOR_FILENAME, weights_only=True
+    )
+    assert bool(preprocessor_state["frozen_pseudoscalars.statistics_set"])
+    assert preprocessor_state["frozen_pseudoscalars.root_mean_square"].ne(1.0).any()
+
+    # The exported model does not need the target and still embeds molecules.
+    calculator = RemediCalculator.load(
+        run_directory / EXPORTED_MODEL_DIRECTORY,
+        InferenceSettings(device="cpu", compile=False, loader_workers=0),
+    )
+    embedded = calculator.embed_atoms([embed_frame("CCO"), embed_frame("c1ccccc1")])
+    assert embedded.shape == (2, 8)
+    assert torch.isfinite(torch.from_numpy(embedded)).all()
 
 
 def test_a_non_finite_step_stops_the_run_before_any_state_is_saved(

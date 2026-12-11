@@ -17,6 +17,12 @@ The loss is the mean squared error of the decoder output against
 ``(target - skip * noised) / output_scale``. A decoder that outputs zero (its
 initialisation) scores 1.0: the best a per-channel linear denoiser can do on
 unit-variance data. Anything below 1.0 is structure the model has learned.
+
+With a frozen pseudoscalar target (``PreprocessedSample.frozen_pseudoscalars``)
+the target is the invariants followed by those pseudoscalars, noised and
+denoised in the same way. The loss is the mean over all target channels; the
+invariant and the pseudoscalar channels are also reported on their own, so the
+invariant part stays comparable with a run that has no pseudoscalar target.
 """
 
 from dataclasses import dataclass
@@ -120,6 +126,24 @@ class DenoisingStepResult:
     descriptor (rolled by one in the batch); None unless asked for or with a
     single molecule. Its excess over ``denoising_loss`` is what the descriptor
     contributes."""
+    invariant_denoising_loss: torch.Tensor | None = None
+    """The loss over the invariant channels alone; None without a frozen
+    pseudoscalar target (it then equals ``denoising_loss``)."""
+    pseudoscalar_denoising_loss: torch.Tensor | None = None
+    """The loss over the frozen pseudoscalar channels alone; None without them."""
+    shuffled_pseudoscalar_loss: torch.Tensor | None = None
+    """``pseudoscalar_denoising_loss`` with the neighbour's descriptor. Its
+    excess over the matched loss is the handedness the decoder takes from the
+    descriptor."""
+
+
+@dataclass(frozen=True)
+class _Losses:
+    """One decoder pass: the loss over all target channels and over its parts."""
+
+    total: torch.Tensor
+    invariant: torch.Tensor | None
+    pseudoscalar: torch.Tensor | None
 
 
 def denoising_step(
@@ -154,6 +178,13 @@ def denoising_step(
     ):
         raise ValueError("the preprocessor returned no pair or geometric encoding")
     target = preprocessed.normalized_invariants.detach()
+    invariant_dimension = target.shape[-1]
+    has_pseudoscalar_target = preprocessed.frozen_pseudoscalars is not None
+    if preprocessed.frozen_pseudoscalars is not None:
+        target = torch.cat(
+            (target, preprocessed.frozen_pseudoscalars.detach().to(target.dtype)),
+            dim=-1,
+        )
 
     noise_level = noise.sample(
         target.shape[0], device=target.device, generator=generator
@@ -176,23 +207,35 @@ def denoising_step(
     decoder_target = (target - skip_scale * noised) / output_scale
     real_atoms = ~padding_mask
 
-    def loss_with(descriptor: MolecularDescriptor) -> torch.Tensor:
+    def losses_with(descriptor: MolecularDescriptor) -> _Losses:
         decoder_output = decoder(noised_sample, descriptor, noise_level)
         squared_error = (decoder_output - decoder_target).square()
         squared_error = squared_error * real_atoms[:, :, None]
-        return squared_error.sum() / (real_atoms.sum() * target.shape[-1])
+        total = squared_error.sum() / (real_atoms.sum() * target.shape[-1])
+        if not has_pseudoscalar_target:
+            return _Losses(total=total, invariant=None, pseudoscalar=None)
+        channel_error = squared_error.sum(dim=(0, 1)) / real_atoms.sum()
+        return _Losses(
+            total=total,
+            invariant=channel_error[:invariant_dimension].mean(),
+            pseudoscalar=channel_error[invariant_dimension:].mean(),
+        )
 
-    shuffled_descriptor_loss = None
+    shuffled = None
     if with_shuffled_descriptor and molecular_descriptor.batch_size > 1:
-        shuffled_descriptor_loss = loss_with(
+        shuffled = losses_with(
             MolecularDescriptor(
                 tokens=torch.roll(molecular_descriptor.tokens, shifts=1, dims=0)
             )
         )
+    matched = losses_with(molecular_descriptor)
     return DenoisingStepResult(
-        denoising_loss=loss_with(molecular_descriptor),
+        denoising_loss=matched.total,
         molecular_descriptor=molecular_descriptor,
         atom_count=atom_count,
         noise_level=noise_level,
-        shuffled_descriptor_loss=shuffled_descriptor_loss,
+        shuffled_descriptor_loss=None if shuffled is None else shuffled.total,
+        invariant_denoising_loss=matched.invariant,
+        pseudoscalar_denoising_loss=matched.pseudoscalar,
+        shuffled_pseudoscalar_loss=None if shuffled is None else shuffled.pseudoscalar,
     )

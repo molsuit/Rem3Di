@@ -53,6 +53,8 @@ FEATURIZER_DIRECTORY = "featurizer"
 _ENCODER = "encoder"
 _ATOMIC_PREPROCESSOR = "atomic_preprocessor"
 _GEOMETRIC_PREPROCESSOR = "geometric_preprocessor"
+#: Hashed into the identity only when set (see :func:`model_identity`).
+_FROZEN_PSEUDOSCALAR_TARGET_KEY = "frozen_pseudoscalar_target_config"
 
 
 class DescriptorShape(StrictBaseModel):
@@ -147,9 +149,15 @@ def model_identity(
     architecture: ExportedArchitecture, weights_sha256: str, featurizer: str
 ) -> str:
     """sha256 over what decides the descriptor of an exported model."""
+    dumped = architecture.model_dump(mode="json")
+    # A field added after models were exported must not change their identity:
+    # an absent frozen pseudoscalar target is left out, as before the field.
+    preprocessing = dumped["embedding_preprocess_config"]
+    if preprocessing.get(_FROZEN_PSEUDOSCALAR_TARGET_KEY) is None:
+        preprocessing.pop(_FROZEN_PSEUDOSCALAR_TARGET_KEY, None)
     content = {
         "format_version": FORMAT_VERSION,
-        "architecture": architecture.model_dump(mode="json"),
+        "architecture": dumped,
         "weights": weights_sha256,
         "featurizer": featurizer,
     }

@@ -355,6 +355,14 @@ def main():  # noqa: C901 - one training loop
                 statistics.atom_count,
                 statistics.constant_channel_count,
             )
+            if statistics.pseudoscalar_root_mean_square is not None:
+                logger.info(
+                    "Frozen pseudoscalar root mean square: min %.3g, median %.3g, "
+                    "max %.3g",
+                    statistics.pseudoscalar_root_mean_square.min().item(),
+                    statistics.pseudoscalar_root_mean_square.median().item(),
+                    statistics.pseudoscalar_root_mean_square.max().item(),
+                )
 
         if compile_cfg.enabled:
             encoder = torch.compile(encoder, dynamic=True)

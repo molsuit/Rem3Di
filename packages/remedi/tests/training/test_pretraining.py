@@ -385,3 +385,96 @@ def test_the_step_needs_positions_and_a_complete_preprocessing() -> None:
             decoder=_Decoder(),
             noise=LogNormalNoiseLevelConfig(),
         )
+
+
+PSEUDOSCALAR_DIMENSION = 2
+
+
+class _PseudoscalarPreprocessor(_Preprocessor):
+    """Adds a frozen pseudoscalar target of two channels to the invariants."""
+
+    def forward(self, sample: Sample) -> PreprocessedSample:
+        preprocessed = super().forward(sample)
+        pseudoscalars = torch.full((2, 3, PSEUDOSCALAR_DIMENSION), 0.5)
+        preprocessed.frozen_pseudoscalars = pseudoscalars.masked_fill(
+            PADDING_MASK[:, :, None], 0.0
+        )
+        return preprocessed
+
+
+class _WideDecoder(nn.Module):
+    """Outputs the full target width and leans on the descriptor."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        width = TARGET_DIMENSION + PSEUDOSCALAR_DIMENSION
+        self.linear = nn.Linear(width, width)
+        self.from_descriptor = nn.Linear(TARGET_DIMENSION, width)
+        self.received: PreprocessedSample | None = None
+
+    def forward(
+        self,
+        sample: PreprocessedSample,
+        descriptor: MolecularDescriptor,
+        noise_level: torch.Tensor,
+    ) -> torch.Tensor:
+        assert sample.preprocessed_atomic_embeddings is not None
+        self.received = sample
+        return self.linear(
+            sample.preprocessed_atomic_embeddings
+        ) + self.from_descriptor(descriptor.tokens)
+
+
+def _pseudoscalar_step(with_shuffled_descriptor: bool = False):
+    torch.manual_seed(0)
+    decoder = _WideDecoder()
+    result = denoising_step(
+        Sample(atomic_positions=torch.zeros(5, 3)),
+        preprocessor=_PseudoscalarPreprocessor(),
+        encoder=_Encoder(),
+        decoder=decoder,
+        noise=LogNormalNoiseLevelConfig(),
+        generator=torch.Generator().manual_seed(3),
+        with_shuffled_descriptor=with_shuffled_descriptor,
+    )
+    return result, decoder
+
+
+def test_the_pseudoscalar_target_is_appended_and_noised() -> None:
+    result, decoder = _pseudoscalar_step()
+    assert decoder.received is not None
+    noised = decoder.received.preprocessed_atomic_embeddings
+    assert noised is not None
+    assert noised.shape == (2, 3, TARGET_DIMENSION + PSEUDOSCALAR_DIMENSION)
+    # Padding stays zero in the pseudoscalar channels too.
+    assert torch.equal(noised[1, 2], torch.zeros(noised.shape[-1]))
+    assert result.pseudoscalar_denoising_loss is not None
+    assert result.invariant_denoising_loss is not None
+
+
+def test_the_loss_is_the_channel_weighted_mean_of_its_two_parts() -> None:
+    result, _ = _pseudoscalar_step()
+    assert result.invariant_denoising_loss is not None
+    assert result.pseudoscalar_denoising_loss is not None
+    width = TARGET_DIMENSION + PSEUDOSCALAR_DIMENSION
+    combined = (
+        TARGET_DIMENSION * result.invariant_denoising_loss
+        + PSEUDOSCALAR_DIMENSION * result.pseudoscalar_denoising_loss
+    ) / width
+    torch.testing.assert_close(result.denoising_loss, combined)
+
+
+def test_the_shuffled_pass_reports_the_pseudoscalar_part() -> None:
+    result, _ = _pseudoscalar_step(with_shuffled_descriptor=True)
+    assert result.shuffled_pseudoscalar_loss is not None
+    assert result.pseudoscalar_denoising_loss is not None
+    assert not torch.equal(
+        result.shuffled_pseudoscalar_loss, result.pseudoscalar_denoising_loss
+    )
+
+
+def test_no_parts_are_reported_without_a_pseudoscalar_target() -> None:
+    result = _step()
+    assert result.invariant_denoising_loss is None
+    assert result.pseudoscalar_denoising_loss is None
+    assert result.shuffled_pseudoscalar_loss is None

@@ -22,6 +22,7 @@ class _AtomicPreprocessor(nn.Module):
     def __init__(self, normalization: nn.Module) -> None:
         super().__init__()
         self.invariant_normalization = normalization
+        self.frozen_pseudoscalars: nn.Module | None = None
 
 
 class _Preprocessor(nn.Module):
@@ -115,3 +116,62 @@ def test_statistics_need_atoms_and_finite_values() -> None:
     broken = [Sample(atomic_positions=torch.full((4, DIMENSION), float("nan")))]
     with pytest.raises(ValueError, match="not finite"):
         estimate_invariant_statistics(_Preprocessor(), broken, "cpu")
+
+
+class _FrozenPseudoscalars(nn.Module):
+    def __init__(self) -> None:
+        super().__init__()
+        self.root_mean_square: torch.Tensor | None = None
+
+    def set_statistics(self, root_mean_square: torch.Tensor) -> None:
+        self.root_mean_square = root_mean_square
+
+
+class _PseudoscalarAtomicPreprocessor(_AtomicPreprocessor):
+    """The invariants are the features; the pseudoscalars twice their first two."""
+
+    def __init__(self) -> None:
+        super().__init__(PrecomputedInvariantNormalization(DIMENSION))
+        self.frozen_pseudoscalars = _FrozenPseudoscalars()
+
+    def select_invariants(self, features: torch.Tensor) -> torch.Tensor:
+        return features
+
+    def unscaled_frozen_pseudoscalars(self, features: torch.Tensor) -> torch.Tensor:
+        return 2.0 * features[:, :2]
+
+
+class _PseudoscalarPreprocessor(nn.Module):
+    def __init__(self) -> None:
+        super().__init__()
+        self.atomic_preprocessor = _PseudoscalarAtomicPreprocessor()
+        self.feature_passes = 0
+
+    def atom_features(self, sample: Sample) -> torch.Tensor:
+        self.feature_passes += 1
+        assert sample.atomic_positions is not None
+        return sample.atomic_positions
+
+
+def test_the_pseudoscalar_scale_is_estimated_in_the_same_pass() -> None:
+    batches = _batches()
+    preprocessor = _PseudoscalarPreprocessor()
+    statistics = ensure_invariant_statistics(
+        preprocessor, batches, max_batches=4, device="cpu"
+    )
+    atoms = torch.cat([batch.atomic_positions for batch in batches]).double()
+
+    assert statistics is not None
+    assert preprocessor.feature_passes == 4  # one MACE pass per batch
+    torch.testing.assert_close(statistics.mean, atoms.mean(dim=0))
+    expected = (2.0 * atoms[:, :2]).square().mean(dim=0).sqrt()
+    assert statistics.pseudoscalar_root_mean_square is not None
+    torch.testing.assert_close(statistics.pseudoscalar_root_mean_square, expected)
+    stored = preprocessor.atomic_preprocessor.frozen_pseudoscalars.root_mean_square
+    assert stored is not None
+    torch.testing.assert_close(stored, expected)
+
+
+def test_no_pseudoscalar_scale_without_the_target() -> None:
+    statistics = estimate_invariant_statistics(_Preprocessor(), _batches(), "cpu")
+    assert statistics.pseudoscalar_root_mean_square is None

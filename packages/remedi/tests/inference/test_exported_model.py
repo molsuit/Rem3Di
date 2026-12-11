@@ -3,6 +3,8 @@ a changed directory is refused."""
 
 from __future__ import annotations
 
+import hashlib
+import json
 import shutil
 from pathlib import Path
 
@@ -21,6 +23,7 @@ from remedi.inference.exported_model import (
     FEATURIZER_DIRECTORY,
     MODEL_FILENAME,
     WEIGHTS_FILENAME,
+    model_identity,
 )
 from remedi_testing import TrainingRun, write_training_run
 
@@ -54,6 +57,38 @@ def test_the_built_model_has_no_training_state(exported: ExportedModel) -> None:
     model = exported.build(torch.device("cpu"))
     assert not model.training
     assert not any(parameter.requires_grad for parameter in model.parameters())
+
+
+def test_an_absent_frozen_pseudoscalar_target_leaves_the_identity_unchanged(
+    exported: ExportedModel,
+) -> None:
+    """Models exported before the field existed keep their identity; a model
+    trained with the target is another model."""
+    architecture = exported.spec.architecture
+    assert (
+        architecture.embedding_preprocess_config.frozen_pseudoscalar_target_config
+        is None
+    )
+    dumped = architecture.model_dump(mode="json")
+    del dumped["embedding_preprocess_config"]["frozen_pseudoscalar_target_config"]
+    content = {
+        "format_version": 1,
+        "architecture": dumped,
+        "weights": "weights",
+        "featurizer": "featurizer",
+    }
+    before_the_field = hashlib.sha256(
+        json.dumps(content, sort_keys=True).encode()
+    ).hexdigest()
+    assert model_identity(architecture, "weights", "featurizer") == before_the_field
+
+    data = architecture.model_dump(mode="json")
+    data["embedding_preprocess_config"]["frozen_pseudoscalar_target_config"] = {
+        "kind": "frozen_triple_product",
+        "dimension": 4,
+    }
+    with_target = type(architecture).model_validate(data)
+    assert model_identity(with_target, "weights", "featurizer") != before_the_field
 
 
 def test_changed_weights_are_refused(exported: ExportedModel, tmp_path: Path) -> None:

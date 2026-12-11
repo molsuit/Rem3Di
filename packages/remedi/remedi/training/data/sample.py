@@ -183,5 +183,8 @@ class PreprocessedSample:
     pair_mask: torch.Tensor | None = None
     pair_distance_matrix: torch.Tensor | None = None
     chiral_embeddings: torch.Tensor | None = None
+    # Fixed pseudoscalars of the l=1 channels (B, N, K): the part of the
+    # denoising target that flips sign under reflection. None unless configured.
+    frozen_pseudoscalars: torch.Tensor | None = None
     # (B, N) atomic numbers, 0 at padding.
     atomic_numbers: torch.Tensor | None = None

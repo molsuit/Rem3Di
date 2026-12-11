@@ -22,7 +22,11 @@ from torch import nn
 from torch.utils.data import DataLoader
 
 from remedi.configuration.training_config import NoiseLevelConfig
-from remedi.training.pretraining import denoising_step, descriptor_statistics
+from remedi.training.pretraining import (
+    DenoisingStepResult,
+    denoising_step,
+    descriptor_statistics,
+)
 
 
 @dataclass(frozen=True)
@@ -51,6 +55,14 @@ class ValidationResult:
     shuffled_descriptor_loss: float | None
     descriptor_gap: float | None
     descriptor_statistics: dict[str, float] = field(default_factory=dict)
+    invariant_denoising_loss: float | None = None
+    """The loss over the invariant channels alone; None without a frozen
+    pseudoscalar target. Comparable with ``denoising_loss`` of a run without one."""
+    pseudoscalar_denoising_loss: float | None = None
+    """The loss over the frozen pseudoscalar channels; None without them."""
+    pseudoscalar_descriptor_gap: float | None = None
+    """Shuffled minus matched pseudoscalar loss: the handedness the decoder
+    takes from the descriptor."""
 
     def metrics(self) -> dict[str, float]:
         """The flat metric dictionary the telemetry logs."""
@@ -69,12 +81,59 @@ class ValidationResult:
             )
         if self.descriptor_gap is not None:
             metrics["descriptor_gap"] = self.descriptor_gap
+        if self.invariant_denoising_loss is not None:
+            metrics["invariant_denoising_val_loss"] = self.invariant_denoising_loss
+        if self.pseudoscalar_denoising_loss is not None:
+            metrics["pseudoscalar_denoising_val_loss"] = (
+                self.pseudoscalar_denoising_loss
+            )
+        if self.pseudoscalar_descriptor_gap is not None:
+            metrics["pseudoscalar_descriptor_gap"] = self.pseudoscalar_descriptor_gap
         metrics.update(self.descriptor_statistics)
         return metrics
 
 
 def _mean(total: torch.Tensor, count: int) -> float:
     return (total / count).item() if count else float("nan")
+
+
+class _TargetPartTotals:
+    """Sums the invariant and pseudoscalar parts of the loss over the batches of
+    a run with a frozen pseudoscalar target; every batch weighs the same."""
+
+    def __init__(self, device: str | torch.device) -> None:
+        self._invariant = torch.zeros((), device=device)
+        self._pseudoscalar = torch.zeros((), device=device)
+        self._batches = 0
+        self._gap = torch.zeros((), device=device)
+        self._gap_batches = 0
+
+    def add(self, step: DenoisingStepResult) -> None:
+        if (
+            step.invariant_denoising_loss is None
+            or step.pseudoscalar_denoising_loss is None
+        ):
+            return
+        self._invariant += step.invariant_denoising_loss
+        self._pseudoscalar += step.pseudoscalar_denoising_loss
+        self._batches += 1
+        if step.shuffled_pseudoscalar_loss is not None:
+            self._gap += (
+                step.shuffled_pseudoscalar_loss - step.pseudoscalar_denoising_loss
+            )
+            self._gap_batches += 1
+
+    @property
+    def invariant_denoising_loss(self) -> float | None:
+        return _mean(self._invariant, self._batches) if self._batches else None
+
+    @property
+    def pseudoscalar_denoising_loss(self) -> float | None:
+        return _mean(self._pseudoscalar, self._batches) if self._batches else None
+
+    @property
+    def pseudoscalar_descriptor_gap(self) -> float | None:
+        return _mean(self._gap, self._gap_batches) if self._gap_batches else None
 
 
 def run_validation(
@@ -111,6 +170,7 @@ def run_validation(
     total_shuffled = torch.zeros((), device=device)
     total_matching_real = torch.zeros((), device=device)
     total_shuffled_batches = 0
+    target_parts = _TargetPartTotals(device)
     descriptors: list[torch.Tensor] = []
 
     with torch.no_grad():
@@ -144,6 +204,7 @@ def run_validation(
                     component_shuffled += step.shuffled_descriptor_loss
                     total_matching_real += step.denoising_loss.detach()
                     component_shuffled_batches += 1
+                target_parts.add(step)
                 if with_descriptor_statistics:
                     descriptors.append(step.molecular_descriptor.flat.cpu())
 
@@ -200,4 +261,7 @@ def run_validation(
             else None
         ),
         descriptor_statistics=statistics,
+        invariant_denoising_loss=target_parts.invariant_denoising_loss,
+        pseudoscalar_denoising_loss=target_parts.pseudoscalar_denoising_loss,
+        pseudoscalar_descriptor_gap=target_parts.pseudoscalar_descriptor_gap,
     )
