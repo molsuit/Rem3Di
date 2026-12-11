@@ -400,6 +400,7 @@ def dataset_spec(source: StructureSource) -> DatasetSpec:
         geometry_origin="source",
         labels=source.labels(),
         extra_columns=["source_key", *source.extra_columns()],
+        evaluation=source.evaluation(),
         source_kind=source.kind,
     )
 
@@ -410,6 +411,14 @@ def assemble_table(
     """The dataset table from the shard tables: ids, then the declared columns."""
     spec = dataset_spec(source)
     combined = pd.concat(shard_tables, ignore_index=True)
+    split_columns = source.split_columns(combined)
+    if list(split_columns) != spec.split_columns():
+        raise ValueError(
+            f"{source.dataset_id}: the source wrote the split columns "
+            f"{list(split_columns)} but declares {spec.split_columns()}"
+        )
+    for column, values in split_columns.items():
+        combined[column] = values
     table = pd.DataFrame({"structure_id": np.arange(len(combined), dtype=np.int64)})
     if spec.smiles:
         identity = identity_from_canonical(

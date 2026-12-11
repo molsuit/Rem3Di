@@ -21,4 +21,4 @@ sources:
   # complexes (all intact, converged ranked conformers; the activity stays in
   # the benchmark). Raw file: tmc_polymerization_dataset git 34e8dec.
   - kind: tmc_polymerization_conformers
-    conformers: /dais/u/wedigs/tmc_polymerization_dataset/outputs/templating/full/relaxed.extxyz
+    conformers: /dais/u/wedigs/tmc_polymerization_dataset/datasets/polymerization/outputs/templating/full/relaxed.extxyz

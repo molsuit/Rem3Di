@@ -1,0 +1,29 @@
+# The TMC polymerization activity benchmark (TMC_POLYMERIZATION_BENCHMARK_DESIGN.md):
+# one structure per complex (the rank-0 template conformer), the activity label,
+# the family and condition columns, and three families of 5 x 3 k-fold split columns
+# (within family, unseen family, random).
+# Step 1 of 4; the other configs in this directory follow in this order:
+#   uv run --no-sync python scripts/dataset_creation/prepare_structures.py \
+#       --config configs/dataset_creation/tmc_polymerization/prepare_benchmark.yaml
+#   uv run --no-sync python scripts/dataset_creation/write_template_conformer_store.py \
+#       --config configs/dataset_creation/tmc_polymerization/conformer_store.yaml
+#   uv run --no-sync python scripts/dataset_creation/write_conformer_ensemble_datasets.py \
+#       --config configs/dataset_creation/tmc_polymerization/conformer_ensembles.yaml
+#   uv run --no-sync python scripts/evaluation/write_table_descriptors.py \
+#       --config configs/dataset_creation/tmc_polymerization/table_descriptors.yaml
+# Raw files: tmc_polymerization_dataset git 27d6af5 (the extxyz files are not in
+# its git; their sha256 goes into provenance.yaml).
+output_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/datasets
+work_root: /dais/fs/scratch/wedigs/remedi/pretraining_work/tmc_polymerization_benchmark
+settings:
+  shard_size: 1000
+  workers: 4
+sources:
+  - kind: tmc_polymerization
+    structures: /dais/u/wedigs/tmc_polymerization_dataset/datasets/polymerization/outputs/benchmarks/rank0.extxyz
+    labels_file: /dais/u/wedigs/tmc_polymerization_dataset/datasets/polymerization/outputs/benchmarks/labels.csv
+    folds:
+      fold_count: 5
+      repeats: 3
+      valid_fraction: 0.15
+      seed: 0

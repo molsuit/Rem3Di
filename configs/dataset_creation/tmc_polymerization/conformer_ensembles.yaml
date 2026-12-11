@@ -1,0 +1,16 @@
+# Step 3: the benchmark with one row per conformer of every complex
+# (CONFORMER_ENSEMBLES_DESIGN.md section 3; see prepare_benchmark.yaml).
+source_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/datasets
+conformer_directory: /dais/fs/scratch/wedigs/remedi/conformers/tmc_polymerization/store
+rows_file: /dais/fs/scratch/wedigs/remedi/conformers/tmc_polymerization/rows.parquet
+output_root: /dais/fs/scratch/wedigs/remedi/benchmark_data_ensembles/datasets
+description: >-
+  Template conformers of the tmc_polymerization_dataset repository: every
+  coordination isomer enumerated, embedded by distance geometry and relaxed with
+  MACE-POLAR-1-M; kept when the ligand graph stayed intact and the relaxation
+  converged. The reference member is the benchmark structure (the lowest kept
+  conformer). Relative energies are the potential's gas-phase energies.
+  Duplicate conformers are not removed.
+workers: 8
+dataset_ids:
+- tmc_polymerization

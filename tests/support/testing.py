@@ -438,3 +438,165 @@ def load_script_module(path: Path) -> ModuleType:
     sys.modules[path.stem] = module
     specification.loader.exec_module(module)
     return module
+
+
+def write_tmc_polymerization_raw_files(directory: Path) -> tuple[Path, Path, Path]:
+    """A tiny copy of the ``tmc_polymerization_dataset`` benchmark files.
+
+    Twelve complexes in four ligand families (``S1`` .. ``S4``, three each); the
+    first two members of a family share their reaction conditions. Every
+    complex has three ranked conformers, of which the last one lost its ligand
+    graph. Returns ``(rank0.extxyz, labels.csv, relaxed.extxyz)``.
+    """
+    from ase.io import write
+
+    directory.mkdir(parents=True, exist_ok=True)
+    rank0_frames, relaxed_frames, label_rows = [], [], []
+    for complex_id in range(1, 13):
+        family = (complex_id - 1) // 3 + 1
+        member = (complex_id - 1) % 3
+        for rank in range(3):
+            frame = Atoms(
+                "FeCH",
+                positions=[
+                    [0.0, 0.0, 0.0],
+                    [1.9 + 0.01 * complex_id + 0.02 * rank, 0.0, 0.0],
+                    [-1.6, 0.0, 0.0],
+                ],
+            )
+            frame.info.update(
+                {
+                    "candidate_id": f"tmc{complex_id:04d}.octahedral#1.{rank}",
+                    "complex_id": complex_id,
+                    "rank": rank,
+                    "charge": 0,
+                    "spin": 4,
+                    "intact": int(rank < 2),
+                    "converged": 1,
+                    "isomer": "octahedral#1",
+                    "relaxed_as": "octahedral#1",
+                    "dE_meV": 100.0 * rank,
+                    "E_final_eV": -100.0 + 0.1 * rank,
+                }
+            )
+            relaxed_frames.append(frame)
+            if rank == 0:
+                best = frame.copy()
+                best.info = {
+                    "complex_id": complex_id,
+                    "structure_id": f"tmc{complex_id:04d}.template_mlip.0",
+                    "charge": 0,
+                    "spin_multiplicity": 4,
+                }
+                rank0_frames.append(best)
+        label_rows.append(
+            {
+                "complex_id": complex_id,
+                "scheme_id": f"S{family}",
+                "category": "" if family == 1 else "A",
+                "metal": "Fe",
+                "activity_1e7_g_per_mol_h": 0.01 * complex_id * family,
+                "co_catalyst_canonical": "MAO",
+                "Al_M_ratio": 1000.0 if member < 2 else 2000.0,
+                "T_C": 30.0,
+                "P_atm": 10.0,
+                "t_min": 30.0,
+                "n_atoms": 3,
+            }
+        )
+    rank0, labels, relaxed = (
+        directory / "rank0.extxyz",
+        directory / "labels.csv",
+        directory / "relaxed.extxyz",
+    )
+    write(rank0, rank0_frames, format="extxyz")
+    write(relaxed, relaxed_frames, format="extxyz")
+    pd.DataFrame(label_rows).to_csv(labels, index=False)
+    return rank0, labels, relaxed
+
+
+def write_ir_luminescence_raw_files(directory: Path) -> tuple[Path, Path, Path]:
+    """A tiny copy of the ``ir_luminescence`` benchmark files.
+
+    Twelve complexes with four ancillary ligands (``L1`` .. ``L4``, three
+    complexes each) from four articles that cut across the ligands (complex
+    ``i`` is from article ``(i - 1) % 4``). Quantum yields are missing for
+    complexes 2 and 5, lifetimes for 3, 5 and 9. Every complex has three ranked
+    conformers, of which the last one lost its ligand graph. Complex 1 was
+    built in two binding-mode variants: the chosen ``ir0001_1`` (ranks 0, 2
+    and 3) and ``ir0001_2`` (rank 1, with another atom order, as a different
+    bonding pattern may have). Returns ``(rank0.extxyz, labels.csv,
+    relaxed.extxyz)``.
+    """
+    from ase.io import write
+
+    directory.mkdir(parents=True, exist_ok=True)
+    rank0_frames, relaxed_frames, label_rows = [], [], []
+    for complex_id in range(1, 13):
+        chosen_task = (
+            f"ir{complex_id:04d}_1" if complex_id == 1 else f"ir{complex_id:04d}"
+        )
+        conformer_count = 4 if complex_id == 1 else 3
+        for rank in range(conformer_count):
+            other_variant = complex_id == 1 and rank == 1
+            task_id = "ir0001_2" if other_variant else chosen_task
+            frame = Atoms(
+                "IrHC" if other_variant else "IrCH",
+                positions=[
+                    [0.0, 0.0, 0.0],
+                    [2.0 + 0.01 * complex_id + 0.02 * rank, 0.0, 0.0],
+                    [-1.6, 0.0, 0.0],
+                ],
+            )
+            intact = rank < conformer_count - 1
+            frame.info.update(
+                {
+                    "candidate_id": f"{task_id}.octahedral#1.{rank}",
+                    "complex_id": complex_id,
+                    "task_id": task_id,
+                    "rank": rank,
+                    "charge": 1,
+                    "spin": 1,
+                    "intact": int(intact),
+                    "converged": 1,
+                    "isomer": "octahedral#1",
+                    "relaxed_as": "octahedral#1",
+                    "dE_meV": 100.0 * rank,
+                    "E_final_eV": -100.0 + 0.1 * rank,
+                }
+            )
+            relaxed_frames.append(frame)
+            if rank == 0:
+                rank0_frames.append(frame.copy())
+        ligand = (complex_id - 1) // 3 + 1
+        label_rows.append(
+            {
+                "complex_id": complex_id,
+                "solvent": "CH2Cl2" if complex_id % 2 else "CH3CN",
+                "emission_wavelength_nm": 500.0 + 10.0 * complex_id,
+                "quantum_yield": np.nan if complex_id in (2, 5) else 0.05 * complex_id,
+                "log10_lifetime_microseconds": (
+                    np.nan if complex_id in (3, 5, 9) else 0.1 * complex_id - 0.5
+                ),
+                "atmosphere_not_stated": int(complex_id == 4),
+                "first_doi": f"10.1000/article{(complex_id - 1) % 4}",
+                "charge": 1,
+                "atom_count": 3,
+                "cyclometalating_ligands": "[c-]1ccccc1-c1ccccn1.[c-]1ccccc1-c1ccccn1",
+                "ancillary_ligand": f"L{ligand}",
+                "binding_mode_ranked": int(complex_id == 1),
+                "binding_mode_gap_ev": 0.1 if complex_id == 1 else np.nan,
+                "binding_mode_uncertain": int(complex_id == 1),
+                "task_id": chosen_task,
+                "candidate_id": f"{chosen_task}.octahedral#1.0",
+            }
+        )
+    rank0, labels, relaxed = (
+        directory / "rank0.extxyz",
+        directory / "labels.csv",
+        directory / "relaxed.extxyz",
+    )
+    write(rank0, rank0_frames, format="extxyz")
+    write(relaxed, relaxed_frames, format="extxyz")
+    pd.DataFrame(label_rows).to_csv(labels, index=False)
+    return rank0, labels, relaxed

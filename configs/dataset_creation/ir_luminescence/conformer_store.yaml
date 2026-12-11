@@ -1,0 +1,10 @@
+# Step 2: every intact, converged template conformer of the benchmark complexes
+# as the conformer store that step 3 reads (see prepare_benchmark.yaml). 57
+# complexes were built in several binding modes (different bonding patterns, not
+# conformers); only the conformers of the mode the benchmark chose (its task_id)
+# enter the store.
+dataset: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/datasets/ir_luminescence
+conformers: /dais/u/wedigs/tmc_polymerization_dataset/datasets/ir_luminescence/outputs/templating/full/relaxed.extxyz
+conformer_directory: /dais/fs/scratch/wedigs/remedi/conformers/ir_luminescence/store
+rows_file: /dais/fs/scratch/wedigs/remedi/conformers/ir_luminescence/rows.parquet
+variant_column: task_id
