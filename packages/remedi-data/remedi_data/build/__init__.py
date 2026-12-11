@@ -7,8 +7,9 @@ conformers, then verifies every dataset
 turns a bundle's rows into one row per structure;
 :func:`write_conformer_ensemble_datasets` writes a dataset again with one row
 per conformer of every molecule;
-:func:`write_tmc_polymerization_conformer_store` writes the conformers it reads
-for the TMC polymerization benchmark.
+:func:`write_template_conformer_store` writes the conformers it reads for the
+benchmarks built from template conformers (TMC polymerization, iridium
+luminescence).
 """
 
 from remedi_data.build.build import (
@@ -37,10 +38,10 @@ from remedi_data.build.expansion import (
     ExpandedDataset,
     expand_to_structures,
 )
-from remedi_data.build.tmc_polymerization_conformers import (
-    TmcPolymerizationConformerStoreConfig,
-    TmcPolymerizationConformerStoreSummary,
-    write_tmc_polymerization_conformer_store,
+from remedi_data.build.template_conformer_store import (
+    TemplateConformerStoreConfig,
+    TemplateConformerStoreSummary,
+    write_template_conformer_store,
 )
 from remedi_data.build.write import write_dataset
 
@@ -59,8 +60,8 @@ __all__ = [
     "ConformerStore",
     "DatasetBuildConfig",
     "ExpandedDataset",
-    "TmcPolymerizationConformerStoreConfig",
-    "TmcPolymerizationConformerStoreSummary",
+    "TemplateConformerStoreConfig",
+    "TemplateConformerStoreSummary",
     "VerifyDatasetTask",
     "build_datasets",
     "embed_bundle",
@@ -68,5 +69,5 @@ __all__ = [
     "expand_to_structures",
     "write_conformer_ensemble_datasets",
     "write_dataset",
-    "write_tmc_polymerization_conformer_store",
+    "write_template_conformer_store",
 ]

@@ -21,7 +21,7 @@ from remedi.embedding.pipeline import EmbedAndEvaluateConfig
 from remedi_data.build import (
     ConformerEnsembleDatasetsConfig,
     DatasetBuildConfig,
-    TmcPolymerizationConformerStoreConfig,
+    TemplateConformerStoreConfig,
 )
 from remedi_data.preparation.structures import StructurePreparationConfig
 from remedi_data.selection import SelectionBatchConfig
@@ -50,7 +50,7 @@ SHIPPED_CONFIG_MODELS: list[tuple[str, Any]] = [
     ),
     (
         "dataset_creation/tmc_polymerization/conformer_store.yaml",
-        TmcPolymerizationConformerStoreConfig,
+        TemplateConformerStoreConfig,
     ),
     (
         "dataset_creation/tmc_polymerization/conformer_ensembles.yaml",

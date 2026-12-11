@@ -12,9 +12,9 @@ from ase.io import iread, write
 
 from remedi_data.build import (
     ConformerEnsembleDatasetsConfig,
-    TmcPolymerizationConformerStoreConfig,
+    TemplateConformerStoreConfig,
     write_conformer_ensemble_datasets,
-    write_tmc_polymerization_conformer_store,
+    write_template_conformer_store,
 )
 from remedi_data.chemistry.k_fold_splits import KFoldSettings
 from remedi_data.format import read_bundle
@@ -98,13 +98,13 @@ def test_labels_with_a_missing_condition_are_refused(tmp_path: Path) -> None:
 
 def test_the_conformer_store_gives_an_ensemble_dataset(tmp_path: Path) -> None:
     dataset, relaxed = _prepare_benchmark(tmp_path)
-    store_config = TmcPolymerizationConformerStoreConfig(
+    store_config = TemplateConformerStoreConfig(
         dataset=dataset,
         conformers=relaxed,
         conformer_directory=tmp_path / "store",
         rows_file=tmp_path / "rows.parquet",
     )
-    summary = write_tmc_polymerization_conformer_store(store_config)
+    summary = write_template_conformer_store(store_config)
     assert summary.complexes == 12
     assert summary.conformers == 24
     assert summary.dropped_not_intact == 12
@@ -141,8 +141,8 @@ def test_a_reference_conformer_of_another_run_is_refused(tmp_path: Path) -> None
     frames[0].positions[1, 0] += 0.05
     write(relaxed, frames, format="extxyz")
     with pytest.raises(ValueError, match="complex 1: the rank-0 conformer"):
-        write_tmc_polymerization_conformer_store(
-            TmcPolymerizationConformerStoreConfig(
+        write_template_conformer_store(
+            TemplateConformerStoreConfig(
                 dataset=dataset,
                 conformers=relaxed,
                 conformer_directory=tmp_path / "store",

@@ -5,7 +5,7 @@
 # Step 1 of 4; the other configs in this directory follow in this order:
 #   uv run --no-sync python scripts/dataset_creation/prepare_structures.py \
 #       --config configs/dataset_creation/tmc_polymerization/prepare_benchmark.yaml
-#   uv run --no-sync python scripts/dataset_creation/write_tmc_polymerization_conformer_store.py \
+#   uv run --no-sync python scripts/dataset_creation/write_template_conformer_store.py \
 #       --config configs/dataset_creation/tmc_polymerization/conformer_store.yaml
 #   uv run --no-sync python scripts/dataset_creation/write_conformer_ensemble_datasets.py \
 #       --config configs/dataset_creation/tmc_polymerization/conformer_ensembles.yaml
