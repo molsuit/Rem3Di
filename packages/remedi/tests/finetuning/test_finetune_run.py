@@ -413,3 +413,16 @@ def test_a_collapsed_starting_model_is_refused(
     with pytest.raises(CollapsedDescriptorError, match="median"):
         run_dataset(config, "two_targets", device="cpu")
     assert not list((config.output_root / "two_targets" / "predictions").glob("*.npz"))
+
+
+def test_a_compiled_run_without_the_featurizer_kernels_is_refused(
+    tmp_path: Path, training_run: TrainingRun, eval_root: Path, starting: StartingModel
+) -> None:
+    """``compile`` needs cuequivariance's kernels (a CUDA device): on the CPU the
+    run stops before any fit, not after an untraceable featurizer graph."""
+    config = _config(training_run, eval_root, tmp_path, "compiled_arm", LORA)
+    config.compile = True
+
+    with pytest.raises(ValueError, match="kernels"):
+        run_dataset(config, "two_targets", device="cpu", starting=starting)
+    assert not list((config.output_root / "two_targets" / "predictions").glob("*.npz"))

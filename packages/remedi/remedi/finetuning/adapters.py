@@ -33,7 +33,6 @@ from remedi.model.pair_encoder import TransformerPairEncoder
 from remedi.model.pooling import AttnPool, MeanPool, PMAAggregator
 from remedi.model.remedi_model import REM3DIModel
 
-
 _PMA_LINEARS = ("W_Q", "W_K", "W_V", "W_O")
 
 

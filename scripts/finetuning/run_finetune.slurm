@@ -33,6 +33,10 @@ export MKL_NUM_THREADS=1
 # The MACE foundation models are full pickles.
 export TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1
 
+# torch.compile (compile: true in the config) needs a newer gcc than the system's.
+module load gcc/15
+export CXX="$(which g++)"
+
 nvidia-smi --query-gpu=name,driver_version --format=csv,noheader
 git -C "$PWD" log --oneline -1
 uv run --no-sync python scripts/finetuning/run_finetune.py \

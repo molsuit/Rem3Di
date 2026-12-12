@@ -34,7 +34,12 @@ from remedi.finetuning.loop import (
     check_descriptor_spread,
     fit_unit,
 )
-from remedi.finetuning.model import StartingModel, fit_model, load_starting_model
+from remedi.finetuning.model import (
+    StartingModel,
+    compile_featurizer,
+    fit_model,
+    load_starting_model,
+)
 from remedi.finetuning.tasks import (
     TARGET_MEAN,
     TARGET_STANDARD_DEVIATION,
@@ -43,6 +48,7 @@ from remedi.finetuning.tasks import (
     supervised_units,
     unit_folds,
 )
+from remedi.inference.calculator import compiled_graph_count
 from remedi.training.data.training_dataset import (
     TrainingMoleculeDataset,
     make_supervised_getitem,
@@ -182,7 +188,14 @@ def _fit_split(
         np.random.seed(seed)
         folds = unit_folds(benchmark, unit, partition)
         objective = UnitObjective(benchmark, unit, folds.train).to(device)
-        fit = fit_model(starting, config.adaptation, config.head, unit.output_width)
+        fit = fit_model(
+            starting,
+            config.adaptation,
+            config.head,
+            unit.output_width,
+            compile_encoder=config.compile,
+        )
+        graphs_before = compiled_graph_count()
         if fit.census is not None:
             logger.info(
                 "%s: %d adapters, %d of %d encoder parameters trained (%.2f %%)",
@@ -214,6 +227,13 @@ def _fit_split(
                 device=device,
                 telemetry=telemetry,
                 description=description,
+            )
+        if config.compile:
+            logger.info(
+                "%s: %d graphs compiled in %.0f s of fit",
+                description,
+                compiled_graph_count() - graphs_before,
+                result.seconds,
             )
         if config.save_trained_state:
             _save_trained_state(
@@ -278,7 +298,8 @@ def run_dataset(
 
     Raises:
         ValueError: if ``dataset_id`` is not one of the config's datasets, the
-            dataset is a conformer ensemble, a fold has no label of a unit, the
+            dataset is a conformer ensemble, ``compile`` is set without
+            cuequivariance's kernels (no CUDA device), a fold has no label of a unit, the
             run directory belongs to another config, or the adapters do not fit
             the architecture.
         FileNotFoundError: if the dataset or the starting model is missing.
@@ -335,6 +356,8 @@ def run_dataset(
 
     if starting is None:
         starting = load_starting_model(config.model, device, config.seed)
+    if config.compile:
+        compile_featurizer(starting)
     # Every sample carries its structure id as the "target": the labels are
     # looked up from it on the device, and predictions keep their structure.
     dataset = TrainingMoleculeDataset(

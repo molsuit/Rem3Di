@@ -80,6 +80,7 @@ def test_a_finetune_config_refuses_what_would_break_a_run() -> None:
         identity(data={**base["data"], "dataset_ids": ["second"]})
         == config.learner_identity()
     )
+    assert identity(compile=True) == config.learner_identity()
     assert identity(seed=1) != config.learner_identity()
     assert (
         identity(adaptation={**base["adaptation"], "rank": 4})

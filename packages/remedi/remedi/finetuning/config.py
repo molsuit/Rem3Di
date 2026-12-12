@@ -168,6 +168,9 @@ class FinetuneConfig(StrictBaseModel):
     #: Keep each fit's trained state (adapters, head, target statistics) under
     #: ``adapters/``. For ``kind: full`` that is the whole encoder per fit.
     save_trained_state: bool = True
+    #: Run the MACE featurizer and every fit's encoder through ``torch.compile``
+    #: (needs a CUDA device with cuequivariance's kernels, and gcc 15).
+    compile: bool = False
 
     _name_is_usable = field_validator("name")(_checked_name)
 
@@ -198,6 +201,7 @@ class FinetuneConfig(StrictBaseModel):
                 "model": True,
                 "output_root": True,
                 "save_trained_state": True,
+                "compile": True,
                 "data": {
                     "eval_root": True,
                     "dataset_ids": True,

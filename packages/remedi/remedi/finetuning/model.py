@@ -10,6 +10,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+from collections.abc import Callable
 from dataclasses import dataclass
 from itertools import pairwise
 
@@ -39,11 +40,15 @@ from remedi.model.checkpoint import (
     checkpoint_identity,
     load_encoder_model,
 )
+from remedi.model.molecular_descriptor import MolecularDescriptor
 from remedi.model.preprocessing.preprocessing import PreprocessorWithAtomicEmbedding
 from remedi.model.regression_models import FullyConnectedBlock
 from remedi.model.remedi_model import REM3DIModel
 from remedi.training.data.sample import Sample
 from remedi.training.optimization import ParameterGroups, parameter_groups
+
+#: Graphs torch keeps per compiled function, as in pretraining.
+DYNAMO_CACHE_SIZE_LIMIT = 16
 
 
 @dataclass(frozen=True)
@@ -99,6 +104,18 @@ def load_starting_model(
     )
 
 
+def compile_featurizer(starting: StartingModel) -> None:
+    """Run the starting model's frozen MACE featurizer, which every fit shares,
+    through ``torch.compile`` from now on.
+
+    Raises:
+        ValueError: without cuequivariance's kernels (no CUDA device, or
+            ``MaceConfig.enable_cueq`` off).
+    """
+    torch._dynamo.config.cache_size_limit = DYNAMO_CACHE_SIZE_LIMIT
+    starting.model.preprocessor.mace_featurizer.compile_features()
+
+
 def build_head(
     config: HeadConfig, input_dimension: int, output_width: int
 ) -> nn.Module:
@@ -124,13 +141,28 @@ def build_head(
 class SupervisedModel(nn.Module):
     """An encoder model and one head on its flat molecular descriptor."""
 
+    #: The encoder, or its ``torch.compile`` wrapper.
+    _encode: Callable[..., MolecularDescriptor]
+
     def __init__(self, encoder_model: REM3DIModel, head: nn.Module):
         super().__init__()
         self.encoder_model = encoder_model
         self.head = head
+        self._set_encode(encoder_model.encoder)
+
+    def _set_encode(self, encode: Callable[..., MolecularDescriptor]) -> None:
+        # Outside the module registry: a compiled wrapper is a module that holds
+        # the encoder again, and the parameters stay registered once.
+        object.__setattr__(self, "_encode", encode)
+
+    def compile_encoder(self) -> None:
+        """Run the encoder through ``torch.compile`` from now on (dynamic
+        shapes). The wrapper shares the encoder's parameters; the graphs are
+        built on the first training and the first evaluation batch."""
+        self._set_encode(torch.compile(self.encoder_model.encoder, dynamic=True))
 
     def descriptor(self, sample: Sample) -> torch.Tensor:
-        return self.encoder_model(sample).molecular_descriptor.flat
+        return self._encode(self.encoder_model.preprocessor(sample)).flat
 
     def forward(self, sample: Sample) -> torch.Tensor:
         return self.head(self.descriptor(sample))
@@ -179,10 +211,13 @@ def fit_model(
     adaptation: AdaptationConfig,
     head_config: HeadConfig,
     output_width: int,
+    *,
+    compile_encoder: bool = False,
 ) -> FitModel:
     """A fresh model for one fit: copies of the starting model's encoder and
     preprocessors around its shared, frozen MACE featurizer, the adaptation
-    applied, and a newly initialised head (seed torch first).
+    applied, and a newly initialised head (seed torch first). With
+    ``compile_encoder`` the adapted encoder runs through ``torch.compile``.
 
     Raises:
         ValueError, TypeError: from :func:`apply_lora`, if the adapters do not
@@ -241,8 +276,11 @@ def fit_model(
         encoder_groups = parameter_groups(trained)
     elif not isinstance(adaptation, HeadOnlyAdaptationConfig):
         raise TypeError(f"unknown adaptation {type(adaptation).__name__}")
+    model = SupervisedModel(encoder_model, head)
+    if compile_encoder:
+        model.compile_encoder()
     return FitModel(
-        model=SupervisedModel(encoder_model, head),
+        model=model,
         encoder_groups=encoder_groups,
         head_groups=parameter_groups([head]),
         head_only_epochs=head_only_epochs,
