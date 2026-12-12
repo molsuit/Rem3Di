@@ -1,0 +1,415 @@
+"""Fine-tuning end to end on the CPU, from a tiny training-run checkpoint on
+MACE-OFF23 medium (exported).
+
+Twelve molecules, two split columns: every adaptation trains what it names and
+nothing else, its predictions belong to the benchmark and are scored by
+``remedi_eval``, a second call skips the finished split columns, and the run
+directories of a config (one per dataset) are compared as one arm.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+import torch
+from safetensors.torch import load_file
+
+from remedi.finetuning.config import FinetuneConfig
+from remedi.finetuning.loop import CollapsedDescriptorError
+from remedi.finetuning.model import StartingModel, fit_model, load_starting_model
+from remedi.finetuning.run import (
+    ADAPTERS_DIRECTORY,
+    FINETUNE_CONFIG_FILENAME,
+    FITS_FILENAME,
+    run_dataset,
+)
+from remedi.model.checkpoint import (
+    ENCODER_FILENAME,
+    checkpoint_identity,
+    load_encoder_model,
+)
+from remedi_data.format import EvalMetric, LabelColumn, TaskType
+from remedi_eval.aggregate import BootstrapConfig, ComparisonConfig, run_comparison
+from remedi_eval.predictions import check_predictions, read_predictions
+from remedi_eval.protocol import load_benchmark
+from remedi_testing import TrainingRun, write_training_run
+from testing import write_small_dataset
+
+# Each test builds the MACE featurizer: tens of seconds on the CPU.
+pytestmark = pytest.mark.slow
+
+SMILES = [
+    "CCO",
+    "c1ccccc1",
+    "CC(=O)O",
+    "CCN",
+    "OC",
+    "CC",
+    "CCC",
+    "CCCC",
+    "CCCCC",
+    "CCCCCC",
+    "CCCCCCC",
+    "CCCCCCCC",
+]
+SPLIT = ["train"] * 6 + ["valid"] * 3 + ["test"] * 3
+# The same test fold as ``SPLIT``: the arm comparison pairs split columns on it.
+OTHER_SPLIT = ["valid"] * 3 + ["train"] * 6 + ["test"] * 3
+SPLIT_COLUMNS = ["split__seed1", "split__seed2"]
+#: Structure 7 (validation fold of the first split) has no ``second`` label.
+UNLABELLED_STRUCTURE = 7
+LORA = {"kind": "lora", "rank": 2, "alpha": 4.0, "dropout": 0.1}
+
+
+@pytest.fixture(scope="module")
+def training_run(tmp_path_factory, mace_off_featurizer_directory: Path) -> TrainingRun:
+    return write_training_run(
+        tmp_path_factory.mktemp("training") / "run", mace_off_featurizer_directory
+    )
+
+
+@pytest.fixture(scope="module")
+def eval_root(tmp_path_factory) -> Path:
+    root = tmp_path_factory.mktemp("datasets")
+    splits = dict(zip(SPLIT_COLUMNS, (SPLIT, OTHER_SPLIT), strict=True))
+    heavy_atoms = np.array([smiles.count("C") + smiles.count("c") for smiles in SMILES])
+    regression = np.column_stack([heavy_atoms, -0.5 * heavy_atoms]).astype(float)
+    regression[UNLABELLED_STRUCTURE, 1] = np.nan
+    write_small_dataset(
+        root,
+        dataset_id="two_targets",
+        labels=[
+            LabelColumn(name="first", task_type=TaskType.regression),
+            LabelColumn(name="second", task_type=TaskType.regression),
+        ],
+        metrics=[EvalMetric.mae],
+        targets=regression,
+        smiles=SMILES,
+        splits=splits,
+    )
+    multilabel = np.column_stack(
+        [np.arange(len(SMILES)) % 2, (np.arange(len(SMILES)) // 2) % 2]
+    ).astype(float)
+    multilabel[UNLABELLED_STRUCTURE, 1] = np.nan
+    write_small_dataset(
+        root,
+        dataset_id="two_labels",
+        labels=[
+            LabelColumn(name="odd", task_type=TaskType.classification),
+            LabelColumn(name="pair", task_type=TaskType.classification),
+        ],
+        metrics=[EvalMetric.macro_auroc],
+        targets=multilabel,
+        smiles=SMILES,
+        splits=splits,
+    )
+    return root
+
+
+@pytest.fixture(scope="module")
+def starting(training_run: TrainingRun, eval_root: Path) -> StartingModel:
+    """The pretrained starting model, loaded once: building the featurizer
+    takes tens of seconds, and no fit changes the starting model."""
+    config = _config(training_run, eval_root, Path("unused"), "unused", LORA)
+    return load_starting_model(config.model, "cpu", config.seed)
+
+
+def _config(
+    training_run: TrainingRun,
+    eval_root: Path,
+    output_root: Path,
+    name: str,
+    adaptation: dict,
+    *,
+    encoder_weights: str = "pretrained",
+    epochs: int = 2,
+) -> FinetuneConfig:
+    return FinetuneConfig.model_validate(
+        {
+            "name": name,
+            "model": {
+                "kind": "training_run",
+                "name": "tiny",
+                "directory": str(training_run.directory),
+                "encoder_weights": encoder_weights,
+            },
+            "adaptation": adaptation,
+            "head": {"hidden_dimensions": [8], "dropout": 0.0},
+            "data": {
+                "eval_root": str(eval_root),
+                "dataset_ids": ["two_targets", "two_labels"],
+                "split_columns": SPLIT_COLUMNS,
+                "dataloader": {
+                    "batch_sampling": {
+                        "kind": "bucket_batch",
+                        "max_atoms_per_batch": 60,
+                        "max_batch_size": 4,
+                    },
+                    "num_workers": 0,
+                },
+            },
+            "optimisation": {
+                "epochs": epochs,
+                "learning_rate": 1e-2,
+                "head_learning_rate": 1e-2,
+                "weight_decay": 1e-3,
+                "early_stopping_patience": 5,
+            },
+            "seed": 3,
+            "output_root": str(output_root / name),
+        }
+    )
+
+
+def _state(model: torch.nn.Module) -> dict[str, torch.Tensor]:
+    return {name: value.detach().clone() for name, value in model.state_dict().items()}
+
+
+@pytest.mark.parametrize(
+    ("kind", "adaptation"),
+    [("head_only", {"kind": "head_only"}), ("lora", LORA), ("full", {"kind": "full"})],
+)
+def test_a_run_writes_scored_predictions_of_what_it_trained(
+    tmp_path: Path,
+    training_run: TrainingRun,
+    eval_root: Path,
+    starting: StartingModel,
+    kind: str,
+    adaptation: dict,
+) -> None:
+    config = _config(training_run, eval_root, tmp_path, f"arm_{kind}", adaptation)
+    pretrained = _state(training_run.model)
+
+    results = run_dataset(config, "two_targets", device="cpu", starting=starting)
+
+    run_directory = config.output_root / "two_targets"
+    benchmark = load_benchmark(eval_root / "two_targets")
+    # One row per split column and target column, on the benchmark's metric.
+    assert len(results) == 4
+    assert set(results["metric_name"]) == {EvalMetric.mae.value}
+    assert set(results["learner_name"]) == {f"arm_{kind}"}
+    assert set(results["descriptor_name"]) == {"tiny"}
+    assert np.isfinite(results["metric_value"]).all()
+
+    files = sorted((run_directory / "predictions").glob("*.npz"))
+    assert len(files) == 2
+    for index, path in enumerate(files):
+        predictions = read_predictions(path)
+        check_predictions(predictions, benchmark)
+        metadata = predictions.metadata
+        assert metadata.learner_kind == f"finetune_{kind}"
+        assert metadata.seed == 3 + index
+        assert metadata.target_columns == ["first", "second"]
+        # Every structure of the two folds is predicted, labelled or not.
+        assert predictions.y_pred.shape == (6, 2)
+        assert np.isfinite(predictions.y_pred).all()
+    assert not (run_directory / "partial_predictions").exists() or not list(
+        (run_directory / "partial_predictions").iterdir()
+    )
+
+    fits = pd.read_csv(run_directory / FITS_FILENAME)
+    assert len(fits) == 4
+    assert fits["epochs_run"].tolist() == [2] * 4
+    # The second target has one label less in the first split's validation fold.
+    first_split = fits[fits["split_column"] == "split__seed1"].set_index("unit")
+    assert first_split.loc["first", "n_valid"] == 3
+    assert first_split.loc["second", "n_valid"] == 2
+    assert (run_directory / "split__seed1" / "first" / "training_losses.yaml").is_file()
+    assert (run_directory / FINETUNE_CONFIG_FILENAME).is_file()
+
+    state = load_file(
+        run_directory / ADAPTERS_DIRECTORY / "split__seed1" / "second.safetensors"
+    )
+    trained = {name for name in state if not name.startswith("target_")}
+    adapter_keys = {name for name in trained if "lora_" in name}
+    encoder_keys = {name for name in trained if name.startswith("encoder_model.")}
+    assert {name for name in trained if name.startswith("head.")}
+    if kind == "head_only":
+        assert not encoder_keys
+    elif kind == "lora":
+        assert adapter_keys
+        # The adapters and the pooling's learned seeds, nothing else.
+        assert encoder_keys - adapter_keys == {"encoder_model.encoder.aggregator.seeds"}
+    else:
+        assert not adapter_keys
+        assert any(".preprocessor.atomic_preprocessor." in name for name in trained)
+        assert any(".preprocessor.geometric_preprocessor." in name for name in trained)
+        assert fits["trained_parameter_count"].iloc[0] > 5000
+    assert float(state["target_standard_deviation"]) > 0
+
+    # The starting model is never trained: every fit works on its own copy.
+    for name, value in _state(starting.model).items():
+        torch.testing.assert_close(value, pretrained[name])
+    assert not any(parameter.requires_grad for parameter in starting.model.parameters())
+
+
+def test_a_second_call_skips_the_finished_split_columns(
+    tmp_path: Path, training_run: TrainingRun, eval_root: Path, starting: StartingModel
+) -> None:
+    config = _config(training_run, eval_root, tmp_path, "resumed", LORA)
+    one_split = config.model_copy(deep=True)
+    one_split.data.split_columns = SPLIT_COLUMNS[:1]
+
+    run_dataset(one_split, "two_labels", device="cpu", starting=starting)
+    run_directory = config.output_root / "two_labels"
+    (first_file,) = (run_directory / "predictions").glob("*.npz")
+    written = first_file.stat().st_mtime_ns
+
+    results = run_dataset(config, "two_labels", device="cpu", starting=starting)
+
+    assert first_file.stat().st_mtime_ns == written
+    assert len(list((run_directory / "predictions").glob("*.npz"))) == 2
+    # A multilabel benchmark is one fit per split column, scored once.
+    assert len(results) == 2 and set(results["metric_name"]) == {
+        EvalMetric.macro_auroc.value
+    }
+    fits = pd.read_csv(run_directory / FITS_FILENAME)
+    assert fits["unit"].tolist() == ["all_targets", "all_targets"]
+    assert fits["split_column"].tolist() == SPLIT_COLUMNS
+    probabilities = read_predictions(first_file).y_pred
+    assert probabilities.shape == (6, 2)
+    assert ((probabilities > 0) & (probabilities < 1)).all()
+
+    # Another fit must not write into the run directory of this one.
+    changed = config.model_copy(deep=True)
+    changed.optimisation.learning_rate = 1e-3
+    with pytest.raises(ValueError, match="another config"):
+        run_dataset(changed, "two_labels", device="cpu", starting=starting)
+    with pytest.raises(ValueError, match="not one of the config's datasets"):
+        run_dataset(config, "unknown", device="cpu")
+
+
+def test_the_runs_of_a_config_are_compared_as_one_arm(
+    tmp_path: Path, training_run: TrainingRun, eval_root: Path, starting: StartingModel
+) -> None:
+    """One run root per dataset, collected through a glob pattern."""
+    arms = {
+        "head": {"kind": "head_only"},
+        "lora": {**LORA, "head_only_epochs": 1},
+    }
+    for name, adaptation in arms.items():
+        config = _config(training_run, eval_root, tmp_path / "runs", name, adaptation)
+        for dataset_id in config.data.dataset_ids:
+            run_dataset(config, dataset_id, device="cpu", starting=starting)
+
+    result = run_comparison(
+        ComparisonConfig(
+            run_roots=[tmp_path / "runs" / "*" / "*"],
+            eval_root=eval_root,
+            output_root=tmp_path / "comparison",
+            bootstrap=BootstrapConfig(n_resamples=100),
+        )
+    )
+
+    assert result.failures == []
+    assert sorted(arm.label for arm in result.arms) == ["tiny + head", "tiny + lora"]
+    assert set(result.comparisons["dataset_id"]) == {"two_targets", "two_labels"}
+    # The adapters of the warm-up run joined after its head-only epoch.
+    losses = (
+        tmp_path / "runs" / "lora" / "two_labels" / "split__seed1" / "all_targets"
+    ) / "training_losses.yaml"
+    assert "encoder_trains: 0.0" in losses.read_text()
+    assert "encoder_trains: 1.0" in losses.read_text()
+
+
+def test_the_starting_model_is_the_training_runs_or_its_reinitialised_twin(
+    tmp_path: Path, training_run: TrainingRun, eval_root: Path, starting: StartingModel
+) -> None:
+    pretrained_config = _config(training_run, eval_root, tmp_path, "arm", LORA)
+    twin_config = _config(
+        training_run, eval_root, tmp_path, "twin", LORA, encoder_weights="reinitialised"
+    )
+    expected = _state(training_run.model)
+
+    pretrained = starting
+    twin = load_starting_model(twin_config.model, "cpu", seed=11)
+    other_twin = load_starting_model(twin_config.model, "cpu", seed=12)
+
+    for name, value in _state(pretrained.model).items():
+        torch.testing.assert_close(value, expected[name])
+    twin_state = _state(twin.model)
+    for name, value in twin_state.items():
+        if name.startswith("preprocessor."):
+            # The twin keeps the preprocessors and the normalisation statistics.
+            torch.testing.assert_close(value, expected[name])
+    encoder_weight = "encoder.layers.0.feed_forward.proj_in.weight"
+    assert not torch.equal(twin_state[encoder_weight], expected[encoder_weight])
+    assert not torch.equal(
+        _state(other_twin.model)[encoder_weight], twin_state[encoder_weight]
+    )
+    identities = {
+        pretrained.descriptor_identity,
+        twin.descriptor_identity,
+        other_twin.descriptor_identity,
+    }
+    assert len(identities) == 3
+    assert pretrained.descriptor_identity == checkpoint_identity(
+        training_run.directory, pretrained.architecture
+    )
+    assert not any(
+        parameter.requires_grad for parameter in pretrained.model.parameters()
+    )
+
+    # A fit's model shares the frozen featurizer and copies everything trained.
+    fit = fit_model(pretrained, pretrained_config.adaptation, pretrained_config.head, 1)
+    fitted = fit.model.encoder_model
+    assert (
+        fitted.preprocessor.mace_featurizer
+        is pretrained.model.preprocessor.mace_featurizer
+    )
+    assert fitted.encoder is not pretrained.model.encoder
+    assert fit.census is not None and fit.trains_encoder
+    fit.set_encoder_training(False)
+    assert not fitted.encoder.training and fit.model.head.training
+    assert not any(parameter.requires_grad for parameter in fit.encoder_groups.all)
+    fit.set_encoder_training(True)
+    assert fitted.encoder.training and not fitted.preprocessor.mace_featurizer.training
+
+
+def test_a_checkpoint_that_does_not_fit_its_architecture_is_refused(
+    tmp_path: Path, training_run: TrainingRun
+) -> None:
+    def copy_with_encoder(name: str, state: dict[str, torch.Tensor]) -> Path:
+        directory = tmp_path / name
+        directory.mkdir()
+        for path in training_run.directory.iterdir():
+            if path.name != ENCODER_FILENAME:
+                (directory / path.name).write_bytes(path.read_bytes())
+        torch.save(state, directory / ENCODER_FILENAME)
+        return directory
+
+    state = torch.load(training_run.directory / ENCODER_FILENAME, weights_only=True)
+    missing = dict(state)
+    del missing["input_projection.weight"]
+    with pytest.raises(RuntimeError, match=r"Missing key.*input_projection\.weight"):
+        load_encoder_model(copy_with_encoder("missing", missing), "cpu")
+    unexpected = {**state, "layers.0.surplus.weight": torch.zeros(2)}
+    with pytest.raises(RuntimeError, match=r"Unexpected key.*surplus"):
+        load_encoder_model(copy_with_encoder("unexpected", unexpected), "cpu")
+    with pytest.raises(FileNotFoundError, match="post_training_architecture"):
+        load_encoder_model(tmp_path / "nothing", "cpu")
+    with pytest.raises(ValueError, match="no part for the weight files"):
+        load_encoder_model(training_run.directory, "cpu", files=["decoder.pth"])
+
+
+def test_a_collapsed_starting_model_is_refused(
+    tmp_path: Path, training_run: TrainingRun, eval_root: Path
+) -> None:
+    """A descriptor that is the same for every molecule carries nothing to fit."""
+    directory = tmp_path / "collapsed"
+    directory.mkdir()
+    for path in training_run.directory.iterdir():
+        (directory / path.name).write_bytes(path.read_bytes())
+    state = torch.load(directory / ENCODER_FILENAME, weights_only=True)
+    # The pooled output of the PMA aggregator: seeds + W_O(...), nothing else.
+    state["aggregator.W_O.weight"] = torch.zeros_like(state["aggregator.W_O.weight"])
+    torch.save(state, directory / ENCODER_FILENAME)
+    config = _config(training_run, eval_root, tmp_path, "collapsed_arm", LORA)
+    config.model.directory = directory
+
+    with pytest.raises(CollapsedDescriptorError, match="median"):
+        run_dataset(config, "two_targets", device="cpu")
+    assert not list((config.output_root / "two_targets" / "predictions").glob("*.npz"))

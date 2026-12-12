@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from remedi.configuration.dataloader_config import (
     BucketBatchSamplingConfig,
     DataLoaderConfig,
@@ -17,6 +19,7 @@ from remedi.configuration.training_config import (
     ClassifierTrainingConfig,
     PretrainingConfig,
 )
+from remedi.finetuning.config import FinetuneConfig
 from remedi.training.data.mixture import (
     DatasetComponent,
     MoleculeFractionValidation,
@@ -172,3 +175,62 @@ def test_a_classifier_config_is_submitted_to_the_classifier_script(
     assert frozen.training_directory == Path(snapshot).parent
     assert frozen.split_columns == config.split_columns
     assert (REPOSITORY_ROOT / script).is_file()
+
+
+# ------------------------------------------------------------- fine-tuning
+
+submit_finetune = load_script_module(
+    REPOSITORY_ROOT / "scripts" / "finetuning" / "submit_finetune.py"
+)
+
+
+def _finetune_config(tmp_path: Path, learning_rate: float = 3e-4) -> Path:
+    config = FinetuneConfig.model_validate(
+        {
+            "name": "lora_rank_8",
+            "model": {"name": "tiny", "directory": str(tmp_path / "training_run")},
+            "adaptation": {"kind": "lora", "rank": 8, "alpha": 16.0},
+            "data": {
+                "eval_root": str(tmp_path / "datasets"),
+                "dataset_ids": ["first", "second", "third"],
+                "split_columns": ["split__seed1"],
+                "dataloader": {
+                    "batch_sampling": {"kind": "random_shuffle", "batch_size": 32}
+                },
+            },
+            "optimisation": {
+                "epochs": 4,
+                "learning_rate": learning_rate,
+                "head_learning_rate": 1e-3,
+                "weight_decay": 1e-3,
+                "early_stopping_patience": 2,
+            },
+            "output_root": str(tmp_path / "runs" / "lora_rank_8"),
+        }
+    )
+    path = tmp_path / f"lora_{learning_rate}.yaml"
+    write_model(path, config)
+    return path
+
+
+def test_a_finetune_config_is_snapshotted_and_submitted_as_one_unthrottled_array(
+    tmp_path: Path,
+) -> None:
+    snapshot, config = submit_finetune.snapshot_config(_finetune_config(tmp_path))
+
+    assert snapshot == tmp_path / "runs" / "lora_rank_8" / "submitted_config.yaml"
+    assert read_model(snapshot, type(config)) == config
+    command = submit_finetune.sbatch_command(
+        snapshot, config, "01:00:00", Path("/checkout")
+    )
+    # One task per dataset, no concurrency limit (no "%").
+    assert "--array=0-2" in command
+    assert "--chdir=/checkout" in command and "--time=01:00:00" in command
+    assert command[-2:] == ["scripts/finetuning/run_finetune.slurm", str(snapshot)]
+    script = (REPOSITORY_ROOT / command[-2]).read_text()
+    assert "--exclude=daisg301,daisg302" in script
+
+    # Submitting the same fit again is a resubmission; another fit is refused.
+    submit_finetune.snapshot_config(_finetune_config(tmp_path))
+    with pytest.raises(ValueError, match="another fit"):
+        submit_finetune.snapshot_config(_finetune_config(tmp_path, learning_rate=1e-3))

@@ -75,7 +75,7 @@ from remedi.training.telemetry import TrainingTelemetry
 from remedi_data.format import structures_identity
 from remedi_data.logging_setup import setup_logging
 from remedi_data.yaml_io import read_model, write_model
-from remedi_eval.benchmark.cells import score_predictions
+from remedi_eval.benchmark.cells import RUN_RESULTS_FILE_NAME, write_run_tables
 from remedi_eval.benchmark.losses import (
     FocalLoss,
     inverse_frequency_alpha,
@@ -89,12 +89,10 @@ from remedi_eval.benchmark.metrics import (
 )
 from remedi_eval.descriptors import producer_record
 from remedi_eval.predictions import (
-    INDEX_FILE_NAME,
     PREDICTIONS_DIRECTORY,
     CellPredictions,
     PredictedFold,
     PredictionsMetadata,
-    read_predictions,
 )
 from remedi_eval.protocol import (
     MISSING_CLASS,
@@ -106,7 +104,6 @@ from remedi_eval.protocol import (
 logger = logging.getLogger("remedi.classifier")
 device = "cuda" if torch.cuda.is_available() else "cpu"
 
-RESULTS_FILE_NAME = Path("benchmark") / "results.csv"
 #: The learner fields of a predictions file written by this script.
 END_TO_END = "end_to_end"
 
@@ -213,27 +210,6 @@ def predictions_metadata(
     )
 
 
-def write_run_tables(run_directory: Path, benchmark: Benchmark) -> pd.DataFrame:
-    """Rewrite ``predictions/index.csv`` and ``benchmark/results.csv`` from every
-    predictions file of the run; returns the results."""
-    index_rows = []
-    result_rows = []
-    for path in sorted((run_directory / PREDICTIONS_DIRECTORY).glob("*.npz")):
-        predictions = read_predictions(path)
-        index_rows.append(predictions.index_row())
-        result_rows.extend(
-            row.model_dump() for row in score_predictions(predictions, benchmark)
-        )
-    pd.DataFrame(index_rows).to_csv(
-        run_directory / PREDICTIONS_DIRECTORY / INDEX_FILE_NAME, index=False
-    )
-    results = pd.DataFrame(result_rows)
-    results_path = run_directory / RESULTS_FILE_NAME
-    results_path.parent.mkdir(parents=True, exist_ok=True)
-    results.to_csv(results_path, index=False)
-    return results
-
-
 def write_multiclass_report(
     run_directory: Path, predictions: CellPredictions, task: ClassificationTask
 ) -> None:
@@ -247,7 +223,7 @@ def write_multiclass_report(
         task.class_count,
         task.class_names,
     )
-    directory = run_directory / RESULTS_FILE_NAME.parent / task.split_column
+    directory = run_directory / RUN_RESULTS_FILE_NAME.parent / task.split_column
     directory.mkdir(parents=True, exist_ok=True)
     report.per_class.to_csv(directory / "per_class.csv", index=False)
     confusion = pd.DataFrame(report.confusion_matrix, columns=report.class_names)

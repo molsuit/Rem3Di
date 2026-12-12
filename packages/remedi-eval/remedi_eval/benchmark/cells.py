@@ -37,11 +37,14 @@ from remedi_eval.benchmark.metrics import (
 from remedi_eval.benchmark.pairwise import pair_ranking_accuracy
 from remedi_eval.descriptors.embeddings_file import ProducerRecord
 from remedi_eval.predictions import (
+    INDEX_FILE_NAME,
+    PREDICTIONS_DIRECTORY,
     CellPredictions,
     PredictedFold,
     PredictionsMetadata,
     check_predictions,
     learner_identity,
+    read_predictions,
 )
 from remedi_eval.protocol import Benchmark, ConformerGroups, Partition, TaskKind
 
@@ -485,6 +488,37 @@ def score_predictions(
             benchmark.targets(partition.valid)[:, columns],
         ),
     )
+
+
+#: Where a run keeps the scores of its predictions files.
+RUN_RESULTS_FILE_NAME = Path("benchmark") / "results.csv"
+
+
+def write_run_tables(run_directory: Path, benchmark: Benchmark) -> pd.DataFrame:
+    """Rewrite ``predictions/index.csv`` and ``benchmark/results.csv`` of a run
+    made outside the panel from every predictions file it holds, so that the
+    run is read like a panel run; returns the results.
+
+    Raises:
+        PredictionsError: if a predictions file does not belong to ``benchmark``.
+    """
+    run_directory = Path(run_directory)
+    index_rows = []
+    result_rows = []
+    for path in sorted((run_directory / PREDICTIONS_DIRECTORY).glob("*.npz")):
+        predictions = read_predictions(path)
+        index_rows.append(predictions.index_row())
+        result_rows.extend(
+            row.model_dump() for row in score_predictions(predictions, benchmark)
+        )
+    pd.DataFrame(index_rows).to_csv(
+        run_directory / PREDICTIONS_DIRECTORY / INDEX_FILE_NAME, index=False
+    )
+    results = pd.DataFrame(result_rows)
+    results_path = run_directory / RUN_RESULTS_FILE_NAME
+    results_path.parent.mkdir(parents=True, exist_ok=True)
+    results.to_csv(results_path, index=False)
+    return results
 
 
 def discover_benchmarks(root: Path) -> list[tuple[Path, DatasetSpec]]:

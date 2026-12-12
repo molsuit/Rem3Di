@@ -21,6 +21,7 @@ from remedi.configuration.training_config import (
     PretrainingConfig,
 )
 from remedi.embedding.pipeline import EmbedAndEvaluateConfig
+from remedi.finetuning.config import FinetuneConfig
 from remedi_data.build import (
     ConformerEnsembleDatasetsConfig,
     DatasetBuildConfig,
@@ -68,6 +69,7 @@ SHIPPED_CONFIG_MODELS: list[tuple[str, Any]] = [
     ("evaluation/*.yaml", EvalManifest),
     ("evaluation/*/baselines*.yaml", EvalManifest),
     ("evaluation/*/*.yaml", EmbedAndEvaluateConfig),
+    ("finetuning/*/*.yaml", FinetuneConfig),
     ("training/**/architecture_config.yaml", ArchitectureConfig),
     ("training/**/classifier_config.yaml", ClassifierTrainingConfig),
     ("training/**/*.yaml", PretrainingConfig),
