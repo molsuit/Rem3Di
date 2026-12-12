@@ -1,0 +1,42 @@
+# QM9-OR label positive_rotation_589nm_single_centre, ablation of ../../positive_rotation_589nm_single_centre/classifier_config.yaml:
+# the same training without the chiral (pseudoscalar) embedding.
+#   uv run python scripts/submit_job.py --kind classifier --group qm9or \
+#       configs/training/qm9or/no_chiral_embedding/positive_rotation_589nm_single_centre/classifier_config.yaml --time <limit>
+training_name: remedi_from_scratch_no_chiral_embedding
+run_group: qm9or_from_scratch_no_chiral_embedding
+dataset_path: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/datasets/qm9or
+label_column: positive_rotation_589nm_single_centre
+split_columns:
+- split__scaffold_seed0
+- split__scaffold_seed1
+- split__scaffold_seed2
+- split__scaffold_seed3
+- split__random_seed42
+- split__random_seed43
+- split__random_seed44
+- split__random_seed45
+classification:
+  focal_gamma: 0.0
+  class_balanced_alpha: false
+dataloader:
+  batch_sampling:
+    kind: bucket_batch
+    max_atoms_per_batch: 5250
+    max_batch_size: null
+  num_workers: 12
+  persistent_workers: true
+  pin_memory: true
+  prefetch_factor: 4
+epochs: 40
+learning_rate: 0.0003
+learning_rate_schedule:
+  kind: warm_up_cosine
+  warm_up_fraction: 0.05
+  final_learning_rate_fraction: 0.01
+max_grad_norm: 1.0
+model_config_path: configs/training/qm9or/no_chiral_embedding/architecture_config.yaml
+normalization_batches: 200
+output_base: /dais/fs/scratch/wedigs/remedi/training_runs/qm9or_from_scratch_no_chiral_embedding/positive_rotation_589nm_single_centre
+seed: 0
+wandb_active: false
+weight_decay: 0.001

@@ -1,0 +1,45 @@
+# QM9-OR ablation: the from-scratch model of ../architecture_config.yaml without
+# the chiral (pseudoscalar) embedding. The remaining inputs are the same for a
+# structure and its mirror image, so the expected test accuracy is exactly 0.5.
+kind: regression
+embedding_preprocess_config:
+  chiral_embedding_dimension: 32
+  gated: true
+  invariant_normalization_config:
+    kind: precomputed_normalization
+  mace_layer_indices:
+  - 1
+  pseudoscalar_dimension: 32
+  pseudoscalars: false
+encoder_config:
+  N_layers: 4
+  embedding_dimension: 256
+  attention_layer_config:
+    dim_feedforward: 1024
+    dropout: 0.1
+    update_pair: true
+    num_heads: 8
+global_aggregator_config:
+  aggregator_config:
+    kind: attention
+    attn_dropout: 0.1
+    head_dim: null
+    num_heads: 8
+  global_molecular_descriptor_dropout: 0.0
+  output_dim: 256
+mace_config:
+  device: cuda
+  dtype: float32
+  enable_cueq: true
+  model_path: /dais/fs/scratch/wedigs/remedi/featurizers/mace_polar_1_m
+positional_encoding_config:
+  N_radial_basis_functions: 64
+  basis_function_config:
+    kind: gaussian
+  d_projection: 64
+  distance_cutoff: 16.0
+regression_head_config:
+- task_name: qm9or
+  hidden_dimensions: [256, 128]
+  dropout: 0.1
+  n_classes: 2

@@ -16,7 +16,10 @@ import pytest
 
 from remedi.configuration.architecture_config import ArchitectureConfig
 from remedi.configuration.mace_config import MaceConfig
-from remedi.configuration.training_config import PretrainingConfig
+from remedi.configuration.training_config import (
+    ClassifierTrainingConfig,
+    PretrainingConfig,
+)
 from remedi.embedding.pipeline import EmbedAndEvaluateConfig
 from remedi_data.build import (
     ConformerEnsembleDatasetsConfig,
@@ -31,6 +34,7 @@ from remedi_eval.dataset_analysis.config import DatasetComparisonConfig
 from remedi_eval.dataset_analysis.molecule_clustering import (
     MoleculeClusteringBatchConfig,
 )
+from remedi_eval.descriptors.ohecc import OheccDescriptorConfig
 from remedi_eval.descriptors.table_descriptors import TableDescriptorsConfig
 from remedi_eval.framework import BenchmarkPanelConfig, EvalManifest
 from testing import load_script_module
@@ -54,6 +58,7 @@ SHIPPED_CONFIG_MODELS: list[tuple[str, Any]] = [
     ("dataset_creation/*/conformer_store.yaml", TemplateConformerStoreConfig),
     ("dataset_creation/*/conformer_ensembles.yaml", ConformerEnsembleDatasetsConfig),
     ("dataset_creation/*/table_descriptors.yaml", TableDescriptorsConfig),
+    ("dataset_creation/qm9or/ohecc_descriptor.yaml", OheccDescriptorConfig),
     ("dataset_creation/build_*.yaml", DatasetBuildConfig),
     ("dataset_creation/cluster_molecules.yaml", MoleculeClusteringBatchConfig),
     ("dataset_creation/dataset_comparison_*.yaml", DatasetComparisonConfig),
@@ -64,6 +69,7 @@ SHIPPED_CONFIG_MODELS: list[tuple[str, Any]] = [
     ("evaluation/*/baselines*.yaml", EvalManifest),
     ("evaluation/*/*.yaml", EmbedAndEvaluateConfig),
     ("training/**/architecture_config.yaml", ArchitectureConfig),
+    ("training/**/classifier_config.yaml", ClassifierTrainingConfig),
     ("training/**/*.yaml", PretrainingConfig),
 ]
 

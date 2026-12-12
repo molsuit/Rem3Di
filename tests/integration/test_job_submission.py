@@ -13,7 +13,10 @@ from remedi.configuration.dataloader_config import (
     BucketBatchSamplingConfig,
     DataLoaderConfig,
 )
-from remedi.configuration.training_config import PretrainingConfig
+from remedi.configuration.training_config import (
+    ClassifierTrainingConfig,
+    PretrainingConfig,
+)
 from remedi.training.data.mixture import (
     DatasetComponent,
     MoleculeFractionValidation,
@@ -22,9 +25,8 @@ from remedi.training.data.mixture import (
 from remedi_data.yaml_io import read_model, write_model
 from testing import load_script_module
 
-submit_job = load_script_module(
-    Path(__file__).resolve().parents[2] / "scripts" / "submit_job.py"
-)
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+submit_job = load_script_module(REPOSITORY_ROOT / "scripts" / "submit_job.py")
 
 
 def _write_training_config(
@@ -62,7 +64,7 @@ def test_snapshot_freezes_config_and_arch(tmp_path: Path) -> None:
         tmp_path, "run_a", output_base=output_base, dataset_path=tmp_path / "ds"
     )
 
-    snapshot, name = submit_job.snapshot_configs(cfg)
+    snapshot, name = submit_job.snapshot_configs(cfg, PretrainingConfig)
 
     assert name == "run_a"
     assert snapshot.exists()
@@ -125,3 +127,48 @@ def test_one_job_is_submitted_per_config(tmp_path: Path, monkeypatch) -> None:
     ]
     assert all(command[2] == "--time=02:00:00" for command in commands)
     assert all(command[3] == "scripts/pretrain.slurm" for command in commands)
+
+
+def test_a_classifier_config_is_submitted_to_the_classifier_script(
+    tmp_path: Path, monkeypatch
+) -> None:
+    architecture = tmp_path / "architecture.yaml"
+    architecture.write_text("# only copied, not parsed here\n")
+    config = ClassifierTrainingConfig(
+        training_name="sign",
+        dataloader=DataLoaderConfig(
+            batch_sampling=BucketBatchSamplingConfig(max_atoms_per_batch=5250),
+            num_workers=0,
+        ),
+        epochs=1,
+        learning_rate=3e-4,
+        weight_decay=1e-3,
+        dataset_path=tmp_path / "benchmark",
+        label_column="positive_rotation",
+        split_columns=["split__scaffold_seed0", "split__scaffold_seed1"],
+        model_config_path=architecture,
+        output_base=tmp_path / "runs",
+    )
+    config_path = tmp_path / "classifier_config.yaml"
+    write_model(config_path, config)
+    commands = []
+    monkeypatch.setattr(
+        submit_job.subprocess, "run", lambda command, **_: commands.append(command)
+    )
+    monkeypatch.setattr(
+        submit_job.sys,
+        "argv",
+        ["submit_job.py", str(config_path), "--kind", "classifier", "--group", "qm9or"],
+    )
+
+    submit_job.main()
+
+    ((_, job_name, script, snapshot),) = commands
+    assert (job_name, script) == (
+        "--job-name=qm9or_sign",
+        "scripts/train_classifier.slurm",
+    )
+    frozen = read_model(Path(snapshot), ClassifierTrainingConfig)
+    assert frozen.training_directory == Path(snapshot).parent
+    assert frozen.split_columns == config.split_columns
+    assert (REPOSITORY_ROOT / script).is_file()
