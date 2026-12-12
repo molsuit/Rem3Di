@@ -9,7 +9,8 @@
 #SBATCH --cpus-per-task=12
 #SBATCH --mem=200G
 #SBATCH --time=24:00:00
-#SBATCH --chdir=/dais/u/wedigs/descriptors/Rem3Di
+# No --chdir: the job runs in the directory it is submitted from, so submit from the
+# repository root of the checkout or worktree whose code should run.
 #SBATCH --output=/dais/fs/scratch/wedigs/remedi/logs/%x_%j.out
 #
 # One pretraining run on one H200 or B200 (whichever is free). Submit through

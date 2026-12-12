@@ -9,7 +9,8 @@
 #SBATCH --cpus-per-task=12
 #SBATCH --mem=120G
 #SBATCH --time=02:00:00
-#SBATCH --chdir=/dais/u/wedigs/descriptors/Rem3Di
+# No --chdir: the job runs in the directory it is submitted from, so submit from the
+# repository root of the checkout or worktree whose code should run.
 #SBATCH --output=/dais/fs/scratch/wedigs/remedi/logs/%x_%j.out
 #
 # Embed every dataset a manifest needs with one Rem3Di checkpoint, then run the

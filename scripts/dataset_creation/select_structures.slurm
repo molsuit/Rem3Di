@@ -11,7 +11,8 @@
 #SBATCH --mem=128G
 #SBATCH --time=01:00:00
 #SBATCH --output=/dais/fs/scratch/wedigs/remedi/logs/%x_%j.out
-#SBATCH --chdir=/dais/u/wedigs/descriptors/Rem3Di
+# No --chdir: the job runs in the directory it is submitted from, so submit from the
+# repository root of the checkout or worktree whose code should run.
 set -euo pipefail
 uv run --no-sync python scripts/dataset_creation/select_structures.py \
     --config configs/dataset_creation/select_structures.yaml
