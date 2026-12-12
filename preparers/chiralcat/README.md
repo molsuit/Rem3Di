@@ -79,22 +79,22 @@ Read the geometries with
 
 ## Current build
 
-**16,977 unique structures with explicit hydrogens**, deduplicated by canonical
+**16,968 unique structures with explicit hydrogens**, deduplicated by canonical
 isomeric SMILES with no label conflicts across sources:
 
 | class | count |
 |---------|-------:|
-| achiral | 10,000 |
+| achiral | 9,991 |
 | central | 6,361 |
 | axial | 522 |
 | helical | 37 |
 | planar | 57 |
 
-By geometry: 16,900 untouched, 49 repaired, 28 rebuilt with Architector. Every
+By geometry: 16,891 untouched, 49 repaired, 28 rebuilt with Architector. Every
 shipped structure is clash-free and every hydrogen sits within a bond length of
 a heavy atom.
 
-**851 rejected**, of which only 47 are broken:
+**860 rejected**, of which only 47 are broken:
 
 | stage | reason | count | disposition |
 |-------|--------|------:|-------------|
@@ -104,6 +104,7 @@ a heavy atom.
 | extract | `dropped_type` (`unknown`) | 18 | filtered |
 | repair | `dropped_duplicate` | 14 | filtered |
 | extract | `bad_geometry` | 13 | **broken** |
+| extract | `single_atom` | 9 | filtered |
 | extract | `correction_delete` | 6 | filtered |
 | extract | `dummy_atom` | 2 | **broken** |
 
