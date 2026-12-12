@@ -37,6 +37,23 @@ def require_unique(kind: str, names: Iterable[str]) -> None:
         raise ValueError(f"{kind} {repeated} occur more than once; give each its own")
 
 
+def require_file_name_parts(kind: str, names: Iterable[str]) -> None:
+    """Raise if a name that becomes part of a file name could leave its directory:
+    empty, ``.`` or ``..``, or holding a path separator.
+
+    Raises:
+        ValueError: naming ``kind`` and every such name, sorted.
+    """
+    unusable = sorted(
+        name for name in names if name in {"", ".", ".."} or "/" in name or "\\" in name
+    )
+    if unusable:
+        raise ValueError(
+            f"{kind} {unusable} cannot be part of a file name: no path separator, "
+            "and not empty, '.' or '..'"
+        )
+
+
 def config_identity(config: BaseModel, exclude: set[str] | None = None) -> str:
     """sha256 over the JSON of ``config`` without the fields in ``exclude``."""
     return hashlib.sha256(config.model_dump_json(exclude=exclude).encode()).hexdigest()

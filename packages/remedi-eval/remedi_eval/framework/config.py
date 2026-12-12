@@ -13,7 +13,11 @@ from typing import Annotated
 
 from pydantic import Field, model_validator
 
-from remedi_data.config_models import StrictModel
+from remedi_data.config_models import (
+    StrictModel,
+    require_file_name_parts,
+    require_unique,
+)
 from remedi_eval.descriptors import DescriptorConfig
 from remedi_eval.framework.tasks import BenchmarkPanelConfig
 
@@ -42,13 +46,22 @@ class EvalManifest(StrictModel):
     @model_validator(mode="after")
     def _one_benchmark_panel(self) -> EvalManifest:
         """Every panel writes ``benchmark/results.csv`` under ``output_root``:
-        a second panel would overwrite the first one's results."""
+        a second panel would overwrite the first one's results. The model's
+        name is part of its predictions' file names, beside the panel's
+        baseline descriptors."""
         panels = sum(isinstance(task, BenchmarkPanelConfig) for task in self.tasks)
         if panels > 1:
             raise ValueError(
                 f"the manifest has {panels} benchmark_panel tasks, which would "
                 "overwrite each other's benchmark/results.csv; list every "
                 "dataset_id in one panel"
+            )
+        require_file_name_parts("descriptor names", [self.model.name])
+        for task in self.tasks:
+            require_unique(
+                "descriptor names (the model and the baseline descriptors)",
+                [self.model.name]
+                + [descriptor.name for descriptor in task.baseline_descriptors],
             )
         return self
 

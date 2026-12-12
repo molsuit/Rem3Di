@@ -317,6 +317,93 @@ def test_learner_names_must_be_unique_across_the_panel(tmp_path: Path) -> None:
         )
 
 
+# ------------------------------------------------------- a strict panel config
+
+
+def _panel_yaml(tmp_path: Path, **update: object) -> dict[str, object]:
+    return {
+        "kind": "benchmark_panel",
+        "eval_root": str(tmp_path),
+        "learners": [{"kind": "linear"}],
+        **update,
+    }
+
+
+def test_an_unknown_panel_key_is_refused(tmp_path: Path) -> None:
+    """A mistyped ``dataset_id:`` used to be ignored: the panel then scored
+    every dataset under ``eval_root``."""
+    with pytest.raises(pydantic.ValidationError, match="dataset_id"):
+        BenchmarkPanelConfig.model_validate(
+            _panel_yaml(tmp_path, dataset_id=["toy_reg"])
+        )
+    with pytest.raises(pydantic.ValidationError, match="split_column"):
+        EvalManifest.model_validate(
+            {
+                "model": {"kind": "ecfp", "name": "ecfp_128"},
+                "output_root": str(tmp_path / "out"),
+                "tasks": [_panel_yaml(tmp_path, split_column="split__seed1")],
+            }
+        )
+
+
+@pytest.mark.parametrize(
+    ("update", "message"),
+    [
+        ({"dataset_ids": ["toy_reg", "toy_reg"]}, "dataset_ids .'toy_reg'. occur"),
+        ({"dataset_ids": []}, "dataset_ids"),
+        ({"split_columns": ["split", "split"]}, "split_columns .'split'. occur"),
+        (
+            {"baseline_descriptors": [{"kind": "ecfp"}, {"kind": "ecfp"}]},
+            "baseline descriptor names .'ecfp'. occur",
+        ),
+        ({"dataset_ids": ["sub/toy_reg"]}, "dataset_ids .'sub/toy_reg'. cannot"),
+        ({"split_columns": ["../split"]}, "split_columns .'../split'. cannot"),
+        (
+            {"learners": [{"kind": "linear", "name": "ridge/weak"}]},
+            "learner names .'ridge/weak'. cannot",
+        ),
+        (
+            {"conformer_strategies": [{"kind": "single", "name": "a/b"}]},
+            "conformer strategy names .'a/b'. cannot",
+        ),
+        (
+            {"baseline_descriptors": [{"kind": "ecfp", "name": "ecfp/64"}]},
+            "baseline descriptor names .'ecfp/64'. cannot",
+        ),
+    ],
+)
+def test_names_that_become_file_names_are_checked(
+    tmp_path: Path, update: dict[str, object], message: str
+) -> None:
+    with pytest.raises(pydantic.ValidationError, match=message):
+        BenchmarkPanelConfig.model_validate(_panel_yaml(tmp_path, **update))
+
+
+@pytest.mark.parametrize(
+    ("model_name", "message"),
+    [
+        ("ecfp_128", "descriptor names .the model and the baseline descriptors. "),
+        ("run/ecfp", "descriptor names .'run/ecfp'. cannot"),
+    ],
+)
+def test_the_model_name_is_checked_with_the_baseline_names(
+    tmp_path: Path, model_name: str, message: str
+) -> None:
+    """The model's predictions files sit beside the baselines' ones."""
+    with pytest.raises(pydantic.ValidationError, match=message):
+        EvalManifest(
+            model=EcfpConfig(name=model_name, fingerprint_size=128),
+            output_root=tmp_path / "out",
+            tasks=[
+                BenchmarkPanelConfig(
+                    eval_root=tmp_path,
+                    learners=[LinearLearner()],
+                    baseline_descriptors=[EcfpConfig(name="ecfp_128")],
+                )
+            ],
+        )
+
+
 # ------------------------------------------------------------- the tables
 
 

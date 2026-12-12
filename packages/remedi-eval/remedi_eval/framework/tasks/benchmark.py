@@ -49,9 +49,13 @@ from typing import Literal
 import numpy as np
 import pandas as pd
 from joblib import Parallel, delayed, parallel_config
-from pydantic import BaseModel, Field, model_validator
+from pydantic import Field, model_validator
 
-from remedi_data.config_models import require_unique
+from remedi_data.config_models import (
+    StrictModel,
+    require_file_name_parts,
+    require_unique,
+)
 from remedi_data.format import DatasetSpec, structures_identity
 from remedi_data.runs.results import ArrayResult, EvalResult, TableResult
 from remedi_eval.benchmark.cells import (
@@ -106,9 +110,13 @@ def _lowest_conformer_only() -> list[ConformerStrategy]:
     return [SingleConformer()]
 
 
-class BenchmarkPanelConfig(BaseModel):
+class BenchmarkPanelConfig(StrictModel):
     """Property-prediction panel: every benchmark dataset x descriptor x
-    conformer strategy x learner."""
+    conformer strategy x learner.
+
+    Every name below becomes part of a predictions file name
+    (:attr:`CellPredictions.file_name`), so none may hold a path separator.
+    """
 
     kind: Literal["benchmark_panel"] = "benchmark_panel"
     eval_root: Path
@@ -144,12 +152,20 @@ class BenchmarkPanelConfig(BaseModel):
 
     @model_validator(mode="after")
     def _names_are_unique_and_strategies_fitted(self) -> BenchmarkPanelConfig:
-        require_unique("split_columns", self.split_columns or [])
-        require_unique("learner names", [learner.name for learner in self.learners])
-        require_unique(
-            "conformer strategy names",
-            [strategy.name for strategy in self.conformer_strategies],
-        )
+        names = {
+            "dataset_ids": self.dataset_ids or [],
+            "split_columns": self.split_columns or [],
+            "learner names": [learner.name for learner in self.learners],
+            "conformer strategy names": [
+                strategy.name for strategy in self.conformer_strategies
+            ],
+            "baseline descriptor names": [
+                descriptor.name for descriptor in self.baseline_descriptors
+            ],
+        }
+        for kind, kind_names in names.items():
+            require_unique(kind, kind_names)
+            require_file_name_parts(kind, kind_names)
         unfitted = [
             strategy.name
             for strategy in self.conformer_strategies

@@ -13,6 +13,7 @@ from remedi_data.config_models import (
     StrictModel,
     config_identity,
     payload_identity,
+    require_file_name_parts,
     require_unique,
 )
 
@@ -64,3 +65,11 @@ def test_payload_identity_does_not_depend_on_key_order() -> None:
     expected = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
     assert payload_identity(payload) == expected
     assert payload_identity({"a": {"x": None, "y": 1}, "b": [1, 2]}) == expected
+
+
+def test_a_file_name_part_cannot_leave_its_directory() -> None:
+    require_file_name_parts("names", ["split__seed1", "ecfp_1024", "a.b"])
+    with pytest.raises(
+        ValueError, match=r"learner names \['', '..', 'a/b', 'c\\\\d'\] cannot"
+    ):
+        require_file_name_parts("learner names", ["ok", "a/b", "..", "c\\d", ""])
