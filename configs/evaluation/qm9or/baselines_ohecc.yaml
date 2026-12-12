@@ -1,0 +1,32 @@
+# The OHECC baseline of QM9-OR (Zhou et al.) with gradient-boosted trees: the
+# source's flattened 27 x 8 coordinate and one-hot element array with LightGBM
+# (in place of the paper's XGBoost and random forest), over the four scaffold
+# and the four random splits. The pair is written by
+# configs/dataset_creation/qm9or/ohecc_descriptor.yaml. CPU only; the paper's
+# network is in baselines_ohecc_mlp.yaml.
+#   uv run --no-sync python scripts/evaluation/run_eval.py \
+#       --config configs/evaluation/qm9or/baselines_ohecc.yaml
+model:
+  kind: precomputed
+  name: ohecc
+  embeddings_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/descriptors
+output_root: /dais/fs/scratch/wedigs/remedi/eval_runs/qm9or/baselines_ohecc
+tasks:
+  - kind: benchmark_panel
+    eval_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/datasets
+    dataset_ids:
+    - qm9or
+    cell_workers: 16
+    split_columns:
+    - split__scaffold_seed0
+    - split__scaffold_seed1
+    - split__scaffold_seed2
+    - split__scaffold_seed3
+    - split__random_seed42
+    - split__random_seed43
+    - split__random_seed44
+    - split__random_seed45
+    learners:
+    - kind: lightgbm
+      name: lightgbm
+seed: 0

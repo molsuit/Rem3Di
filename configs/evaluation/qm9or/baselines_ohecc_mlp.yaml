@@ -1,0 +1,31 @@
+# The OHECC baseline of QM9-OR (Zhou et al.) with a 216-500-200 network (the
+# paper's layer widths), over the four scaffold and the four random splits.
+# The pair is written by configs/dataset_creation/qm9or/ohecc_descriptor.yaml.
+# The network needs a GPU:
+#   uv run --no-sync python scripts/evaluation/run_eval.py \
+#       --config configs/evaluation/qm9or/baselines_ohecc_mlp.yaml
+model:
+  kind: precomputed
+  name: ohecc
+  embeddings_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/descriptors
+output_root: /dais/fs/scratch/wedigs/remedi/eval_runs/qm9or/baselines_ohecc_mlp
+tasks:
+  - kind: benchmark_panel
+    eval_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/datasets
+    dataset_ids:
+    - qm9or
+    split_columns:
+    - split__scaffold_seed0
+    - split__scaffold_seed1
+    - split__scaffold_seed2
+    - split__scaffold_seed3
+    - split__random_seed42
+    - split__random_seed43
+    - split__random_seed44
+    - split__random_seed45
+    learners:
+    - kind: mlp
+      name: mlp_500_200
+      hidden_dims: [500, 200]
+      batch_size: 1024
+seed: 0

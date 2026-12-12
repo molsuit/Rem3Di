@@ -1,0 +1,9 @@
+# The OHECC descriptor of Zhou et al. for the QM9-OR dataset (see
+# prepare_benchmark.yaml): the source file's flattened 27 x 8 array per
+# structure, x negated on the mirror-image rows, as a precomputed embeddings pair.
+#   uv run --no-sync python scripts/evaluation/write_ohecc_descriptor.py \
+#       --config configs/dataset_creation/qm9or/ohecc_descriptor.yaml
+dataset: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/datasets/qm9or
+raw_directory: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/raw/qm9or
+embeddings_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/descriptors
+name: ohecc

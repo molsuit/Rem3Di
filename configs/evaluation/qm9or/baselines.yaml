@@ -1,0 +1,40 @@
+# The fingerprint baselines of QM9-OR: ECFP with and without chirality, over
+# the four scaffold and the four random splits. Each of the three labels (R/S
+# configuration, sign of the 589.3 nm rotation for all and for single-centre
+# molecules) is fitted and scored on the structures that carry it. Without
+# chirality a structure and its mirror image have one fingerprint and opposite
+# labels, so that arm is at chance by construction.
+#   uv run --no-sync python scripts/evaluation/run_eval.py \
+#       --config configs/evaluation/qm9or/baselines.yaml
+model:
+  kind: ecfp
+  name: ecfp_chiral_2048
+  fingerprint_size: 2048
+  include_chirality: true
+output_root: /dais/fs/scratch/wedigs/remedi/eval_runs/qm9or/baselines
+descriptor_cache_dir: /dais/fs/scratch/wedigs/remedi/eval_runs/descriptor_cache
+tasks:
+  - kind: benchmark_panel
+    eval_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/datasets
+    dataset_ids:
+    - qm9or
+    cell_workers: 16
+    baseline_descriptors:
+    - kind: ecfp
+      name: ecfp_2048
+      fingerprint_size: 2048
+    split_columns:
+    - split__scaffold_seed0
+    - split__scaffold_seed1
+    - split__scaffold_seed2
+    - split__scaffold_seed3
+    - split__random_seed42
+    - split__random_seed43
+    - split__random_seed44
+    - split__random_seed45
+    learners:
+    - kind: lightgbm
+      name: lightgbm
+    - kind: linear
+      name: linear
+seed: 0

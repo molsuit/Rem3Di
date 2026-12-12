@@ -1,0 +1,32 @@
+# The chiral ECFP of baselines.yaml with the MLP learner (default settings), to
+# compare a neural head on the fingerprint with the learned descriptors and the
+# model trained from scratch. Plain ECFP is left out: without chirality a
+# structure and its mirror image share a fingerprint, so it is at chance.
+# The MLP needs a GPU:
+#   uv run --no-sync python scripts/evaluation/run_eval.py \
+#       --config configs/evaluation/qm9or/baselines_mlp.yaml
+model:
+  kind: ecfp
+  name: ecfp_chiral_2048
+  fingerprint_size: 2048
+  include_chirality: true
+output_root: /dais/fs/scratch/wedigs/remedi/eval_runs/qm9or/baselines_mlp
+descriptor_cache_dir: /dais/fs/scratch/wedigs/remedi/eval_runs/descriptor_cache
+tasks:
+  - kind: benchmark_panel
+    eval_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/datasets
+    dataset_ids:
+    - qm9or
+    split_columns:
+    - split__scaffold_seed0
+    - split__scaffold_seed1
+    - split__scaffold_seed2
+    - split__scaffold_seed3
+    - split__random_seed42
+    - split__random_seed43
+    - split__random_seed44
+    - split__random_seed45
+    learners:
+    - kind: mlp
+      name: mlp
+seed: 0
