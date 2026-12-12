@@ -1,0 +1,66 @@
+# The D-MPNN (the Chemprop architecture, chemprop 2.3.1's defaults) trained from scratch on the
+# 37 SMILES benchmarks under benchmark_data/datasets (10 MoleculeNet, 5 Polaris, 22 TDC ADMET),
+# on the five split columns the descriptor panels use. No model: this task needs no descriptor.
+# Needs the graph-baselines extra of remedi-eval.
+#
+# One multitask fit per (dataset x split column) over all target columns; the descriptor panel
+# fits per column. State this wherever the two share a table (multi-target datasets only).
+#
+# As a SLURM array, one task per dataset, each into <output root>/<dataset_id>/ (run from the
+# repository root; the array range is the number of dataset_ids below):
+#
+#   sbatch scripts/evaluation/run_graph_baselines.slurm \
+#       configs/evaluation/graph_baselines/chemprop.yaml <output root>
+#
+# Or one dataset by hand:
+#
+#   uv run --no-sync python scripts/evaluation/run_eval.py \
+#       --config configs/evaluation/graph_baselines/chemprop.yaml \
+#       --dataset-id freesolv --output-root eval_runs/graph_baselines/chemprop/freesolv
+output_root: eval_runs/graph_baselines/chemprop
+tasks:
+  - kind: graph_baseline_panel
+    eval_root: benchmark_data/datasets
+    dataset_ids:
+      - esol
+      - freesolv
+      - lipophilicity
+      - bace_pic50
+      - bace
+      - bbbp
+      - hiv
+      - clintox
+      - sider
+      - tox21
+      - polaris_antiviral_admet
+      - polaris_antiviral_potency
+      - polaris_adme_fang
+      - polaris_pkis2_subset
+      - polaris_pkis2_subset_cls
+      - Caco2_Wang
+      - HIA_Hou
+      - Pgp_Broccatelli
+      - Bioavailability_Ma
+      - Lipophilicity_AstraZeneca
+      - Solubility_AqSolDB
+      - BBB_Martins
+      - PPBR_AZ
+      - VDss_Lombardo
+      - CYP2C9_Veith
+      - CYP2D6_Veith
+      - CYP3A4_Veith
+      - CYP2C9_Substrate_CarbonMangels
+      - CYP2D6_Substrate_CarbonMangels
+      - CYP3A4_Substrate_CarbonMangels
+      - Half_Life_Obach
+      - Clearance_Hepatocyte_AZ
+      - Clearance_Microsome_AZ
+      - LD50_Zhu
+      - hERG
+      - AMES
+      - DILI
+    split_columns: [split__seed1, split__seed2, split__seed3, split__seed4, split__seed5]
+    models:
+      - kind: chemprop
+        name: chemprop
+seed: 0

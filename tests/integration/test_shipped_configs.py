@@ -33,7 +33,12 @@ from remedi_data.yaml_io import read_model
 from remedi_eval.aggregate import ComparisonConfig
 from remedi_eval.descriptors.ohecc import OheccDescriptorConfig
 from remedi_eval.descriptors.table_descriptors import TableDescriptorsConfig
-from remedi_eval.framework import BenchmarkPanelConfig, EvalManifest
+from remedi_eval.framework import (
+    BenchmarkPanelConfig,
+    EvalManifest,
+    GraphBaselinePanelConfig,
+)
+from remedi_eval.graph_models import ChempropModel
 from remedi_eval.molecule_clustering import (
     MoleculeClusteringBatchConfig,
 )
@@ -67,6 +72,8 @@ SHIPPED_CONFIG_MODELS: list[tuple[str, Any]] = [
     ("evaluation/arm_comparison/*.yaml", ComparisonConfig),
     ("evaluation/descriptor_analysis/*.yaml", EmbedAndAnalyseConfig),
     ("evaluation/*.yaml", EvalManifest),
+    # Before the catch-all below: these are plain manifests, without an embedding.
+    ("evaluation/graph_baselines/*.yaml", EvalManifest),
     ("evaluation/*/baselines*.yaml", EvalManifest),
     ("evaluation/*/*.yaml", EmbedAndEvaluateConfig),
     ("training/**/architecture_config.yaml", ArchitectureConfig),
@@ -215,3 +222,25 @@ def test_the_iridium_conformer_store_keeps_only_the_chosen_binding_mode() -> Non
         TemplateConformerStoreConfig,
     )
     assert store.variant_column == "task_id"
+
+
+def test_the_graph_baselines_cover_the_benchmarks_of_the_ecfp_panels() -> None:
+    """The D-MPNN is fitted on the datasets the ECFP anchor is scored on (the 37
+    SMILES benchmarks), on five split columns, with chemprop's defaults."""
+    (task,) = read_model(
+        CONFIGS / "evaluation" / "graph_baselines" / "chemprop.yaml", EvalManifest
+    ).tasks
+    assert isinstance(task, GraphBaselinePanelConfig)
+    anchor_dataset_ids: list[str] = []
+    for name in ("ecfp_lightgbm_moleculenet_polaris", "ecfp_lightgbm_tdc"):
+        (panel,) = read_model(
+            CONFIGS / "evaluation" / f"{name}.yaml", EvalManifest
+        ).tasks
+        assert isinstance(panel, BenchmarkPanelConfig)
+        assert panel.eval_root == task.eval_root
+        anchor_dataset_ids += panel.dataset_ids or []
+    assert task.dataset_ids == anchor_dataset_ids
+    assert len(task.dataset_ids) == 37
+    assert task.split_columns == [f"split__seed{number}" for number in range(1, 6)]
+    (model,) = task.models
+    assert model == ChempropModel()

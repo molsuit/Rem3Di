@@ -151,7 +151,7 @@ def test_a_manifest_takes_one_benchmark_panel(tmp_path: Path) -> None:
     """Regression: two panels both wrote ``benchmark/results.csv`` and the
     second silently replaced the first one's results."""
     manifest = _manifest(tmp_path)
-    with pytest.raises(ValueError, match="one panel"):
+    with pytest.raises(ValueError, match="one task"):
         EvalManifest.model_validate(
             {**manifest.model_dump(), "tasks": [manifest.tasks[0]] * 2}
         )

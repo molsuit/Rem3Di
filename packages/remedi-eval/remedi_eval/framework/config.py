@@ -20,13 +20,18 @@ from remedi_data.config_models import (
     require_unique,
 )
 from remedi_eval.descriptors import DescriptorConfig
-from remedi_eval.framework.tasks import BenchmarkPanelConfig
+from remedi_eval.framework.tasks import (
+    BenchmarkPanelConfig,
+    GraphBaselinePanelConfig,
+)
 
 # Discriminated union of task configs; the runner and manifest are agnostic to
 # membership — add a variant here and it is runnable from a manifest. The
 # descriptor-space analyses are a run of their own
 # (:mod:`remedi_eval.descriptor_analysis`), not a task.
-TaskConfig = Annotated[BenchmarkPanelConfig, Field(discriminator="kind")]
+TaskConfig = Annotated[
+    BenchmarkPanelConfig | GraphBaselinePanelConfig, Field(discriminator="kind")
+]
 
 
 class EvalManifest(StrictModel):
@@ -41,25 +46,26 @@ class EvalManifest(StrictModel):
     # ``output_root.parent / "descriptor_cache"`` so it is a sibling of the
     # per-model output dirs and survives wiping a single model's results.
     descriptor_cache_dir: Path | None = None
-    tasks: list[TaskConfig] = Field(default_factory=list, min_length=1)
+    tasks: list[TaskConfig] = Field(min_length=1)
     seed: int = 0
     # When True (default) a task that raises is recorded in status.yaml and the
     # run continues; set False to fail fast.
     keep_going: bool = True
 
     @model_validator(mode="after")
-    def _one_benchmark_panel_with_its_model(self) -> EvalManifest:
-        """Every panel writes ``benchmark/results.csv`` under ``output_root``:
-        a second panel would overwrite the first one's results. The model's
-        name is part of its predictions' file names, beside the panel's
-        baseline descriptors."""
-        panels = [task for task in self.tasks if isinstance(task, BenchmarkPanelConfig)]
-        if len(panels) > 1:
+    def _one_results_table_and_the_panel_has_its_model(self) -> EvalManifest:
+        """Every task writes ``benchmark/results.csv`` under ``output_root``: a
+        second one would overwrite the first one's results. The model's name is
+        part of its predictions' file names, beside the panel's baseline
+        descriptors."""
+        if len(self.tasks) > 1:
             raise ValueError(
-                f"the manifest has {len(panels)} benchmark_panel tasks, which would "
-                "overwrite each other's benchmark/results.csv; list every "
-                "dataset_id in one panel"
+                f"the manifest has {len(self.tasks)} tasks, which would overwrite "
+                "each other's benchmark/results.csv; list every dataset_id in "
+                "one task, and run a benchmark_panel and a graph_baseline_panel "
+                "into output roots of their own"
             )
+        panels = [task for task in self.tasks if isinstance(task, BenchmarkPanelConfig)]
         if self.model is None:
             if panels:
                 raise ValueError(
