@@ -42,10 +42,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# The tmQM chemistry (pymatgen) and the chemiscope exports of
-# framework/tasks/descriptor_analysis; the other descriptor analyses run without.
+# The chemiscope exports of framework/tasks/descriptor_analysis; the other
+# descriptor analyses run without.
 descriptor-analysis = [
-    "pymatgen>=2026.3.23",
     "chemiscope>=1.0.3",
 ]
 # The 2D graph baselines of framework/tasks/graph_baselines.py, which train from scratch on
