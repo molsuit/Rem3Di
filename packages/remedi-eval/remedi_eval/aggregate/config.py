@@ -51,7 +51,7 @@ class BootstrapConfig(BaseModel):
 
 class ArmConfig(BaseModel):
     """One arm to compare. ``run_root`` is needed only when the arm's
-    predictions exist in more than one of the comparison's runs."""
+    predictions for one dataset exist in more than one of the comparison's runs."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -80,7 +80,8 @@ class ComparisonConfig(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    #: Panel output roots, each holding ``predictions/index.csv``.
+    #: Output roots, each holding ``predictions/index.csv``. An entry may be a
+    #: glob pattern (``finetune_runs/lora_rank_8/*``: one run root per dataset).
     run_roots: list[Path] = Field(min_length=1)
     #: Where the benchmark datasets live (one directory per ``dataset_id``).
     eval_root: Path
