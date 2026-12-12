@@ -44,8 +44,8 @@ dependencies = [
 descriptor-analysis = [
     "chemiscope>=1.0.3",
 ]
-# The 2D graph baselines of framework/tasks/graph_baselines.py, which train from scratch on
-# SMILES. molecular-mpnn is the D-MPNN (the Chemprop architecture) with four dependencies; the
+# The 2D graph baselines of graph_models/ (run by framework/tasks/graph_baselines.py), which
+# train from scratch on SMILES. molecular-mpnn is the D-MPNN (the Chemprop architecture) with four dependencies; the
 # chemprop package itself is not used, because it pins RDKit exactly through cuik_molmaker_pin
 # and pulls its CLI, its own splitting and a trainer that none of this uses.
 graph-baselines = [
@@ -73,9 +73,9 @@ packages = ["remedi_eval"]
 # Declared and imported dependencies agree (tests/integration/test_declared_dependencies.py).
 [tool.deptry.per_rule_ignores]
 # The CUDA runtime pin of the cuda extra is loaded by nvmolkit, never imported.
-# molecular-mpnn and torch-geometric (graph-baselines extra) are declared ahead of the
-# graph-baseline task that imports them: remove both from this list when it lands.
-DEP002 = ["nvidia-cuda-runtime-cu12", "molecular-mpnn", "torch-geometric"]
+# torch-geometric (graph-baselines extra) is declared ahead of the AttentiveFP baseline that
+# will import it; the D-MPNN (graph_models/chemprop.py) does not need it.
+DEP002 = ["nvidia-cuda-runtime-cu12", "torch-geometric"]
 
 # Local-dev only (uv): stripped from the built package's metadata.
 [tool.uv.sources]

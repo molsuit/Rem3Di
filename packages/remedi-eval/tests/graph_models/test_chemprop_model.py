@@ -1,0 +1,334 @@
+"""The D-MPNN graph baseline: its config, its folds and its training loop.
+
+Pins: the config carries chemprop 2.3.1's defaults and is strict; a fold holds
+one label row and one key per SMILES; the schedule is the Noam-like one;
+standardisation ignores missing labels; a fit predicts every molecule it is
+handed, is deterministic under its seed, survives a target column without any
+label, and refuses a validation fold it could not stop on.
+"""
+
+from __future__ import annotations
+
+import sys
+
+import numpy as np
+import pytest
+import torch
+from pydantic import TypeAdapter, ValidationError
+
+from remedi_eval.graph_models import ChempropModel, GraphFold, GraphModel
+from remedi_eval.graph_models.chemprop import (
+    _TargetScale,
+    molecular_graph,
+    noam_learning_rate,
+)
+from remedi_eval.protocol import TaskKind
+
+#: Thirty molecules: chains of one to ten carbons, bare or ending in O or N.
+THIRTY_SMILES = [
+    "C" * carbon_count + end for carbon_count in range(1, 11) for end in ("", "O", "N")
+]
+TWO_EPOCHS = ChempropModel(maximum_epochs=2, warmup_epochs=1, batch_size=8)
+
+
+def _fold(molecules: slice, labels: np.ndarray) -> GraphFold:
+    return GraphFold.of_structures(
+        np.arange(len(THIRTY_SMILES))[molecules], THIRTY_SMILES, labels
+    )
+
+
+def _folds(labels: np.ndarray) -> tuple[GraphFold, GraphFold, GraphFold]:
+    """18 training, 6 validation and 6 test molecules; the predicted fold is
+    validation then test."""
+    valid, test = _fold(slice(18, 24), labels), _fold(slice(24, 30), labels)
+    return _fold(slice(0, 18), labels), valid, GraphFold.concatenate([valid, test])
+
+
+def _regression_labels() -> np.ndarray:
+    """Two targets a graph model can learn: the atom count and its square root."""
+    atom_counts = np.array([float(len(smiles)) for smiles in THIRTY_SMILES])
+    return np.stack([atom_counts, np.sqrt(atom_counts)], axis=1)
+
+
+def _multilabel_labels() -> np.ndarray:
+    """Three targets: ends in O, ends in N, more than five atoms."""
+    return np.array(
+        [
+            [smiles.endswith("O"), smiles.endswith("N"), len(smiles) > 5]
+            for smiles in THIRTY_SMILES
+        ],
+        dtype=np.float64,
+    )
+
+
+# ------------------------------------------------------------------ config
+
+
+def test_the_defaults_are_those_of_chemprop_2_3_1() -> None:
+    assert ChempropModel().model_dump() == {
+        "kind": "chemprop",
+        "name": "chemprop",
+        "hidden_size": 300,
+        "message_passing_steps": 3,
+        "dropout": 0.0,
+        "activation_negative_slope": 0.0,
+        "aggregation": "norm",
+        "aggregation_norm": 100.0,
+        "feed_forward_layers": 2,
+        "feed_forward_hidden_size": 300,
+        "bias": False,
+        "batch_size": 64,
+        "maximum_epochs": 50,
+        "early_stopping_patience": 10,
+        "warmup_epochs": 2,
+        "initial_learning_rate": 1e-4,
+        "maximum_learning_rate": 1e-3,
+        "final_learning_rate": 1e-4,
+    }
+
+
+@pytest.mark.parametrize(
+    ("config", "message"),
+    [
+        ({"kind": "attentive_fp"}, "chemprop"),
+        ({"kind": "chemprop", "hidden_dimension": 64}, "hidden_dimension"),
+        ({"kind": "chemprop", "batch_size": 0}, "batch_size"),
+        ({"kind": "chemprop", "warmup_epochs": 2, "maximum_epochs": 2}, "below"),
+    ],
+    ids=["unknown-kind", "unknown-field", "empty-batch", "warmup-never-ends"],
+)
+def test_an_invalid_model_config_is_refused(
+    config: dict[str, object], message: str
+) -> None:
+    with pytest.raises(ValidationError, match=message):
+        TypeAdapter(GraphModel).validate_python(config)
+
+
+def test_the_schedule_warms_up_and_decays_to_the_final_rate() -> None:
+    def rate(step: int) -> float:
+        return noam_learning_rate(
+            step,
+            warmup_steps=10,
+            total_steps=110,
+            initial=1e-4,
+            maximum=1e-3,
+            final=1e-4,
+        )
+
+    assert rate(0) == pytest.approx(1e-4)
+    assert rate(5) == pytest.approx(5.5e-4)
+    assert rate(10) == pytest.approx(1e-3)
+    # Half-way through the decay is the geometric mean of maximum and final.
+    assert rate(60) == pytest.approx(np.sqrt(1e-3 * 1e-4))
+    assert rate(110) == pytest.approx(1e-4)
+    assert rate(500) == pytest.approx(1e-4)
+    rates = [rate(step) for step in range(10, 111)]
+    assert rates == sorted(rates, reverse=True)
+
+
+# ------------------------------------------------------------------- folds
+
+
+def test_a_fold_takes_its_structures_out_of_the_dataset() -> None:
+    labels = _regression_labels()
+    fold = GraphFold.of_structures(np.array([4, 1]), THIRTY_SMILES, labels)
+    assert fold.smiles == [THIRTY_SMILES[4], THIRTY_SMILES[1]]
+    np.testing.assert_array_equal(fold.labels, labels[[4, 1]])
+    np.testing.assert_array_equal(fold.keys, [4, 1])
+    both = GraphFold.concatenate([fold, _fold(slice(0, 1), labels)])
+    assert both.molecule_count == 3
+    np.testing.assert_array_equal(both.keys, [4, 1, 0])
+
+
+def test_a_fold_counts_its_labelled_entries() -> None:
+    labels = _regression_labels()
+    labels[0, 0] = labels[1] = np.nan
+    assert _fold(slice(0, 3), labels).labelled_entry_count == 3
+
+
+@pytest.mark.parametrize(
+    ("labels", "keys", "message"),
+    [
+        (np.zeros(2), np.arange(2), "target columns"),
+        (np.zeros((3, 1)), np.arange(2), "same molecules"),
+        (np.zeros((2, 1)), np.arange(3), "same molecules"),
+    ],
+    ids=["one-dimensional-labels", "label-rows", "keys"],
+)
+def test_a_fold_whose_parts_disagree_is_refused(
+    labels: np.ndarray, keys: np.ndarray, message: str
+) -> None:
+    with pytest.raises(ValueError, match=message):
+        GraphFold(smiles=["C", "CC"], labels=labels, keys=keys)
+
+
+# -------------------------------------------------------- labels and inputs
+
+
+def test_standardisation_uses_the_labelled_training_entries_only() -> None:
+    labels = np.array([[1.0, np.nan, 5.0], [3.0, np.nan, 5.0], [np.nan, np.nan, 5.0]])
+    scale = _TargetScale.of_training_labels(labels)
+    np.testing.assert_allclose(scale.mean, [2.0, 0.0, 5.0])
+    # A column without a label, or with one value, is not rescaled.
+    np.testing.assert_allclose(scale.deviation, [1.0, 1.0, 1.0])
+    standardised = scale.standardised(labels)
+    np.testing.assert_allclose(standardised[:2, 0], [-1.0, 1.0])
+    assert np.isnan(standardised[2, 0])
+    np.testing.assert_allclose(scale.restored(standardised[:2]), labels[:2])
+
+
+def test_a_missing_label_contributes_nothing_to_the_loss() -> None:
+    """The convention the fit relies on: NaN marks a missing label."""
+    from molecular_mpnn import masked_binary_cross_entropy, masked_mean_squared_error
+
+    predictions = torch.tensor([[0.5, 2.0], [1.5, -7.0]], requires_grad=True)
+    labels = torch.tensor([[1.0, 0.0], [0.0, float("nan")]])
+    for loss_of in (masked_mean_squared_error, masked_binary_cross_entropy):
+        loss = loss_of(predictions, labels)
+        labelled_only = loss_of(
+            predictions.flatten()[:3].reshape(1, 3), labels.flatten()[:3].reshape(1, 3)
+        )
+        assert loss.item() == pytest.approx(labelled_only.item())
+        (gradient,) = torch.autograd.grad(loss, predictions)
+        assert gradient[1, 1].item() == 0.0
+        assert torch.isfinite(gradient).all()
+
+
+@pytest.mark.parametrize("smiles", ["not a molecule", "C1CC", ""])
+def test_a_smiles_that_cannot_be_featurised_is_named(smiles: str) -> None:
+    with pytest.raises(ValueError, match="cannot be featurised") as raised:
+        molecular_graph(smiles)
+    assert repr(smiles) in str(raised.value)
+
+
+def test_the_input_identity_names_the_featuriser() -> None:
+    identity = ChempropModel().input_identity()
+    assert identity.startswith("molecular-mpnn ")
+    assert identity.endswith("72 atom features, 15 bond features")
+
+
+def test_a_missing_extra_is_named(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(sys.modules, "molecular_mpnn", None)
+    with pytest.raises(ImportError, match=r"remedi-eval\[graph-baselines\]"):
+        ChempropModel().require_installed()
+
+
+# --------------------------------------------------------------- the fit
+
+
+def test_a_regression_fit_predicts_every_molecule_on_the_label_scale() -> None:
+    labels = _regression_labels()
+    train, valid, predicted = _folds(labels)
+
+    predictions = TWO_EPOCHS.fit_predict(train, valid, predicted, "regression", seed=3)
+
+    assert predictions.shape == (12, 2)
+    assert predictions.dtype == np.float64
+    assert np.isfinite(predictions).all()
+    # Transformed back from the standardised scale: near the training mean of
+    # each target after two epochs, not near zero.
+    assert np.abs(predictions.mean(axis=0) - train.labels.mean(axis=0)).max() < 3.0
+
+
+def test_a_fit_is_deterministic_under_its_seed() -> None:
+    train, valid, predicted = _folds(_regression_labels())
+
+    first = TWO_EPOCHS.fit_predict(train, valid, predicted, "regression", seed=3)
+    again = TWO_EPOCHS.fit_predict(train, valid, predicted, "regression", seed=3)
+    other = TWO_EPOCHS.fit_predict(train, valid, predicted, "regression", seed=4)
+
+    np.testing.assert_array_equal(first, again)
+    assert not np.allclose(first, other)
+
+
+@pytest.mark.parametrize("kind", ["binary", "multilabel"])
+def test_a_classification_fit_predicts_probabilities(kind: TaskKind) -> None:
+    labels = _multilabel_labels()
+    # Sparse labels, and a molecule of the predicted fold without any.
+    labels[[0, 5, 20], 1] = np.nan
+    labels[25] = np.nan
+    train, valid, predicted = _folds(labels)
+
+    predictions = TWO_EPOCHS.fit_predict(train, valid, predicted, kind, seed=0)
+
+    assert predictions.shape == (12, 3)
+    assert ((predictions > 0.0) & (predictions < 1.0)).all()
+
+
+@pytest.mark.parametrize("kind", ["regression", "multilabel"])
+def test_a_target_column_without_any_label_does_not_poison_the_fit(
+    kind: TaskKind,
+) -> None:
+    labels = _regression_labels() if kind == "regression" else _multilabel_labels()
+    labels[:, 1] = np.nan
+    train, valid, predicted = _folds(labels)
+
+    predictions = TWO_EPOCHS.fit_predict(train, valid, predicted, kind, seed=0)
+
+    assert np.isfinite(predictions).all()
+
+
+def test_early_stopping_restores_the_best_checkpoint() -> None:
+    """With the validation labels reversed every further epoch is worse on
+    them, so a long fit stops after its second epoch and must predict exactly
+    what the same fit cut off after its first epoch does."""
+    labels = _regression_labels()
+    train, valid, predicted = _folds(labels)
+    valid = GraphFold(smiles=valid.smiles, labels=-valid.labels, keys=valid.keys)
+    # A constant learning rate, so the schedule does not depend on the epoch cap.
+    constant_rate = ChempropModel(
+        batch_size=8,
+        warmup_epochs=0,
+        initial_learning_rate=1e-3,
+        maximum_learning_rate=1e-3,
+        final_learning_rate=1e-3,
+    )
+    stopped_early = constant_rate.model_copy(
+        update={"maximum_epochs": 30, "early_stopping_patience": 1}
+    )
+    one_epoch = constant_rate.model_copy(update={"maximum_epochs": 1})
+    two_epochs = constant_rate.model_copy(update={"maximum_epochs": 2})
+
+    def predictions(model: ChempropModel, validation: GraphFold) -> np.ndarray:
+        return model.fit_predict(train, validation, predicted, "regression", seed=0)
+
+    np.testing.assert_array_equal(
+        predictions(stopped_early, valid), predictions(one_epoch, valid)
+    )
+    # The second epoch did change the network: with the true validation labels
+    # it is the better one and is kept.
+    true_valid = _fold(slice(18, 24), labels)
+    assert not np.allclose(
+        predictions(two_epochs, true_valid), predictions(one_epoch, true_valid)
+    )
+
+
+@pytest.mark.parametrize(
+    ("unlabelled_fold", "message"),
+    [("valid", "validation fold has no labelled entry"), ("train", "training fold")],
+)
+def test_a_fold_without_any_label_is_refused(
+    unlabelled_fold: str, message: str
+) -> None:
+    labels = _regression_labels()
+    rows = slice(18, 24) if unlabelled_fold == "valid" else slice(0, 18)
+    labels[rows] = np.nan
+    train, valid, predicted = _folds(labels)
+
+    with pytest.raises(ValueError, match=message):
+        TWO_EPOCHS.fit_predict(train, valid, predicted, "regression", seed=0)
+
+
+def test_a_validation_loss_that_is_not_finite_is_refused() -> None:
+    labels = _regression_labels()
+    labels[20, 0] = np.inf
+    train, valid, predicted = _folds(labels)
+
+    with pytest.raises(FloatingPointError, match="validation loss"):
+        TWO_EPOCHS.fit_predict(train, valid, predicted, "regression", seed=0)
+
+
+def test_a_multiclass_benchmark_is_refused() -> None:
+    train, valid, predicted = _folds(_multilabel_labels()[:, :1])
+    with pytest.raises(ValueError, match="not multiclass"):
+        TWO_EPOCHS.fit_predict(train, valid, predicted, "multiclass", seed=0)

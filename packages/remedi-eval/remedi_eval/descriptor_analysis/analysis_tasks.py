@@ -27,14 +27,15 @@ from remedi_eval.descriptor_analysis.coloring import ColorProvider
 from remedi_eval.descriptor_analysis.context import (
     DescriptorAnalysisContext,
 )
-from remedi_eval.descriptor_analysis.optional_dependencies import (
-    missing_extra_error,
-)
 from remedi_eval.descriptor_analysis.traits import (
     CHEMISTRY_TRAITS,
     TRAITS,
     TraitReference,
     trait_values,
+)
+from remedi_eval.optional_dependencies import (
+    DESCRIPTOR_ANALYSIS_EXTRA,
+    missing_extra_error,
 )
 from remedi_eval.projection import UmapConfig
 
@@ -386,7 +387,9 @@ class ChemiscopeClusterTask(_ClusterTaskBase):
         try:
             import chemiscope
         except ImportError as error:
-            raise missing_extra_error("chemiscope", error) from error
+            raise missing_extra_error(
+                "chemiscope", DESCRIPTOR_ANALYSIS_EXTRA, error
+            ) from error
 
         molecules = ctx.molecules
         feats = ctx.metal_environment_features
