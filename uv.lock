@@ -2210,7 +2210,7 @@ wheels = [
 [[package]]
 name = "molecular-mpnn"
 version = "0.1.0"
-source = { git = "https://github.com/steffen-wedig/molecular_mpnn.git?rev=65db2ac0e3c62c6d74400ed791f98f529a9a1b06#65db2ac0e3c62c6d74400ed791f98f529a9a1b06" }
+source = { git = "https://github.com/steffen-wedig/molecular_mpnn.git?rev=269dada9bb0c9a33d1941e45b3bf386dae11b1b5#269dada9bb0c9a33d1941e45b3bf386dae11b1b5" }
 dependencies = [
     { name = "numpy" },
     { name = "pydantic" },
@@ -4085,7 +4085,7 @@ requires-dist = [
     { name = "joblib" },
     { name = "lightgbm", specifier = ">=4.6.0" },
     { name = "matplotlib" },
-    { name = "molecular-mpnn", marker = "extra == 'graph-baselines'", git = "https://github.com/steffen-wedig/molecular_mpnn.git?rev=65db2ac0e3c62c6d74400ed791f98f529a9a1b06" },
+    { name = "molecular-mpnn", marker = "extra == 'graph-baselines'", git = "https://github.com/steffen-wedig/molecular_mpnn.git?rev=269dada9bb0c9a33d1941e45b3bf386dae11b1b5" },
     { name = "numpy" },
     { name = "nvidia-cuda-runtime-cu12", marker = "extra == 'cuda'", specifier = ">=12.8" },
     { name = "nvmolkit", marker = "extra == 'cuda'", specifier = ">=0.7.0" },

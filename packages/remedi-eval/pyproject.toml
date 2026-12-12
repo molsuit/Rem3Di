@@ -83,4 +83,4 @@ DEP002 = ["nvidia-cuda-runtime-cu12"]
 remedi-data = { workspace = true }
 torch = { index = "pytorch-cu132" }
 # Our own D-MPNN, pinned by revision like the mace-torch fork in the root pyproject.
-molecular-mpnn = { git = "https://github.com/steffen-wedig/molecular_mpnn.git", rev = "65db2ac0e3c62c6d74400ed791f98f529a9a1b06" }
+molecular-mpnn = { git = "https://github.com/steffen-wedig/molecular_mpnn.git", rev = "269dada9bb0c9a33d1941e45b3bf386dae11b1b5" }
