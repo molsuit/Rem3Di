@@ -1,0 +1,37 @@
+# QM9-OR with a frozen Rem3Di descriptor: stereo arm B (frozen pseudoscalar target).
+# The exported model embeds the 242,166 structures once; linear, LightGBM and
+# MLP learners are fitted on the descriptors, over the four scaffold and the
+# four random splits and the three binary labels.
+#   sbatch --job-name=qm9or_frozen_drug_like_stereo_frozen_target /dais/u/wedigs/descriptors/jobs/qm9or_frozen.slurm configs/evaluation/qm9or/frozen_drug_like_stereo_frozen_target.yaml
+embedding:
+  kind: remedi
+  name: drug_like_stereo_frozen_target
+  model_directory: /dais/fs/scratch/wedigs/remedi/models/drug_like_stereo_frozen_target
+manifest:
+  model:
+    kind: precomputed
+    name: drug_like_stereo_frozen_target
+    embeddings_root: /dais/fs/scratch/wedigs/remedi/eval_runs/embeddings
+  output_root: /dais/fs/scratch/wedigs/remedi/eval_runs/qm9or/frozen_drug_like_stereo_frozen_target
+  tasks:
+  - kind: benchmark_panel
+    eval_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/datasets
+    dataset_ids:
+    - qm9or
+    split_columns:
+    - split__scaffold_seed0
+    - split__scaffold_seed1
+    - split__scaffold_seed2
+    - split__scaffold_seed3
+    - split__random_seed42
+    - split__random_seed43
+    - split__random_seed44
+    - split__random_seed45
+    learners:
+    - kind: linear
+      name: linear
+    - kind: lightgbm
+      name: lightgbm
+    - kind: mlp
+      name: mlp
+  seed: 0
