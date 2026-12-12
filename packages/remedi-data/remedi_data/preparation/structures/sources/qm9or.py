@@ -508,7 +508,9 @@ class Qm9orSource(StructureSourceBase):
     def evaluation(self) -> EvaluationSpec:
         columns = [*self.scaffold_split_names(), *self.random_split_names()]
         return EvaluationSpec(
-            metrics=[EvalMetric.auroc, EvalMetric.auprc],
+            # Accuracy is what Zhou et al. report; a per-label headline metric
+            # makes the three labels independent binary tasks in the panel.
+            metrics=[EvalMetric.accuracy, EvalMetric.auroc, EvalMetric.auprc],
             split_columns=columns,
             default_split=columns[0],
             split_group="molecule_id",

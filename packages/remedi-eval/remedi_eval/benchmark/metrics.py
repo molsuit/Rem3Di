@@ -60,6 +60,13 @@ def auprc(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     return float(average_precision_score(y_true, y_pred))
 
 
+def accuracy(y_true: np.ndarray, y_pred: np.ndarray) -> float:
+    """Fraction of binary labels on the right side of a class-1 probability of
+    one half (one half itself counts as class 1)."""
+    predicted = np.asarray(y_pred, dtype=float) >= 0.5
+    return float(np.mean(predicted == (np.asarray(y_true) == 1)))
+
+
 def macro_auroc(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     """Per-column AUROC averaged across multilabel targets.
 
@@ -88,12 +95,18 @@ def macro_auroc(y_true: np.ndarray, y_pred: np.ndarray) -> float:
 def _multiclass_labels(
     y_true: np.ndarray, y_pred: np.ndarray
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Coerce a multiclass ``(y_true (n,), y_pred (n, n_classes))`` pair to
-    integer ``(true, argmax-pred)`` label arrays for label-based metrics."""
+    """Coerce a ``(y_true (n,), y_pred)`` pair to integer ``(true, predicted)``
+    label arrays for label-based metrics.
+
+    ``y_pred`` is ``(n, n_classes)`` class probabilities (the argmax is the
+    predicted class), or ``(n,)``: class labels, or the class-1 probabilities
+    of a binary task, which round to the predicted class.
+    """
     yt = np.asarray(y_true).reshape(-1).astype(int)
     yp = np.asarray(y_pred)
-    pred_labels = yp.argmax(axis=1) if yp.ndim == 2 else yp.reshape(-1).astype(int)
-    return yt, pred_labels
+    if yp.ndim == 2:
+        return yt, yp.argmax(axis=1)
+    return yt, np.floor(yp.reshape(-1).astype(float) + 0.5).astype(int)
 
 
 def balanced_accuracy(y_true: np.ndarray, y_pred: np.ndarray) -> float:
@@ -243,6 +256,7 @@ _METRIC_FNS: dict[EvalMetric, Callable[[np.ndarray, np.ndarray], float]] = {
     EvalMetric.spearman: spearman,
     EvalMetric.auroc: auroc,
     EvalMetric.auprc: auprc,
+    EvalMetric.accuracy: accuracy,
     EvalMetric.macro_auroc: macro_auroc,
     EvalMetric.balanced_accuracy: balanced_accuracy,
     EvalMetric.macro_f1: macro_f1,
@@ -263,6 +277,7 @@ _HIGHER_IS_BETTER: dict[EvalMetric, bool] = {
     EvalMetric.spearman: True,
     EvalMetric.auroc: True,
     EvalMetric.auprc: True,
+    EvalMetric.accuracy: True,
     EvalMetric.macro_auroc: True,
     EvalMetric.balanced_accuracy: True,
     EvalMetric.macro_f1: True,

@@ -59,6 +59,30 @@ class Partition:
     test: np.ndarray
 
 
+#: The class index of a structure without a label (:class:`ClassificationTask`).
+MISSING_CLASS = -1
+
+
+@dataclass(frozen=True)
+class ClassificationTask:
+    """One classification label column and the folds of one split column.
+
+    The folds are sorted structure-id arrays that hold only structures with a
+    label, so ``class_indices[fold]`` is always a valid class.
+    """
+
+    label_column: str
+    split_column: str
+    class_count: int
+    #: Display names in class-index order, when the dataset declares them.
+    class_names: tuple[str, ...] | None
+    #: ``(n_structures,)`` ``int64``; ``MISSING_CLASS`` where there is no label.
+    class_indices: np.ndarray
+    train: np.ndarray
+    valid: np.ndarray
+    test: np.ndarray
+
+
 @dataclass(frozen=True)
 class ConformerGroups:
     """Which rows of a dataset are the conformers of which molecule.
@@ -152,6 +176,12 @@ def evaluation_of(spec: DatasetSpec) -> EvaluationSpec:
 def task_kind(spec: DatasetSpec) -> TaskKind:
     """Regression, binary, multilabel or multiclass, from the spec's labels.
 
+    Several classification labels are one multilabel task (fitted together,
+    one macro-averaged score) when the headline metric is the macro-AUROC or
+    no evaluation is declared. With any other headline metric they are
+    independent binary tasks, each fitted and scored on the structures that
+    carry its label.
+
     Raises:
         ValueError: if the spec declares no labels, mixes task types, or has a
             multiclass label next to other labels.
@@ -167,7 +197,13 @@ def task_kind(spec: DatasetSpec) -> TaskKind:
         # downstream — one independent single-target fit per target.
         return "regression"
     if types == {TaskType.classification}:
-        return "binary" if len(columns) == 1 else "multilabel"
+        if len(columns) == 1:
+            return "binary"
+        independent = (
+            spec.evaluation is not None
+            and spec.evaluation.metrics[0] is not EvalMetric.macro_auroc
+        )
+        return "binary" if independent else "multilabel"
     if types == {TaskType.multiclass}:
         # Single-label multi-class: exactly one column carrying integer class
         # indices (e.g. chiral_cat's 5 chirality types).
@@ -357,23 +393,73 @@ class Benchmark:
         """
         return self._all_targets[self._conformers.first_row[:-1]]
 
-    def class_indices(self) -> np.ndarray:
-        """The multiclass label as ``int64`` class indices, one per structure.
+    def classification_task(
+        self, label_column: str | None = None, split_column: str | None = None
+    ) -> ClassificationTask:
+        """One classification or multiclass label column as a supervised task.
+
+        ``label_column=None`` is the dataset's only label; ``split_column=None``
+        its ``default_split``. Structures without a label are in no fold.
 
         Raises:
-            ValueError: if the benchmark is not multiclass or a label is missing.
+            ValueError: if ``label_column`` is not a classification or
+                multiclass label of the dataset, if it is left out of a dataset
+                with several labels, or if a fold holds no labelled structure.
         """
-        if self.task_kind != "multiclass":
+        labels_by_name = {label.name: label for label in self.spec.labels}
+        if label_column is None:
+            if len(labels_by_name) != 1:
+                raise ValueError(
+                    f"{self.dataset_id} has the labels {list(labels_by_name)}; "
+                    "name the label column"
+                )
+            label_column = next(iter(labels_by_name))
+        label = labels_by_name.get(label_column)
+        if label is None:
             raise ValueError(
-                f"{self.dataset_id} is a {self.task_kind} benchmark, not multiclass"
+                f"{label_column!r} is not a label of {self.dataset_id} "
+                f"(labels: {list(labels_by_name)})"
             )
-        values = self.targets()[:, 0]
-        if np.isnan(values).any():
+        if label.task_type is TaskType.classification:
+            class_count = 2
+        elif label.task_type is TaskType.multiclass and label.n_classes is not None:
+            class_count = label.n_classes
+        else:
             raise ValueError(
-                f"{self.dataset_id}: {int(np.isnan(values).sum())} structures have "
-                "no class label"
+                f"label {label_column!r} of {self.dataset_id} is "
+                f"{label.task_type.value}, not a classification label"
             )
-        return values.astype(np.int64)
+        values = self.targets()[:, self.target_columns.index(label_column)]
+        labelled = ~np.isnan(values)
+        class_indices = np.full(len(values), MISSING_CLASS, dtype=np.int64)
+        class_indices[labelled] = values[labelled].astype(np.int64)
+        partition = self.partition(split_column)
+        folds = {
+            name: rows[labelled[rows]]
+            for name, rows in (
+                ("train", partition.train),
+                ("valid", partition.valid),
+                ("test", partition.test),
+            )
+        }
+        empty = [name for name, rows in folds.items() if len(rows) == 0]
+        if empty:
+            raise ValueError(
+                f"{self.dataset_id}: no structure with a {label_column!r} label in "
+                f"the {', '.join(empty)} fold of {partition.split_column}"
+            )
+        return ClassificationTask(
+            label_column=label_column,
+            split_column=partition.split_column,
+            class_count=class_count,
+            class_names=(
+                tuple(label.class_names) if label.class_names is not None else None
+            ),
+            class_indices=class_indices,
+            train=folds["train"],
+            valid=folds["valid"],
+            test=folds["test"],
+        )
 
     def partition(self, split_column: str | None = None) -> Partition:
         """The partition of ``split_column``; ``None`` is the spec's ``default_split``."""

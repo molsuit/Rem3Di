@@ -50,7 +50,9 @@ def test_regression_metrics_match_the_resampled_rows(metric: EvalMetric) -> None
     )
 
 
-@pytest.mark.parametrize("metric", [EvalMetric.auroc, EvalMetric.auprc])
+@pytest.mark.parametrize(
+    "metric", [EvalMetric.auroc, EvalMetric.auprc, EvalMetric.accuracy]
+)
 def test_classification_metrics_match_the_resampled_rows(metric: EvalMetric) -> None:
     generator = np.random.default_rng(1)
     y_true = (generator.random(N_ROWS) < 0.3).astype(float)

@@ -40,9 +40,10 @@ from remedi_eval.predictions import (
     CellPredictions,
     PredictedFold,
     PredictionsMetadata,
+    check_predictions,
     learner_identity,
 )
-from remedi_eval.protocol import ConformerGroups, Partition, TaskKind
+from remedi_eval.protocol import Benchmark, ConformerGroups, Partition, TaskKind
 
 
 class BenchmarkResultRow(BaseModel):
@@ -197,8 +198,9 @@ class BenchmarkFailure(BaseModel):
 
 @dataclass(frozen=True)
 class _Score:
-    """One scored target of a cell; ``n_test`` is what was scored (pairs for
-    the pairwise ranking task, otherwise the test fold)."""
+    """One scored target of a cell; ``n_test`` is what was scored: pairs for
+    the pairwise ranking task, the labelled molecules of the test fold for a
+    target column scored on its own, otherwise the test fold."""
 
     target_col: str | None
     value: float
@@ -312,17 +314,40 @@ def _score_test_fold(
         return [_Score(None, _score(Y_test[:, 0], test_predictions, metric), n_test)]
     return [
         _Score(
-            name, _score(Y_test[:, column], test_predictions[:, column], metric), n_test
+            name,
+            _score(Y_test[:, column], test_predictions[:, column], metric),
+            int(np.sum(~np.isnan(Y_test[:, column]))),
         )
         for column, name in enumerate(col_names)
     ]
+
+
+def _fitted_counts(
+    scores: list[_Score],
+    col_names: list[str],
+    train_labels: np.ndarray,
+    valid_labels: np.ndarray,
+) -> dict[str | None, tuple[int, int]]:
+    """``(n_train, n_val)`` of every score: the molecules of the two folds, or,
+    for a target column scored on its own, those that carry its label."""
+    counts: dict[str | None, tuple[int, int]] = {}
+    for score in scores:
+        if score.target_col is None or len(scores) != len(col_names):
+            counts[score.target_col] = (len(train_labels), len(valid_labels))
+            continue
+        column = col_names.index(score.target_col)
+        counts[score.target_col] = (
+            int(np.sum(~np.isnan(train_labels[:, column]))),
+            int(np.sum(~np.isnan(valid_labels[:, column]))),
+        )
+    return counts
 
 
 def _result_rows(
     scores: list[_Score],
     metadata: PredictionsMetadata,
     metric: EvalMetric,
-    keys: Partition,
+    fitted_counts: dict[str | None, tuple[int, int]],
 ) -> list[BenchmarkResultRow]:
     return [
         BenchmarkResultRow(
@@ -336,8 +361,8 @@ def _result_rows(
             metric_value=float(score.value),
             split_column=metadata.split_column,
             seed=metadata.seed,
-            n_train=len(keys.train),
-            n_val=len(keys.valid),
+            n_train=fitted_counts[score.target_col][0],
+            n_val=fitted_counts[score.target_col][1],
             n_test=score.n_test,
         )
         for score in scores
@@ -363,7 +388,8 @@ def evaluate_cell(
     ``enantiomer_of`` of the test molecules, in the test fold's order) is
     required by the pairwise ranking task only. A multiclass cell additionally
     carries its :class:`MulticlassReport` over the test fold. ``n_train``,
-    ``n_val`` and ``n_test`` of the rows count molecules.
+    ``n_val`` and ``n_test`` of the rows count molecules; for a target column
+    scored on its own, the molecules that carry its label.
     """
     metadata = PredictionsMetadata(
         dataset_id=cell.dataset_id,
@@ -389,7 +415,12 @@ def evaluate_cell(
     scores = _score_test_fold(
         kind, cell.metric, test_targets, test_predictions, col_names, test_stereoisomers
     )
-    rows = _result_rows(scores, metadata, cell.metric, folds.keys)
+    rows = _result_rows(
+        scores,
+        metadata,
+        cell.metric,
+        _fitted_counts(scores, col_names, folds.train.labels, folds.valid.labels),
+    )
     report = None
     if kind == "multiclass":
         # Every multiclass cell gets the per-class picture, not just the
@@ -401,6 +432,57 @@ def evaluate_cell(
             cell.class_names,
         )
     return CellEvaluation(rows=rows, predictions=predictions, report=report)
+
+
+def score_predictions(
+    predictions: CellPredictions, benchmark: Benchmark, *, same_structures: bool = True
+) -> list[BenchmarkResultRow]:
+    """The result rows of predictions made outside the panel (an end-to-end
+    trained model), scored like a panel cell: the benchmark's headline metric
+    on the test fold of the predictions' split column.
+
+    The predictions may cover some of the benchmark's target columns only
+    (:func:`check_predictions`), unless the benchmark is scored over all of
+    them at once (multilabel).
+
+    Raises:
+        PredictionsError: if the predictions do not belong to the benchmark.
+        ValueError: if a multilabel benchmark's predictions lack a target column.
+    """
+    partition = check_predictions(
+        predictions, benchmark, same_structures=same_structures
+    )
+    metadata = predictions.metadata
+    kind = benchmark.task_kind
+    if kind == "multilabel" and metadata.target_columns != benchmark.target_columns:
+        raise ValueError(
+            f"{benchmark.dataset_id} is scored over all its target columns; the "
+            f"predictions cover only {metadata.target_columns}"
+        )
+    columns = [benchmark.target_columns.index(name) for name in metadata.target_columns]
+    test_stereoisomers = None
+    if is_pairwise(benchmark.headline_metric):
+        test_stereoisomers = benchmark.stereoisomers().iloc[partition.test]
+    _, test_predictions = predictions.of_fold(PredictedFold.test)
+    scores = _score_test_fold(
+        kind,
+        benchmark.headline_metric,
+        benchmark.targets(partition.test)[:, columns],
+        test_predictions,
+        metadata.target_columns,
+        test_stereoisomers,
+    )
+    return _result_rows(
+        scores,
+        metadata,
+        benchmark.headline_metric,
+        _fitted_counts(
+            scores,
+            metadata.target_columns,
+            benchmark.targets(partition.train)[:, columns],
+            benchmark.targets(partition.valid)[:, columns],
+        ),
+    )
 
 
 def discover_benchmarks(root: Path) -> list[tuple[Path, DatasetSpec]]:

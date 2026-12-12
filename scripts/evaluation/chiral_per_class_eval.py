@@ -99,15 +99,15 @@ def evaluate_run(
     n_classes, class_names = multiclass_labelling(benchmark.spec)
     if n_classes is None:
         raise ValueError(f"{dataset_path} declares no single multiclass label column")
-    labels = benchmark.class_indices()
-    partition = benchmark.partition(split_column)
-    idx = partition.valid if fold == "valid" else partition.test
+    task = benchmark.classification_task(training_config.label_column, split_column)
+    labels = task.class_indices
+    idx = task.valid if fold == "valid" else task.test
 
     ds = TrainingMoleculeDataset(dataset_path, get_item=make_supervised_getitem(labels))
     all_lengths = benchmark.dataset.structures.atom_counts()
     model = _load_model(run_dir)
     loader = training_config.dataloader.build(
-        Subset(ds, idx),
+        Subset(ds, idx.tolist()),
         lengths=all_lengths[idx],
         collate_fn=model.preprocessor.molecule_collator(with_regression_targets=True),
         shuffle=False,

@@ -19,6 +19,7 @@ from remedi_data.format import (
     TaskType,
 )
 from remedi_eval.protocol import (
+    MISSING_CLASS,
     apply_label_transforms,
     build_targets_with_nan,
     load_benchmark,
@@ -88,28 +89,65 @@ def _benchmark_directory(
     )
 
 
-def test_class_indices_need_a_multiclass_benchmark_with_every_label(
+def test_a_classification_task_holds_the_labelled_structures_of_each_fold(
     tmp_path: Path,
 ) -> None:
     classes = (np.arange(N_ROWS) % 3).astype(float)
+    multiclass = load_benchmark(
+        _benchmark_directory(tmp_path / "full", [KIND], classes)
+    ).classification_task()
+    assert (multiclass.label_column, multiclass.split_column) == ("kind", "split")
+    assert multiclass.class_count == 3
+    np.testing.assert_array_equal(multiclass.class_indices, np.arange(N_ROWS) % 3)
+    np.testing.assert_array_equal(multiclass.train, np.arange(6))
+    np.testing.assert_array_equal(multiclass.valid, [6, 7])
+    np.testing.assert_array_equal(multiclass.test, [8, 9])
+
+    # Two binary labels with holes: a structure without the label is in no fold.
+    targets = np.column_stack([np.arange(N_ROWS) % 2, np.arange(N_ROWS) % 2]).astype(
+        float
+    )
+    targets[[1, 6, 9], 1] = np.nan
+    binary = load_benchmark(
+        _benchmark_directory(tmp_path / "binary", [ACTIVE, TOXIC], targets)
+    )
+    task = binary.classification_task("toxic")
+    assert task.class_count == 2
+    np.testing.assert_array_equal(task.train, [0, 2, 3, 4, 5])
+    np.testing.assert_array_equal(task.valid, [7])
+    np.testing.assert_array_equal(task.test, [8])
     np.testing.assert_array_equal(
-        load_benchmark(
-            _benchmark_directory(tmp_path / "full", [KIND], classes)
-        ).class_indices(),
-        np.arange(N_ROWS) % 3,
+        task.class_indices, [0, MISSING_CLASS, 0, 1, 0, 1, MISSING_CLASS, 1, 0, -1]
     )
 
-    classes[4] = np.nan
-    with pytest.raises(ValueError, match="1 structures have no class label"):
-        load_benchmark(
-            _benchmark_directory(tmp_path / "hole", [KIND], classes)
-        ).class_indices()
+    with pytest.raises(ValueError, match="name the label column"):
+        binary.classification_task()
+    with pytest.raises(ValueError, match="'inactive' is not a label"):
+        binary.classification_task("inactive")
+    with pytest.raises(ValueError, match="split column 'split__other' is not in"):
+        binary.classification_task("toxic", "split__other")
 
+
+def test_a_classification_task_needs_a_class_label_in_every_fold(
+    tmp_path: Path,
+) -> None:
     regression = load_benchmark(
-        _benchmark_directory(tmp_path / "regression", [REGRESSION], classes)
+        _benchmark_directory(
+            tmp_path / "regression", [REGRESSION], np.linspace(0.0, 1.0, N_ROWS)
+        )
     )
-    with pytest.raises(ValueError, match="regression benchmark, not multiclass"):
-        regression.class_indices()
+    with pytest.raises(ValueError, match="is regression, not a classification label"):
+        regression.classification_task()
+
+    targets = (np.arange(N_ROWS) % 2).astype(float)
+    targets[[8, 9]] = np.nan
+    unlabelled_test = load_benchmark(
+        _benchmark_directory(tmp_path / "hole", [ACTIVE], targets)
+    )
+    with pytest.raises(
+        ValueError, match="no structure with a 'active' label in the test"
+    ):
+        unlabelled_test.classification_task()
 
 
 def test_a_corpus_is_not_a_benchmark(tmp_path: Path) -> None:

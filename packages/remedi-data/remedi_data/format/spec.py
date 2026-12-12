@@ -77,6 +77,7 @@ class EvalMetric(StrEnum):
     spearman = "Spearman"
     auroc = "AUROC"
     auprc = "AUPRC"
+    accuracy = "accuracy"
     macro_auroc = "macro-AUROC"
     balanced_accuracy = "balanced-accuracy"
     macro_f1 = "macro-F1"

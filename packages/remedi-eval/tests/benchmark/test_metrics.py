@@ -12,7 +12,9 @@ import pytest
 
 from remedi_data.format import EvalMetric
 from remedi_eval.benchmark.metrics import (
+    accuracy,
     auroc,
+    balanced_accuracy,
     higher_is_better,
     macro_auroc,
     macro_auroc_ovr,
@@ -31,6 +33,18 @@ def test_every_scalar_metric_has_a_function_and_every_metric_a_direction() -> No
         EvalMetric.rmse,
         EvalMetric.mae,
     ]
+
+
+def test_binary_probabilities_are_thresholded_at_one_half() -> None:
+    labels = np.array([0.0, 0.0, 0.0, 1.0])
+    probabilities = np.array([0.1, 0.6, 0.4, 0.5])  # one half is class 1
+    assert accuracy(labels, probabilities) == 0.75
+    # Class 0 recall 2/3, class 1 recall 1: not the 0.5 of an all-zero prediction.
+    assert balanced_accuracy(labels, probabilities) == pytest.approx(5 / 6)
+    # Class labels, and class probabilities per class, are read as before.
+    assert balanced_accuracy(labels, np.array([0, 1, 0, 1])) == pytest.approx(5 / 6)
+    two_columns = np.array([[0.9, 0.1], [0.4, 0.6], [0.6, 0.4], [0.3, 0.7]])
+    assert balanced_accuracy(labels, two_columns) == pytest.approx(5 / 6)
 
 
 def test_macro_auroc_skips_single_class_columns_and_unlabelled_rows() -> None:

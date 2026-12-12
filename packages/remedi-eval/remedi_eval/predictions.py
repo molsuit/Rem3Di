@@ -19,9 +19,11 @@ Predictions of an ensemble run and of a run on the single-conformer dataset
 therefore carry the same ids and compare row by row.
 
 There is no ``y_true``: a scorer reads the labels from the dataset (transforms
-applied), so the panel's own cells and outside producers (a fine-tuned model)
-share one scoring path (:func:`check_predictions` for the fold bookkeeping,
-then the scoring helpers of :mod:`remedi_eval.benchmark.cells`).
+applied), so the panel's own cells and outside producers (a fine-tuned or
+end-to-end trained model) share one scoring path (:func:`check_predictions` for
+the fold bookkeeping, then
+:func:`remedi_eval.benchmark.cells.score_predictions`). An outside producer
+may cover some of a benchmark's target columns only.
 The panel also keeps ``predictions/index.csv``, one row per file.
 """
 
@@ -240,7 +242,9 @@ def check_predictions(
     Raises:
         PredictionsError: if the benchmark is a conformer-ensemble dataset, or
             the predictions name another dataset, were made on
-            other structures (``structures_sha256``), name other target columns,
+            other structures (``structures_sha256``), name a column that is not
+            a target column of the benchmark (they may cover some of them, in
+            the benchmark's order),
             or their valid / test structure ids are not exactly the folds of
             their split column.
     """
@@ -263,10 +267,14 @@ def check_predictions(
             f"{metadata.structures_sha256[:12]}, but {benchmark.path} holds "
             f"{structures[:12]}"
         )
-    if metadata.target_columns != benchmark.target_columns:
+    covered = [
+        name for name in benchmark.target_columns if name in metadata.target_columns
+    ]
+    if metadata.target_columns != covered:
         raise PredictionsError(
-            f"predictions name the target columns {metadata.target_columns}, the "
-            f"benchmark has {benchmark.target_columns}"
+            f"predictions name the target columns {metadata.target_columns}, which "
+            f"are not target columns of the benchmark in its order "
+            f"{benchmark.target_columns}"
         )
     partition = benchmark.partition(metadata.split_column)
     for fold, expected in (

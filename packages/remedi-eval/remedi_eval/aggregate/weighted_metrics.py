@@ -141,6 +141,12 @@ def weighted_auprc(y_true: np.ndarray, y_score: np.ndarray, weights: np.ndarray)
     return _safe_divide(gain, positive.sum(axis=1))
 
 
+def weighted_accuracy(y_true: np.ndarray, y_score: np.ndarray, weights: np.ndarray):
+    """Binary accuracy at a class-1 probability of one half."""
+    correct = ((y_score >= 0.5) == (y_true == 1)).astype(np.float64)
+    return _safe_divide(weights @ correct, weights.sum(axis=1))
+
+
 WEIGHTED_METRICS: dict[EvalMetric, WeightedMetric] = {
     EvalMetric.mae: weighted_mae,
     EvalMetric.rmse: weighted_rmse,
@@ -148,6 +154,7 @@ WEIGHTED_METRICS: dict[EvalMetric, WeightedMetric] = {
     EvalMetric.spearman: weighted_spearman,
     EvalMetric.auroc: weighted_auroc,
     EvalMetric.auprc: weighted_auprc,
+    EvalMetric.accuracy: weighted_accuracy,
 }
 
 

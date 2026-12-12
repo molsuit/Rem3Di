@@ -251,6 +251,12 @@ def _test_predictions(
         partition = check_predictions(
             predictions, benchmark, same_structures=same_structures
         )
+        if predictions.metadata.target_columns != benchmark.target_columns:
+            raise ValueError(
+                f"{benchmark.dataset_id}: arm {arm_predictions.arm.label} predicts "
+                f"only {predictions.metadata.target_columns}; the bootstrap averages "
+                f"over all target columns {benchmark.target_columns}"
+            )
         if test_ids is None:
             test_ids = partition.test
         elif not np.array_equal(test_ids, partition.test):
