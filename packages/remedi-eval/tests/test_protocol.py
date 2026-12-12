@@ -3,6 +3,7 @@ labels and what a dataset must hold to be scored."""
 
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 
 import numpy as np
@@ -22,6 +23,7 @@ from remedi_eval.protocol import (
     MISSING_CLASS,
     apply_label_transforms,
     build_targets_with_nan,
+    cell_seed,
     load_benchmark,
     read_partition,
     task_kind,
@@ -248,3 +250,72 @@ def test_a_benchmark_reads_its_labels_from_the_spec_and_the_table(
     assert benchmark.task_kind == "multilabel"
     assert benchmark.target_columns == ["active", "toxic"]
     np.testing.assert_array_equal(benchmark.targets(), targets)
+
+
+# ------------------------------------------------------------- the cell seed
+
+
+@pytest.mark.parametrize(
+    ("split_column", "split_seed"),
+    [
+        ("split__seed1", 1),
+        ("split__seed5", 5),
+        ("split__scaffold_seed0", 0),
+        ("split__scaffold_seed3", 3),
+        ("split__random_seed42", 42),
+        ("split__random_seed45", 45),
+    ],
+)
+def test_a_split_column_named_with_its_seed_gives_that_seed(
+    split_column: str, split_seed: int
+) -> None:
+    assert cell_seed(0, split_column) == split_seed
+    # The run seed is an offset.
+    assert cell_seed(7, split_column) == 7 + split_seed
+
+
+@pytest.mark.parametrize(
+    "split_column",
+    ["split", "split__stratified_molecule__r0f2", "split__within_family__r2f4"],
+)
+def test_any_other_split_column_gives_a_stable_hash_of_its_name(
+    split_column: str,
+) -> None:
+    """sha256, not Python's ``hash``, which is salted per process; and not the
+    trailing integer of ``r0f2``, which ``r1f2`` shares."""
+    digest = hashlib.sha256(split_column.encode()).digest()
+    expected = int.from_bytes(digest[:8], "big") % 2**30
+    assert cell_seed(0, split_column) == expected
+    assert cell_seed(3, split_column) == 3 + expected
+
+
+def test_the_hashed_seed_of_the_default_split_is_pinned() -> None:
+    """A change here reseeds every panel run on a benchmark's default split."""
+    assert cell_seed(0, "split") == 1067103055
+
+
+def test_the_k_fold_columns_of_one_dataset_get_distinct_seeds() -> None:
+    families = [
+        "random",
+        "within_family",
+        "unseen_family",
+        "unseen_article",
+        "unseen_ancillary_ligand",
+        "stratified_molecule",
+    ]
+    columns = [
+        f"split__{family}__r{repeat}f{fold}"
+        for family in families
+        for repeat in range(3)
+        for fold in range(5)
+    ]
+    seeds = {cell_seed(0, column) for column in columns}
+    assert len(seeds) == len(columns)
+
+
+@pytest.mark.parametrize(
+    ("run_seed", "split_column"), [(-1, "split__seed0"), (2**31, "split__seed0")]
+)
+def test_a_seed_no_learner_takes_is_refused(run_seed: int, split_column: str) -> None:
+    with pytest.raises(ValueError, match="outside"):
+        cell_seed(run_seed, split_column)

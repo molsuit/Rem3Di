@@ -31,7 +31,7 @@ from remedi_eval.predictions import (
     find_predictions,
     read_predictions,
 )
-from remedi_eval.protocol import load_benchmark
+from remedi_eval.protocol import cell_seed, load_benchmark
 from testing import write_small_dataset
 
 # Each launch builds the MACE featurizer: tens of seconds on the CPU.
@@ -224,7 +224,10 @@ def test_the_script_trains_one_model_per_split_and_scores_like_the_panel(
     )
     assert results["target_col"].tolist() == ["long_chain"] * 2
     assert results["metric_name"].tolist() == ["accuracy"] * 2
-    assert results["seed"].to_dict() == {"split": 0, "split__other": 1}
+    assert results["seed"].to_dict() == {
+        "split": cell_seed(0, "split"),
+        "split__other": cell_seed(0, "split__other"),
+    }
     # Structure 7 has no label: it is in the validation fold of ``split`` and
     # in the training fold of ``split__other``.
     counts = results[["n_train", "n_val", "n_test"]]

@@ -17,8 +17,9 @@ and the split columns of the dataset's ``table.parquet`` (``label_column`` /
 :meth:`remedi_eval.protocol.Benchmark.classification_task`); structures without
 the label are left out of the fit.
 
-One model is trained per split column, the i-th with seed ``seed + i``, like
-the cells of the evaluation's benchmark panel. The run directory holds::
+One model is trained per split column, with the seed
+:func:`remedi_eval.protocol.cell_seed` gives it, like the cells of the
+evaluation's benchmark panel. The run directory holds::
 
     <split column>/                 the checkpoint with the best validation balanced
                                     accuracy (:mod:`remedi.model.checkpoint`) and
@@ -102,6 +103,7 @@ from remedi_eval.protocol import (
     MISSING_CLASS,
     Benchmark,
     ClassificationTask,
+    cell_seed,
     load_benchmark,
 )
 
@@ -450,8 +452,8 @@ def main() -> None:
     logger.info("training dir: %s", run_directory)
     (run_directory / PREDICTIONS_DIRECTORY).mkdir(exist_ok=True)
 
-    for index, task in enumerate(tasks):
-        seed = training_config.seed + index
+    for task in tasks:
+        seed = cell_seed(training_config.seed, task.split_column)
         metadata = predictions_metadata(
             benchmark, task, training_config, architecture_config, seed
         )

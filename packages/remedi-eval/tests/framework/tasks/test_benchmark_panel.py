@@ -25,6 +25,7 @@ from remedi_eval.framework import (
     EvalManifest,
     run_manifest,
 )
+from remedi_eval.protocol import cell_seed
 from testing import (
     ACHIRAL_TEN_SMILES,
     TEN_ROW_SPLIT,
@@ -139,9 +140,9 @@ def test_panel_cross_product_and_cell_identity(tmp_path: Path) -> None:
     assert set(rows["learner_name"]) == {"ridge_weak", "ridge_strong"}
     identity = ["dataset_id", "learner_kind", "split_column", "seed"]
     counts = ["n_train", "n_val", "n_test"]
-    # The spec's own default_split, and the manifest's seed.
+    # The spec's own default_split, with the manifest's seed as the offset.
     assert rows[identity].drop_duplicates().values.tolist() == [
-        ["toy_reg", "linear", "split", 7]
+        ["toy_reg", "linear", "split", cell_seed(7, "split")]
     ]
     assert rows[counts].drop_duplicates().values.tolist() == [[6, 2, 2]]
 
@@ -226,21 +227,37 @@ def test_split_column_selection(tmp_path: Path) -> None:
 
 
 def test_every_split_column_is_a_cell_with_its_own_seed(tmp_path: Path) -> None:
-    """Several split columns: one row per split, the i-th fitted with seed
-    ``manifest seed + i``."""
+    """Several split columns: one row per split, each fitted with the manifest
+    seed plus the column's own seed."""
     build_dataset(
         tmp_path,
-        splits={"split": list(TEN_ROW_SPLIT), "split__seed1": ALTERNATIVE_SPLIT},
+        splits={"split": list(TEN_ROW_SPLIT), "split__seed3": ALTERNATIVE_SPLIT},
     )
-    rows = run_panel(tmp_path, split_columns=["split", "split__seed1"], seed=7)
+    rows = run_panel(tmp_path, split_columns=["split", "split__seed3"], seed=7)
     assert rows[["split_column", "seed"]].values.tolist() == [
-        ["split", 7],
-        ["split__seed1", 8],
+        ["split", cell_seed(7, "split")],
+        ["split__seed3", 10],
     ]
     assert rows[["n_train", "n_val", "n_test"]].values.tolist() == [
         [6, 2, 2],
         [2, 2, 6],
     ]
+
+
+def test_a_split_column_keeps_its_seed_whatever_the_list_around_it(
+    tmp_path: Path,
+) -> None:
+    """Re-running one split column on its own, or reordering the list, fits
+    the same model as the full run."""
+    build_dataset(
+        tmp_path,
+        splits={"split": list(TEN_ROW_SPLIT), "split__seed3": ALTERNATIVE_SPLIT},
+    )
+    both = run_panel(tmp_path, split_columns=["split", "split__seed3"])
+    alone = run_panel(tmp_path, split_columns=["split__seed3"])
+
+    columns = ["split_column", "seed", "metric_value"]
+    assert alone[columns].values.tolist() == both[columns].values.tolist()[1:]
 
 
 def test_split_columns_must_not_repeat() -> None:
@@ -393,7 +410,7 @@ def test_a_failing_cell_does_not_lose_the_other_cells_of_its_dataset(
             failure["seed"],
         )
         for failure in failures
-    ] == [("toy_reg", "ecfp_128", "single", "broken", "split", 0)]
+    ] == [("toy_reg", "ecfp_128", "single", "broken", "split", cell_seed(0, "split"))]
     status = read_model(tmp_path / "eval_out" / STATUS_FILENAME, RunReport)
     assert (status.n_failed_tasks, status.n_recorded_failures) == (0, 1)
     assert not status.succeeded

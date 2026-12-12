@@ -24,6 +24,8 @@ molecule.
 
 from __future__ import annotations
 
+import hashlib
+import re
 from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
@@ -47,6 +49,43 @@ from remedi_data.format import (
 from remedi_data.format.split_codes import Split, split_codes_from_names
 
 TaskKind = Literal["regression", "binary", "multilabel", "multiclass"]
+
+#: A split column whose name ends in ``seed<N>`` carries its seed number.
+_SEED_SUFFIX = re.compile(r"seed(?P<number>\d+)$")
+#: Hashed split seeds lie below this, so a run seed of up to the same size
+#: keeps the cell seed below 2**31, the largest a learner takes (LightGBM's seed
+#: is a signed 32-bit integer).
+_HASHED_SEED_RANGE = 2**30
+_LARGEST_SEED = 2**31 - 1
+
+
+def cell_seed(run_seed: int, split_column: str) -> int:
+    """The seed of the model fitted on one split column of a run.
+
+    ``run_seed`` (the manifest's or training config's ``seed``) plus the split
+    column's own number: ``N`` for a name ending in ``seed<N>``
+    (``split__seed3``, ``split__scaffold_seed0``, ``split__random_seed42``),
+    else a sha256 hash of the name below 2**30 (``split``, the k-fold columns
+    ``split__<family>__r<R>f<F>``). It depends on the name alone, not on where
+    the column stands in a list, so a split re-run on its own gets the seed it
+    had in the full run.
+
+    Raises:
+        ValueError: if the seed falls outside [0, 2**31).
+    """
+    match = _SEED_SUFFIX.search(split_column)
+    if match is not None:
+        split_seed = int(match["number"])
+    else:
+        digest = hashlib.sha256(split_column.encode()).digest()
+        split_seed = int.from_bytes(digest[:8], "big") % _HASHED_SEED_RANGE
+    seed = run_seed + split_seed
+    if not 0 <= seed <= _LARGEST_SEED:
+        raise ValueError(
+            f"the seed of {split_column!r} with run seed {run_seed} is {seed}, "
+            f"outside [0, {_LARGEST_SEED}]"
+        )
+    return seed
 
 
 @dataclass(frozen=True)

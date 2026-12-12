@@ -93,6 +93,7 @@ from remedi_eval.protocol import (
     ConformerGroups,
     Partition,
     TaskKind,
+    cell_seed,
     load_benchmark,
 )
 
@@ -119,8 +120,9 @@ class BenchmarkPanelConfig(BaseModel):
     baseline_descriptors: list[DescriptorConfig] = Field(default_factory=list)
     # The split columns of the bundle table to score on, each a separate cell
     # (e.g. ``split__seed1`` .. ``split__seed5``: a fixed test fold with five
-    # train/valid partitions). The learner fitted on the i-th split runs with
-    # seed ``manifest seed + i``, so the cells vary split and model seed
+    # train/valid partitions). The learner fitted on a split runs with the seed
+    # ``cell_seed(manifest seed, split column)``, which depends on the column's
+    # name, not its place in this list, so the cells vary split and model seed
     # together. ``None`` scores each benchmark's own ``default_split`` once; a
     # name here must exist in every benchmark under ``eval_root``.
     split_columns: list[str] | None = Field(default=None, min_length=1)
@@ -308,14 +310,14 @@ class BenchmarkPanelConfig(BaseModel):
         n_classes, class_names = multiclass_labelling(spec)
         all_groups = benchmark.conformers()
         splits = []
-        for index, split_column in enumerate(self.split_columns or [None]):
+        for split_column in self.split_columns or [None]:
             partition = benchmark.partition(split_column)
             cell = BenchmarkCell(
                 dataset_id=benchmark.dataset_id,
                 structures_sha256=structures_sha256,
                 metric=benchmark.headline_metric,
                 split_column=partition.split_column,
-                seed=ctx.seed + index,
+                seed=cell_seed(ctx.seed, partition.split_column),
                 n_classes=n_classes,
                 class_names=class_names,
             )

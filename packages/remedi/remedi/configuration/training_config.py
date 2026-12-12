@@ -260,6 +260,7 @@ class ClassifierTrainingConfig(TrainingRunConfig):
     dataset's only label. Structures without the label are left out."""
     split_columns: list[str] | None = Field(default=None, min_length=1)
     """The split columns to train on, one model each; ``None`` is the dataset's
-    ``default_split``. The model of the i-th split column runs with seed
-    ``seed + i``, as the cells of the evaluation's benchmark panel do."""
+    ``default_split``. The model of a split column runs with the seed
+    ``remedi_eval.protocol.cell_seed(seed, split column)``, as the cells of the
+    evaluation's benchmark panel do."""
     classification: ClassificationConfig = ClassificationConfig()
