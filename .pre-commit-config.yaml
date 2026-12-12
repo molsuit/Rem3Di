@@ -13,8 +13,8 @@ repos:
   - id: ruff
     args: ["--fix"]
   - id: ruff-format
-# Dead code: regenerates the pydantic/enum whitelist, then runs vulture with the
-# [tool.vulture] settings in pyproject.toml. Needs the synced workspace venv.
+# Dead code: vulture with the [tool.vulture] settings in pyproject.toml, minus the
+# pydantic-field and enum-member definitions. Needs the synced workspace venv.
 - repo: local
   hooks:
   - id: vulture

@@ -37,7 +37,7 @@ src = [".", "packages/*", "tests/support"]
 # The root has no [project], so requires-python cannot supply these.
 target-version = "py312"
 # Vulture whitelists are name lists, not importable code.
-extend-exclude = ["tools/vulture/*whitelist*.py"]
+extend-exclude = ["tools/vulture/whitelist_reviewed.py"]
 lint.select = ["I", "UP", "F", "E", "W", "C90", "B", "A", "RUF"]
 # UP042 (str + Enum -> StrEnum) changes str(member), and these enums are stored in
 # configs and yaml; switch deliberately, not as a lint fix.
@@ -91,15 +91,15 @@ dev = [
 ]
 
 [tool.ty.src]
-exclude = ["tools/vulture/*whitelist*.py"]
+exclude = ["tools/vulture/whitelist_reviewed.py"]
 
 [tool.ty.environment]
 python-version = "3.12"
 # preparers/chiralcat/tests before ".", so its `import conftest` does not resolve to the root conftest.
 root = ["packages/remedi-data", "packages/remedi-eval", "packages/remedi", "preparers/chiralcat/tests", "tests/support", "."]
 
-# Dead-code analysis, run by pre-commit through tools/vulture/run_vulture.py,
-# which first regenerates the pydantic-field / enum-member whitelist.
+# Dead-code analysis, run by pre-commit and CI through tools/vulture/run_vulture.py,
+# which drops the findings that are pydantic-field or enum-member definitions.
 # whitelist_reviewed.py lists everything kept on purpose, each with its reason.
 [tool.vulture]
 paths = [
@@ -107,7 +107,6 @@ paths = [
     "preparers",
     "scripts",
     "tests",
-    "tools/vulture/generated_whitelist.py",
     "tools/vulture/whitelist_reviewed.py",
 ]
 ignore_decorators = [
