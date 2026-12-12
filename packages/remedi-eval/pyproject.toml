@@ -73,7 +73,9 @@ packages = ["remedi_eval"]
 # Declared and imported dependencies agree (tests/integration/test_declared_dependencies.py).
 [tool.deptry.per_rule_ignores]
 # The CUDA runtime pin of the cuda extra is loaded by nvmolkit, never imported.
-DEP002 = ["nvidia-cuda-runtime-cu12"]
+# molecular-mpnn and torch-geometric (graph-baselines extra) are declared ahead of the
+# graph-baseline task that imports them: remove both from this list when it lands.
+DEP002 = ["nvidia-cuda-runtime-cu12", "molecular-mpnn", "torch-geometric"]
 
 # Local-dev only (uv): stripped from the built package's metadata.
 [tool.uv.sources]
