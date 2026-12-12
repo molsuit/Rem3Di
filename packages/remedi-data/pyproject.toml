@@ -32,6 +32,8 @@ dependencies = [
     "pyarrow",
     "pydantic",
     "pyyaml",
+    # The ligands of a complex (connected components) in chemistry/tmqm_chemical_features.py.
+    "scipy",
 ]
 
 [project.optional-dependencies]

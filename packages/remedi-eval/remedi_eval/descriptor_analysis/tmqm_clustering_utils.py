@@ -5,15 +5,8 @@ from ase import Atoms
 from ase.data import chemical_symbols
 from ase.data.colors import jmol_colors
 
-from remedi_data.chemistry.elements import (
-    D_BLOCK_ATOMIC_NUMBERS,
-    F_BLOCK_ATOMIC_NUMBERS,
-    element_block,
-)
-
-#: The metals a tmQM complex is centred on: the d block (groups 3-12) and the
-#: f block (lanthanides and actinides).
-METAL_CENTRE_ATOMIC_NUMBERS = D_BLOCK_ATOMIC_NUMBERS | F_BLOCK_ATOMIC_NUMBERS
+from remedi_data.chemistry.elements import element_block
+from remedi_data.chemistry.tmqm_chemical_features import METAL_CENTRE_ATOMIC_NUMBERS
 
 #: The colour index of each block in :func:`get_block_colors`.
 _BLOCK_COLOUR_INDEX = {"3d": 0, "4d": 1, "5d": 2, "6d": 3, "4f": 4, "5f": 5}

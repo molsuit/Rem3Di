@@ -10,11 +10,10 @@ from remedi_data.runs.task_runner import RunReport
 from remedi_eval.framework.config import EvalManifest, TaskConfig
 from remedi_eval.framework.context import EvalContext
 from remedi_eval.framework.runner import run_manifest
-from remedi_eval.framework.tasks import BenchmarkPanelConfig, DescriptorAnalysisConfig
+from remedi_eval.framework.tasks import BenchmarkPanelConfig
 
 __all__ = [
     "BenchmarkPanelConfig",
-    "DescriptorAnalysisConfig",
     "EvalContext",
     "EvalManifest",
     "RunReport",

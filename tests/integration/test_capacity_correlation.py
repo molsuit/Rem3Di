@@ -32,9 +32,9 @@ def _write_run(
             "output_root": str(directory),
             "tasks": [
                 {
-                    "kind": "descriptor_analysis",
-                    "dataset_path": "corpus",
-                    "tasks": [{"kind": "capacity_diagnostic"}],
+                    "kind": "benchmark_panel",
+                    "eval_root": "datasets",
+                    "learners": [{"kind": "linear", "ridge_alpha": 1.0}],
                 }
             ],
         },

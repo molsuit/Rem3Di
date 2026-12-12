@@ -5,9 +5,11 @@ Reads, for every model run under an eval root (one directory per eval manifest
 
 - ``manifest.yaml``: the run's model, whose rows of the panel are used;
 - ``benchmark/results.csv``: the benchmark panel;
-- ``descriptor_analysis/<capacity file>``: the capacity diagnostics a
-  ``descriptor_analysis`` task wrote (``kind: capacity_diagnostic``) on a fixed
-  corpus, one file per variant (e.g. raw and L2-normalised).
+- ``descriptor_analysis/<capacity file>``: the capacity diagnostics
+  (``kind: capacity_diagnostic``) of a descriptor analysis of the same model on a
+  fixed corpus, run by ``scripts/evaluation/run_descriptor_analysis.py`` with
+  ``output_root: <run>/descriptor_analysis``, one file per variant (e.g. raw and
+  L2-normalised).
 
 and reports (a) the across-model Spearman correlation of every capacity metric
 (effective dimension ``d_eff``, total marginal entropy ``H_tot``, per capacity

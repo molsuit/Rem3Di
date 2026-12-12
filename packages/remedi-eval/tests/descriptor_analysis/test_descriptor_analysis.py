@@ -1,79 +1,40 @@
-"""``DescriptorAnalysisConfig``: the latent-space analyses run on an explicit eval context.
+"""``run_descriptor_analysis``: the descriptor-space analyses as a run of their own.
 
 CPU only: ECFP descriptors over a dataset written by the real ``write_dataset``.
 """
 
 from __future__ import annotations
 
+import gzip
+import json
 from pathlib import Path
 from typing import Any, cast
 
 import numpy as np
+import pytest
 
 from remedi_data.format import EvalMetric, LabelColumn, TaskType
+from remedi_data.runs.figure import FigureResult
+from remedi_data.runs.task_runner import MANIFEST_FILENAME, STATUS_FILENAME
+from remedi_data.yaml_io import read_model, read_yaml
+from remedi_eval.descriptor_analysis import (
+    DescriptorAnalysisConfig,
+    run_descriptor_analysis,
+)
+from remedi_eval.descriptor_analysis.analysis_tasks import (
+    CapacityDiagnosticTask,
+    ChemiscopeClusterTask,
+    DescriptorStructureBenchmarkTask,
+    ProjectionPlotTask,
+)
+from remedi_eval.descriptor_analysis.coloring import (
+    NumAtomsColor,
+    RegressionTargetColor,
+)
+from remedi_eval.descriptor_analysis.context import DescriptorAnalysisContext
 from remedi_eval.descriptors import EcfpConfig
-from remedi_eval.framework import EvalContext
 from remedi_eval.projection import UmapConfig
 from testing import ACHIRAL_TEN_SMILES, write_small_dataset
-
-
-def test_an_eval_manifest_runs_descriptor_analyses_of_its_model(
-    tmp_path: Path,
-) -> None:
-    """One manifest type serves every run: ``run_manifest`` analyses the
-    manifest's model (here ECFP) and records the task in ``status.yaml``."""
-    from remedi_eval.framework import EvalManifest, run_manifest
-
-    write_small_dataset(
-        tmp_path / "datasets",
-        dataset_id="corpus",
-        labels=[LabelColumn(name="y", task_type=TaskType.regression)],
-        metrics=[EvalMetric.rmse],
-        targets=np.linspace(0, 1, len(ACHIRAL_TEN_SMILES)),
-    )
-    manifest = EvalManifest.model_validate(
-        {
-            "model": {"kind": "ecfp", "name": "ecfp_256", "fingerprint_size": 256},
-            "output_root": str(tmp_path / "eval_out" / "ecfp_256"),
-            "tasks": [
-                {
-                    "kind": "descriptor_analysis",
-                    "dataset_path": str(tmp_path / "datasets" / "corpus"),
-                    "tasks": [{"kind": "capacity_diagnostic"}],
-                }
-            ],
-        }
-    )
-    report = run_manifest(manifest)
-
-    assert report.n_failed == 0
-    analysis_dir = manifest.output_root / "descriptor_analysis"
-    assert (analysis_dir / "capacity_diagnostic.yaml").exists()
-
-
-def test_an_analysis_without_its_extra_names_the_extra(
-    tmp_path: Path, monkeypatch
-) -> None:
-    """Without chemiscope installed the chemiscope export fails naming the
-    ``descriptor-analysis`` extra; the other analyses do not need it."""
-    import sys
-
-    import pytest
-
-    from remedi_eval.framework.tasks.descriptor_analysis.analysis_tasks import (
-        ChemiscopeClusterTask,
-    )
-    from remedi_eval.framework.tasks.descriptor_analysis.context import (
-        DescriptorAnalysisContext,
-    )
-
-    monkeypatch.setitem(sys.modules, "chemiscope", None)
-    ctx = DescriptorAnalysisContext.build(
-        dataset=cast("Any", None), descriptors=np.eye(4)
-    )
-    ctx.projection = np.zeros((4, 2))
-    with pytest.raises(ImportError, match=r"remedi-eval\[descriptor-analysis\]"):
-        ChemiscopeClusterTask().run(ctx)
 
 
 def _write_corpus(root: Path) -> Path:
@@ -87,17 +48,47 @@ def _write_corpus(root: Path) -> Path:
     return root / "corpus"
 
 
-def _context(tmp_path: Path) -> tuple[EvalContext, Path]:
-    out = tmp_path / "eval_out" / "model_x"
-    out.mkdir(parents=True)
-    return (
-        EvalContext(
-            output_root=out,
-            descriptor_cache_dir=tmp_path / "cache",
-            model=EcfpConfig(name="ecfp_256", fingerprint_size=256),
-        ),
-        out,
+def _config(tmp_path: Path, **fields: Any) -> DescriptorAnalysisConfig:
+    return DescriptorAnalysisConfig(
+        descriptor=EcfpConfig(name="ecfp_256", fingerprint_size=256),
+        dataset_path=_write_corpus(tmp_path / "datasets"),
+        output_root=tmp_path / "analysis" / "ecfp_256",
+        **fields,
     )
+
+
+def test_a_descriptor_analysis_writes_its_artifacts_and_records_the_run(
+    tmp_path: Path,
+) -> None:
+    """The analysis writes into ``output_root`` beside ``manifest.yaml`` (its
+    config) and ``status.yaml``; the ECFP matrix is cached beside the run."""
+    config = _config(tmp_path, analyses=[CapacityDiagnosticTask()])
+
+    report = run_descriptor_analysis(config)
+
+    assert (report.n_tasks, report.n_failed) == (1, 0)
+    assert (config.output_root / "capacity_diagnostic.yaml").is_file()
+    assert (
+        read_model(config.output_root / MANIFEST_FILENAME, DescriptorAnalysisConfig)
+        == config
+    )
+    assert read_yaml(config.output_root / STATUS_FILENAME)["n_failed"] == 0
+    assert config.descriptor_cache() == tmp_path / "analysis" / "descriptor_cache"
+    assert any(config.descriptor_cache().iterdir())
+
+
+def test_an_analysis_without_its_extra_names_the_extra(monkeypatch) -> None:
+    """Without chemiscope installed the chemiscope export fails naming the
+    ``descriptor-analysis`` extra; the other analyses do not need it."""
+    import sys
+
+    monkeypatch.setitem(sys.modules, "chemiscope", None)
+    ctx = DescriptorAnalysisContext.build(
+        dataset=cast("Any", None), descriptors=np.eye(4)
+    )
+    ctx.projection = np.zeros((4, 2))
+    with pytest.raises(ImportError, match=r"remedi-eval\[descriptor-analysis\]"):
+        ChemiscopeClusterTask().run(ctx)
 
 
 def test_max_structures_cuts_every_per_structure_analysis(
@@ -107,39 +98,36 @@ def test_max_structures_cuts_every_per_structure_analysis(
     chemiscope frames and the scorecard all have as many entries as there are
     descriptor rows, read from the dataset in one call."""
     from remedi_data.dataset import Dataset
-    from remedi_eval.framework.tasks.descriptor_analysis.analysis_tasks import (
-        ChemiscopeClusterTask,
-        DescriptorStructureBenchmarkTask,
-        ProjectionPlotTask,
-    )
-    from remedi_eval.framework.tasks.descriptor_analysis.coloring import (
-        NumAtomsColor,
-        RegressionTargetColor,
-    )
-    from remedi_eval.framework.tasks.descriptor_analysis.task import (
-        DescriptorAnalysisConfig,
-    )
-
-    dataset_path = _write_corpus(tmp_path / "datasets")
-    ctx, out = _context(tmp_path)
 
     reads: list[int | None] = []
-    original = Dataset.read_structures
+    original_read = Dataset.read_structures
 
     def counting_read_structures(self, structure_ids=None):
         reads.append(None if structure_ids is None else len(structure_ids))
-        return original(self, structure_ids)
+        return original_read(self, structure_ids)
 
     monkeypatch.setattr(Dataset, "read_structures", counting_read_structures)
     # The 2D layout is the first two descriptor columns: UMAP on six rows is slow
     # and beside the point.
     monkeypatch.setattr(UmapConfig, "project", lambda self, matrix: matrix[:, :2])
+    plotted: dict[str, tuple[int, int]] = {}
+    original_serialize = FigureResult.serialize_to
 
-    task = DescriptorAnalysisConfig(
-        dataset_path=dataset_path,
+    def recording_serialize(self, directory):
+        (points,) = self.figure.axes[0].collections
+        plotted[self.file_name.name] = (
+            len(points.get_offsets()),
+            len(points.get_array()),
+        )
+        return original_serialize(self, directory)
+
+    monkeypatch.setattr(FigureResult, "serialize_to", recording_serialize)
+
+    config = _config(
+        tmp_path,
         max_structures=6,
         projection=UmapConfig(),
-        tasks=[
+        analyses=[
             ProjectionPlotTask(file_name="atoms.png", color_provider=NumAtomsColor()),
             ProjectionPlotTask(
                 file_name="target.png", color_provider=RegressionTargetColor()
@@ -155,64 +143,39 @@ def test_max_structures_cuts_every_per_structure_analysis(
             ),
         ],
     )
-    artifacts = {}
-    for artifact in task.run(ctx):
-        artifact.serialize_to(out)
-        artifacts[artifact.file_name.name] = artifact
+    report = run_descriptor_analysis(config)
 
+    assert report.n_failed == 0
     assert reads == [6]
-    for name in ("atoms.png", "target.png"):
-        (points,) = cast("Any", artifacts[name]).figure.axes[0].collections
-        assert len(points.get_offsets()) == len(points.get_array()) == 6
-    assert (
-        len(cast("Any", artifacts["chemiscope_clusters.json.gz"]).data["structures"])
-        == 6
-    )
-    scorecard = cast("Any", artifacts["descriptor_structure_benchmark.yaml"]).obj
-    assert scorecard.n_points == 6
+    assert plotted == {"atoms.png": (6, 6), "target.png": (6, 6)}
+    with gzip.open(config.output_root / "chemiscope_clusters.json.gz") as handle:
+        assert len(json.load(handle)["structures"]) == 6
+    scorecard = read_yaml(config.output_root / "descriptor_structure_benchmark.yaml")
+    assert scorecard["n_points"] == 6
 
 
-def test_a_failed_analysis_fails_the_task(tmp_path: Path) -> None:
-    """The other analyses still write their artifacts, then the task raises with
-    every failure, so ``status.yaml`` records it and ``keep_going=False`` stops."""
-    import pytest
-
-    from remedi_eval.framework.tasks.descriptor_analysis.analysis_tasks import (
-        CapacityDiagnosticTask,
-        ProjectionPlotTask,
-    )
-    from remedi_eval.framework.tasks.descriptor_analysis.coloring import NumAtomsColor
-    from remedi_eval.framework.tasks.descriptor_analysis.task import (
-        DescriptorAnalysisConfig,
-        DescriptorAnalysisError,
-    )
-
-    dataset_path = _write_corpus(tmp_path / "datasets")
-    ctx, out = _context(tmp_path)
-    task = DescriptorAnalysisConfig(
-        dataset_path=dataset_path,
-        tasks=[
+def test_a_failed_analysis_does_not_lose_the_others(tmp_path: Path) -> None:
+    """The other analyses still write their artifacts; ``status.yaml`` records the
+    failure and the report counts it, so the entry script exits non-zero."""
+    config = _config(
+        tmp_path,
+        analyses=[
             # No projection configured: the plot cannot run.
             ProjectionPlotTask(file_name="atoms.png", color_provider=NumAtomsColor()),
             CapacityDiagnosticTask(),
         ],
     )
-    written = []
-    with pytest.raises(DescriptorAnalysisError, match="ProjectionPlotTask"):
-        for artifact in task.run(ctx):
-            artifact.serialize_to(out)
-            written.append(artifact.file_name.name)
-    assert "capacity_diagnostic.yaml" in written
+
+    report = run_descriptor_analysis(config)
+
+    assert (report.n_tasks, report.n_failed) == (2, 1)
+    (failed,) = [status for status in report.statuses if not status.ok]
+    assert failed.kind == "projection_plot"
+    assert "requires a cached 2D projection" in (failed.error or "")
+    assert (config.output_root / "capacity_diagnostic.yaml").is_file()
 
 
 def test_capacity_plot_draws_the_configured_dead_threshold() -> None:
-    from remedi_data.runs.figure import FigureResult
-    from remedi_eval.framework.tasks.descriptor_analysis.analysis_tasks import (
-        CapacityDiagnosticTask,
-    )
-    from remedi_eval.framework.tasks.descriptor_analysis.context import (
-        DescriptorAnalysisContext,
-    )
 
     rng = np.random.default_rng(0)
     descriptors = rng.normal(size=(200, 6))
@@ -239,7 +202,7 @@ def test_capacity_entropy_has_no_invalid_value_warnings() -> None:
     """Empty histogram bins must not produce ``0 * log(0)`` warnings."""
     import warnings
 
-    from remedi_eval.framework.tasks.descriptor_analysis.capacity_diagnostic import (
+    from remedi_eval.descriptor_analysis.capacity_diagnostic import (
         run_latent_space_capacity_diagnostic,
     )
 
@@ -257,7 +220,7 @@ def test_capacity_entropy_has_no_invalid_value_warnings() -> None:
 def test_capacity_standardisation_counts_every_independent_dimension() -> None:
     """Three independent columns on scales 1, 10 and 100: the participation
     ratio sees one dimension unless the columns are standardised."""
-    from remedi_eval.framework.tasks.descriptor_analysis.capacity_diagnostic import (
+    from remedi_eval.descriptor_analysis.capacity_diagnostic import (
         run_latent_space_capacity_diagnostic,
     )
 
@@ -275,7 +238,7 @@ def test_capacity_standardisation_counts_every_independent_dimension() -> None:
 def test_capacity_outlier_filter_drops_the_rows_above_the_norm_quantile() -> None:
     import pytest
 
-    from remedi_eval.framework.tasks.descriptor_analysis.capacity_diagnostic import (
+    from remedi_eval.descriptor_analysis.capacity_diagnostic import (
         run_latent_space_capacity_diagnostic,
     )
 

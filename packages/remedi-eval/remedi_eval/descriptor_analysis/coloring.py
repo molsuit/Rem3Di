@@ -10,10 +10,10 @@ from matplotlib.lines import Line2D
 from pydantic import BaseModel, ConfigDict, Field
 
 from remedi_data.format import read_spec, read_table
-from remedi_eval.framework.tasks.descriptor_analysis.context import (
+from remedi_eval.descriptor_analysis.context import (
     DescriptorAnalysisContext,
 )
-from remedi_eval.framework.tasks.descriptor_analysis.tmqm_clustering_utils import (
+from remedi_eval.descriptor_analysis.tmqm_clustering_utils import (
     get_atomic_num_colors,
     get_block_colors,
     get_metal_center_type,

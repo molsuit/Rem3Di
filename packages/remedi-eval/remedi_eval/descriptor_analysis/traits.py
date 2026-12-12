@@ -31,7 +31,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from remedi_eval.framework.tasks.descriptor_analysis.tmqm_chemical_features import (
+from remedi_data.chemistry.tmqm_chemical_features import (
     MetalEnvironmentFeatures,
 )
 

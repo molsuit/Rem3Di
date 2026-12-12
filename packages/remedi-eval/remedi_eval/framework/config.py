@@ -14,14 +14,13 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from remedi_eval.descriptors import DescriptorConfig
-from remedi_eval.framework.tasks import BenchmarkPanelConfig, DescriptorAnalysisConfig
+from remedi_eval.framework.tasks import BenchmarkPanelConfig
 
 # Discriminated union of task configs; the runner and manifest are agnostic to
-# membership — add a variant here and it is runnable from a manifest.
-TaskConfig = Annotated[
-    BenchmarkPanelConfig | DescriptorAnalysisConfig,
-    Field(discriminator="kind"),
-]
+# membership — add a variant here and it is runnable from a manifest. The
+# descriptor-space analyses are a run of their own
+# (:mod:`remedi_eval.descriptor_analysis`), not a task.
+TaskConfig = Annotated[BenchmarkPanelConfig, Field(discriminator="kind")]
 
 
 class EvalManifest(BaseModel):

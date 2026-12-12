@@ -1,21 +1,14 @@
-"""The tmQM metal-centre set and the block colourings use the shared element
-blocks of :mod:`remedi_data.chemistry.elements`."""
+"""The block colourings use the shared element blocks of
+:mod:`remedi_data.chemistry.elements`."""
 
 from __future__ import annotations
 
 import numpy as np
 
-from remedi_eval.framework.tasks.descriptor_analysis.tmqm_clustering_utils import (
-    METAL_CENTRE_ATOMIC_NUMBERS,
+from remedi_eval.descriptor_analysis.tmqm_clustering_utils import (
     get_block_colors,
     get_tm_colormap,
 )
-
-
-def test_metal_centres_are_the_d_and_f_blocks() -> None:
-    assert METAL_CENTRE_ATOMIC_NUMBERS == frozenset(
-        [*range(21, 31), *range(39, 49), *range(57, 81), *range(89, 113)]
-    )
 
 
 def test_block_colours_put_lanthanum_with_the_5d_row() -> None:

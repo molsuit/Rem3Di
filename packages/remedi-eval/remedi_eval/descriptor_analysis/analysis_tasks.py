@@ -16,20 +16,20 @@ from remedi_data.runs.results import (
     EvalResult,
     PydanticResult,
 )
-from remedi_eval.framework.tasks.descriptor_analysis.capacity_diagnostic import (
+from remedi_eval.descriptor_analysis.capacity_diagnostic import (
     LatentCapacityReportModel,
     draw_cumulative_explained_variance,
     draw_per_dimension_entropy,
     run_latent_space_capacity_diagnostic,
 )
-from remedi_eval.framework.tasks.descriptor_analysis.coloring import ColorProvider
-from remedi_eval.framework.tasks.descriptor_analysis.context import (
+from remedi_eval.descriptor_analysis.coloring import ColorProvider
+from remedi_eval.descriptor_analysis.context import (
     DescriptorAnalysisContext,
 )
-from remedi_eval.framework.tasks.descriptor_analysis.optional_dependencies import (
+from remedi_eval.descriptor_analysis.optional_dependencies import (
     missing_extra_error,
 )
-from remedi_eval.framework.tasks.descriptor_analysis.traits import (
+from remedi_eval.descriptor_analysis.traits import (
     CHEMISTRY_TRAITS,
     TRAITS,
     TraitReference,

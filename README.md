@@ -110,7 +110,7 @@ dataset = Dataset.open(dataset_path)
 descriptors = calculator.embed_dataset(dataset)  # (structures, descriptor length)
 ```
 
-To score an exported model on the benchmark panel or run the descriptor-space analyses (`configs/evaluation/descriptor_analysis/`), use `scripts/evaluation/embed_and_evaluate.py`.
+To score an exported model on the benchmark panel, use `scripts/evaluation/embed_and_evaluate.py`; to analyse its descriptor space on tmQM (`configs/evaluation/descriptor_analysis/`), use `scripts/evaluation/run_descriptor_analysis.py`.
 
 ## Citation
 

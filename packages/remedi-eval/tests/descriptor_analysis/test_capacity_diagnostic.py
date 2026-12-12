@@ -6,7 +6,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from remedi_eval.framework.tasks.descriptor_analysis.capacity_diagnostic import (
+from remedi_eval.descriptor_analysis.capacity_diagnostic import (
     marginal_entropy_bits,
     participation_ratio,
 )

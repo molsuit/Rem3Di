@@ -36,12 +36,6 @@ class EvalContext:
         default_factory=dict, init=False, repr=False
     )
 
-    def task_dir(self, name: str) -> Path:
-        """Create + return ``output_root/<name>`` for a task's artifacts."""
-        d = self.output_root / name
-        d.mkdir(parents=True, exist_ok=True)
-        return d
-
     def descriptor_matrix(
         self, descriptor: DescriptorConfig, dataset: Dataset, dataset_id: str
     ) -> DescriptorMatrix:

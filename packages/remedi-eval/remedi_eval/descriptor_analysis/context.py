@@ -14,7 +14,7 @@ from remedi_eval.projection import UmapConfig
 if TYPE_CHECKING:
     from ase import Atoms
 
-    from remedi_eval.framework.tasks.descriptor_analysis.tmqm_chemical_features import (
+    from remedi_data.chemistry.tmqm_chemical_features import (
         MetalEnvironmentFeatures,
     )
 
@@ -116,7 +116,7 @@ class DescriptorAnalysisContext:
     @cached_property
     def metal_environment_features(self) -> list[MetalEnvironmentFeatures]:
         """Per-structure metal-environment chemistry (one pass)."""
-        from remedi_eval.framework.tasks.descriptor_analysis.tmqm_chemical_features import (
+        from remedi_data.chemistry.tmqm_chemical_features import (
             compute_metal_environment_features,
         )
 

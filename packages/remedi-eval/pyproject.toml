@@ -39,7 +39,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# The chemiscope exports of framework/tasks/descriptor_analysis; the other
+# The chemiscope exports of descriptor_analysis; the other
 # descriptor analyses run without.
 descriptor-analysis = [
     "chemiscope>=1.0.3",

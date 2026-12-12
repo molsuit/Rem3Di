@@ -39,15 +39,15 @@ import torch
 import yaml
 from ase import Atoms
 
-from remedi_data.dataset import Dataset
-from remedi_eval.descriptors import RevisedAutocorrelationConfig
-from remedi_eval.framework.tasks.descriptor_analysis.tmqm_chemical_features import (
+from remedi_data.chemistry.tmqm_chemical_features import (
     compute_metal_environment_features,
 )
-from remedi_eval.framework.tasks.descriptor_analysis.traits import (
+from remedi_data.dataset import Dataset
+from remedi_eval.descriptor_analysis.traits import (
     ligand_identity,
     trait_values,
 )
+from remedi_eval.descriptors import RevisedAutocorrelationConfig
 
 logger = logging.getLogger(__name__)
 

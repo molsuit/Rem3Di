@@ -1,8 +1,7 @@
-"""Chemical interpretability helpers for tmQM descriptor clusters.
+"""The descriptor analyses that read tmQM chemistry: clusters, traits, scorecards.
 
-Fast, GPU-free: geometry-only feature extraction on synthetic complexes plus
-the chemiscope/fingerprint assembly with the (expensive) UMAP→HDBSCAN step
-monkeypatched out.
+Fast, GPU-free: synthetic complexes, with the (expensive) UMAP→HDBSCAN step
+monkeypatched out. The feature extraction itself is tested in remedi-data.
 """
 
 import warnings
@@ -12,11 +11,15 @@ import numpy as np
 import pytest
 from ase import Atoms
 
+from remedi_data.chemistry.tmqm_chemical_features import (
+    MetalEnvironmentFeatures,
+    compute_metal_environment_features,
+)
 from remedi_data.dataset import Structures
 from remedi_data.runs.figure import FigureResult
 from remedi_data.runs.results import ChemiscopeResult, PydanticResult
-from remedi_eval.framework.tasks.descriptor_analysis import analysis_tasks
-from remedi_eval.framework.tasks.descriptor_analysis.analysis_tasks import (
+from remedi_eval.descriptor_analysis import analysis_tasks
+from remedi_eval.descriptor_analysis.analysis_tasks import (
     ChemiscopeClusterTask,
     ClusterAxisAnalysisTask,
     ClusterChemicalFingerprintTask,
@@ -26,91 +29,17 @@ from remedi_eval.framework.tasks.descriptor_analysis.analysis_tasks import (
     _fingerprint_cluster,
     compute_hdbscan_labels,
 )
-from remedi_eval.framework.tasks.descriptor_analysis.context import (
+from remedi_eval.descriptor_analysis.context import (
     DescriptorAnalysisContext,
 )
-from remedi_eval.framework.tasks.descriptor_analysis.tmqm_chemical_features import (
-    MetalEnvironmentFeatures,
-    compute_metal_environment_features,
-)
 from remedi_eval.projection import UmapConfig
-
-
-def _ring(z: float, radius: float = 1.21, n: int = 5) -> np.ndarray:
-    ang = np.linspace(0, 2 * np.pi, n, endpoint=False)
-    return np.column_stack([radius * np.cos(ang), radius * np.sin(ang), np.full(n, z)])
-
-
-def _ferrocene() -> Atoms:
-    pos = np.vstack([[[0, 0, 0]], _ring(1.65), _ring(-1.65)])
-    return Atoms(numbers=[26] + [6] * 10, positions=pos, info={"total_charge": 0.0})
-
-
-def _octahedral(metal_z: int, donor_z: int, d: float = 2.1) -> Atoms:
-    pos = np.array(
-        [[0, 0, 0], [d, 0, 0], [-d, 0, 0], [0, d, 0], [0, -d, 0], [0, 0, d], [0, 0, -d]]
-    )
-    return Atoms(
-        numbers=[metal_z] + [donor_z] * 6, positions=pos, info={"total_charge": 0.0}
-    )
-
-
-def _phosphine() -> Atoms:
-    # Pd with 4 ~tetrahedral P donors.
-    t = 1.6
-    pos = np.array([[0, 0, 0], [t, t, t], [t, -t, -t], [-t, t, -t], [-t, -t, t]])
-    return Atoms(numbers=[46] + [15] * 4, positions=pos, info={"total_charge": 0.0})
-
-
-def _carborane() -> Atoms:
-    rng = np.random.default_rng(0)
-    cage = rng.normal(scale=1.0, size=(10, 3)) + np.array([3.0, 0, 0])
-    pos = np.vstack([[[0, 0, 0]], [[2.0, 0, 0], [2.0, 1.4, 0]], cage])
-    return Atoms(
-        numbers=[77] + [6, 6] + [5] * 10, positions=pos, info={"total_charge": 0.0}
-    )
-
-
-def test_ferrocene_is_sandwich():
-    (f,) = compute_metal_environment_features([_ferrocene()])
-    assert f.metal_symbol == "Fe"
-    assert f.metal_block == "3d"
-    assert f.coordination_number == 10
-    assert f.donor_set == "C10"
-    assert f.hapticity_max == 5
-    assert f.n_pi_groups == 2
-    assert f.is_sandwich is True
-    assert f.is_carborane is False
-    assert f.formula == "C10Fe"
-
-
-def test_oxygen_and_nitrogen_donor_octahedra():
-    aqua, diimine = compute_metal_environment_features(
-        [_octahedral(26, 8), _octahedral(26, 7)]
-    )
-    assert aqua.coordination_number == 6
-    assert aqua.donor_set == "O6"
-    assert aqua.n_donor_O == 6 and aqua.is_sandwich is False
-    assert diimine.donor_set == "N6" and diimine.n_donor_N == 6
-
-
-def test_phosphine_and_carborane_flags():
-    phos, carb = compute_metal_environment_features([_phosphine(), _carborane()])
-    assert phos.metal_symbol == "Pd"
-    assert phos.n_donor_P == 4 and phos.donor_set == "P4"
-    assert carb.metal_symbol == "Ir"
-    assert carb.n_B == 10
-    assert carb.is_carborane is True
-
-
-def test_features_robust_without_unique_metal():
-    # Pure organic fragment: no TM center → composition still valid.
-    organic = Atoms(numbers=[6, 6, 8], positions=[[0, 0, 0], [1.4, 0, 0], [2.6, 0, 0]])
-    (f,) = compute_metal_environment_features([organic])
-    assert f.metal_symbol == "?"
-    assert f.coordination_number == -1
-    assert f.donor_set == ""
-    assert f.n_C == 2 and f.n_O == 1 and f.n_atoms == 3
+from transition_metal_complexes import (
+    carborane_complex,
+    ferrocene,
+    hexacarbonyl_complex,
+    octahedral_complex,
+    tetrahedral_phosphine_complex,
+)
 
 
 def _mef(**kw) -> MetalEnvironmentFeatures:
@@ -145,7 +74,7 @@ def _mef(**kw) -> MetalEnvironmentFeatures:
 
 
 def test_trait_reference_describes_a_group_by_what_it_shares_beyond_the_dataset():
-    from remedi_eval.framework.tasks.descriptor_analysis.traits import TraitReference
+    from remedi_eval.descriptor_analysis.traits import TraitReference
 
     oxygen = [_mef(donor_set="O6", donor_counts={"O": 6}) for _ in range(4)]
     phosphine = [
@@ -198,12 +127,12 @@ def _make_ctx(molecules: list[Atoms]) -> DescriptorAnalysisContext:
 
 def test_chemiscope_cluster_task_bundles_clusterings_and_chemistry(monkeypatch):
     mols = [
-        _ferrocene(),
-        _octahedral(26, 8),
-        _octahedral(26, 7),
-        _phosphine(),
-        _carborane(),
-        _octahedral(46, 8),
+        ferrocene(),
+        octahedral_complex(26, 8),
+        octahedral_complex(26, 7),
+        tetrahedral_phosphine_complex(),
+        carborane_complex(),
+        octahedral_complex(46, 8),
     ]
     labels = np.array([0, 0, 1, 1, -1, 0])
     monkeypatch.setattr(
@@ -241,7 +170,7 @@ def test_chemiscope_cluster_task_bundles_clusterings_and_chemistry(monkeypatch):
 
 
 def test_chemiscope_heavy_properties_opt_in(monkeypatch):
-    mols = [_octahedral(26, 8), _phosphine()]
+    mols = [octahedral_complex(26, 8), tetrahedral_phosphine_complex()]
     monkeypatch.setattr(
         analysis_tasks,
         "compute_hdbscan_labels",
@@ -256,7 +185,9 @@ def test_chemiscope_heavy_properties_opt_in(monkeypatch):
 
 
 def test_cluster_fingerprint_task_outputs_labels(monkeypatch):
-    mols = [_octahedral(26, 8) for _ in range(3)] + [_phosphine() for _ in range(3)]
+    mols = [octahedral_complex(26, 8) for _ in range(3)] + [
+        tetrahedral_phosphine_complex() for _ in range(3)
+    ]
     labels = np.array([0, 0, 0, 1, 1, 1])
     monkeypatch.setattr(
         analysis_tasks, "compute_hdbscan_labels", lambda *a, **k: labels
@@ -275,7 +206,9 @@ def test_cluster_fingerprint_task_outputs_labels(monkeypatch):
 
 def test_granularity_sweep_recommends_highest_purity(monkeypatch):
     # mcs=25 → two pure clusters; mcs=50 → one mixed cluster; mcs=100 → all noise.
-    mols = [_octahedral(26, 8) for _ in range(4)] + [_phosphine() for _ in range(2)]
+    mols = [octahedral_complex(26, 8) for _ in range(4)] + [
+        tetrahedral_phosphine_complex() for _ in range(2)
+    ]
     by_mcs = {
         25: np.array([0, 0, 0, 0, 1, 1]),
         50: np.array([0, 0, 0, 0, 0, 0]),
@@ -379,125 +312,11 @@ def test_hdbscan_cluster_task_summarises_the_clusters_and_the_noise():
 # --- new chemical-feature tests --------------------------------------------
 
 
-def test_hexaaqua_is_octahedral_with_radius_and_no_carbonyls():
-    (f,) = compute_metal_environment_features([_octahedral(26, 8)])
-    assert f.geometry_class == "octahedral_like"
-    assert f.n_carbonyl == 0
-    assert f.n_chelate_rings == 0  # 6 isolated O donors, no backbone between them
-    assert f.radius_of_gyration > 0.0
-
-
-def test_tetrahedral_phosphine_geometry():
-    (f,) = compute_metal_environment_features([_phosphine()])
-    assert f.geometry_class == "tetrahedral"
-    assert f.n_donor_P == 4
-    assert f.n_carbonyl == 0
-
-
-def _complex(
-    metal_number: int, donor_number: int, directions: list[list[float]]
-) -> Atoms:
-    """A metal at the origin with one donor 2.0 Angstrom along each direction."""
-    unit = np.asarray(directions, dtype=float)
-    unit /= np.linalg.norm(unit, axis=1, keepdims=True)
-    return Atoms(
-        numbers=[metal_number] + [donor_number] * len(unit),
-        positions=np.vstack([[0.0, 0.0, 0.0], 2.0 * unit]),
-    )
-
-
-@pytest.mark.parametrize(
-    ("directions", "expected"),
-    [
-        ([[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0]], "square_planar"),
-        ([[1, 1, 1], [1, -1, -1], [-1, 1, -1], [-1, -1, 1]], "tetrahedral"),
-        # Seesaw: two axial donors and two equatorial ones 120 degrees apart.
-        ([[0, 0, 1], [0, 0, -1], [1, 0, 0], [-0.5, 0.866, 0]], "distorted_4"),
-        ([[1, 0, 0], [-1, 0, 0], [0, 1, 0]], "T-shape"),
-        ([[1, 0, 0], [-0.5, 0.866, 0], [-0.5, -0.866, 0]], "trigonal_planar"),
-        (
-            [[1, 0, -0.7], [-0.5, 0.866, -0.7], [-0.5, -0.866, -0.7]],
-            "trigonal_pyramidal",
-        ),
-    ],
-)
-def test_geometry_classes_with_equal_mean_angles_are_told_apart(directions, expected):
-    """A square plane and a T average 120 degrees, like a tetrahedron and a trigonal plane."""
-    (features,) = compute_metal_environment_features([_complex(46, 7, directions)])
-    assert features.geometry_class == expected
-
-
-def test_long_bonds_stay_in_the_coordination_sphere_next_to_a_short_one():
-    """A hydride at 1.6 Angstrom must not hide the phosphines and chlorides at 2.3-2.4."""
-    atoms = Atoms(
-        numbers=[77, 1, 15, 15, 17, 17, 6],
-        positions=[
-            [0, 0, 0],
-            [1.6, 0, 0],
-            [0, 2.3, 0],
-            [0, -2.3, 0],
-            [0, 0, 2.4],
-            [0, 0, -2.4],
-            [-3.4, 0, 0],  # too far to be bonded
-        ],
-    )
-    (features,) = compute_metal_environment_features([atoms])
-    assert features.coordination_number == 5
-    assert features.donor_set == "Cl2H1P2"
-    assert features.n_donor_H == 1
-
-
-def _hexacarbonyl_metal(metal_z: int = 24) -> Atoms:
-    # Cr(CO)_6: 6 CO ligands along +/- x/y/z. Cr-C ~1.92, C-O ~1.14 (terminal CO).
-    mc = 1.92
-    co = 1.14
-    numbers = [metal_z]
-    positions = [[0, 0, 0]]
-    for vec in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)):
-        numbers.extend([6, 8])
-        positions.append([mc * vec[0], mc * vec[1], mc * vec[2]])
-        positions.append([(mc + co) * vec[0], (mc + co) * vec[1], (mc + co) * vec[2]])
-    return Atoms(numbers=numbers, positions=positions, info={"total_charge": 0.0})
-
-
-def test_metal_hexacarbonyl_counts_six_terminal_co_ligands():
-    (f,) = compute_metal_environment_features([_hexacarbonyl_metal(24)])
-    assert f.metal_symbol == "Cr"
-    assert f.coordination_number == 6
-    assert f.donor_set == "C6"
-    assert f.n_carbonyl == 6
-    assert f.geometry_class == "octahedral_like"
-    assert f.n_chelate_rings == 0  # individual COs are monodentate
-
-
-def _diaminoethane_complex() -> Atoms:
-    # Fe(en) fragment: a 5-membered chelate ring M(Fe)-N-C-C-N back to M.
-    # Place atoms so each step is ~1.5 Å, well below the 1.85 heavy-bond cutoff.
-    return Atoms(
-        numbers=[26, 7, 6, 6, 7],
-        positions=[
-            [0.0, 0.0, 0.0],  # Fe
-            [1.9, 0.0, 0.0],  # N
-            [2.45, 1.40, 0.0],  # C
-            [1.40, 2.45, 0.0],  # C
-            [0.0, 1.9, 0.0],  # N
-        ],
-        info={"total_charge": 0.0},
-    )
-
-
-def test_diaminoethane_forms_five_membered_chelate_ring():
-    (f,) = compute_metal_environment_features([_diaminoethane_complex()])
-    assert f.coordination_number == 2
-    assert f.n_donor_N == 2
-    assert f.n_chelate_rings == 1
-    assert f.max_chelate_ring_size == 5
-    assert f.chelate_ring_sizes == [5]
-
-
 def test_descriptor_structure_benchmark_scorecard(monkeypatch):
     # Two clusters that perfectly partition by every chemistry axis: AMI ≈ 1.
-    mols = [_ferrocene() for _ in range(4)] + [_phosphine() for _ in range(4)]
+    mols = [ferrocene() for _ in range(4)] + [
+        tetrahedral_phosphine_complex() for _ in range(4)
+    ]
     labels = np.array([0, 0, 0, 0, 1, 1, 1, 1])
     monkeypatch.setattr(
         analysis_tasks, "compute_hdbscan_labels", lambda *a, **k: labels
@@ -539,7 +358,9 @@ def test_descriptor_structure_benchmark_records_raw_variant(monkeypatch):
     # The euclidean-on-raw companion benchmark must flag use_raw_descriptors
     # in its protocol so it's never silently compared against the canonical
     # cosine scorecard.
-    mols = [_ferrocene() for _ in range(4)] + [_phosphine() for _ in range(4)]
+    mols = [ferrocene() for _ in range(4)] + [
+        tetrahedral_phosphine_complex() for _ in range(4)
+    ]
     monkeypatch.setattr(
         analysis_tasks,
         "compute_hdbscan_labels",
@@ -565,7 +386,14 @@ def test_descriptor_structure_benchmark_rejects_unknown_axis(monkeypatch):
         "compute_hdbscan_labels",
         lambda *a, **k: np.array([0, 0, 1, 1]),
     )
-    ctx = _make_ctx([_ferrocene(), _ferrocene(), _phosphine(), _phosphine()])
+    ctx = _make_ctx(
+        [
+            ferrocene(),
+            ferrocene(),
+            tetrahedral_phosphine_complex(),
+            tetrahedral_phosphine_complex(),
+        ]
+    )
     task = DescriptorStructureBenchmarkTask(
         chemistry_axes=["donor_set", "bogus_axis"],
         canonical_min_cluster_size=2,
@@ -579,7 +407,9 @@ def test_descriptor_structure_benchmark_rejects_unknown_axis(monkeypatch):
 def test_axis_analysis_identifies_best_explaining_axis(monkeypatch):
     # cluster 0: four Fe ferrocenes → pure on metal/ligand_motif (sandwich)
     # cluster 1: two octahedral Fe(OH2)_6 → pure on geometry / donor element
-    mols = [_ferrocene() for _ in range(4)] + [_octahedral(26, 8) for _ in range(2)]
+    mols = [ferrocene() for _ in range(4)] + [
+        octahedral_complex(26, 8) for _ in range(2)
+    ]
     labels = np.array([0, 0, 0, 0, 1, 1])
     monkeypatch.setattr(
         analysis_tasks, "compute_hdbscan_labels", lambda *a, **k: labels
@@ -605,11 +435,11 @@ def test_axis_analysis_identifies_best_explaining_axis(monkeypatch):
 
 def test_coordination_number_color_finds_the_metal_anywhere():
     """tmQM does not always store the metal first: the colour must use the metal."""
-    from remedi_eval.framework.tasks.descriptor_analysis.coloring import (
+    from remedi_eval.descriptor_analysis.coloring import (
         CoordinationNumberColor,
     )
 
-    metal_first = _octahedral(26, 8)
+    metal_first = octahedral_complex(26, 8)
     metal_last = Atoms(
         numbers=[*metal_first.numbers[1:], 26],
         positions=np.vstack([metal_first.positions[1:], metal_first.positions[:1]]),
@@ -638,7 +468,9 @@ def test_every_cluster_task_uses_the_benchmark_seed():
 def test_benchmark_scores_non_noise_points_and_reports_the_noise(monkeypatch):
     """HDBSCAN noise is not a cluster: a perfect partition of the clustered points
     scores AMI 1 whatever the noise holds; the noise fraction is reported."""
-    mols = [_ferrocene() for _ in range(4)] + [_phosphine() for _ in range(4)]
+    mols = [ferrocene() for _ in range(4)] + [
+        tetrahedral_phosphine_complex() for _ in range(4)
+    ]
     labels = np.array([0, 0, 0, -1, 1, 1, 1, -1])
     monkeypatch.setattr(
         analysis_tasks, "compute_hdbscan_labels", lambda *a, **k: labels
@@ -656,7 +488,12 @@ def test_benchmark_scores_non_noise_points_and_reports_the_noise(monkeypatch):
 
 
 def test_benchmark_with_only_noise_scores_zero(monkeypatch):
-    mols = [_ferrocene(), _phosphine(), _ferrocene(), _phosphine()]
+    mols = [
+        ferrocene(),
+        tetrahedral_phosphine_complex(),
+        ferrocene(),
+        tetrahedral_phosphine_complex(),
+    ]
     monkeypatch.setattr(
         analysis_tasks, "compute_hdbscan_labels", lambda *a, **k: np.full(4, -1)
     )
@@ -673,7 +510,7 @@ def test_benchmark_with_only_noise_scores_zero(monkeypatch):
 
 def test_ligands_are_the_pieces_left_without_the_metal():
     """Cr(CO)6 is six monodentate CO ligands on a group 6 metal."""
-    from remedi_eval.framework.tasks.descriptor_analysis.traits import (
+    from remedi_eval.descriptor_analysis.traits import (
         MOTIFS,
         TRAITS,
         ligand_identity,
@@ -681,7 +518,7 @@ def test_ligands_are_the_pieces_left_without_the_metal():
     )
 
     chromium, tungsten = compute_metal_environment_features(
-        [_hexacarbonyl_metal(24), _hexacarbonyl_metal(74)]
+        [hexacarbonyl_complex(24), hexacarbonyl_complex(74)]
     )
     assert chromium.ligand_formulas == ["CO"] * 6
     assert chromium.ligand_denticities == [1] * 6
@@ -700,7 +537,7 @@ def test_ligands_are_the_pieces_left_without_the_metal():
 
 def test_bipyridine_like_chelate_is_a_diimine_and_a_diamine_is_not():
     """N=C-C=N with three-coordinate carbons, against N-CH2-CH2-N."""
-    from remedi_eval.framework.tasks.descriptor_analysis.traits import MOTIFS
+    from remedi_eval.descriptor_analysis.traits import MOTIFS
 
     def chelate(hydrogens_per_carbon: int) -> Atoms:
         numbers = [28, 7, 7, 6, 6, 17, 17]

@@ -1,9 +1,11 @@
 """Per-structure chemical descriptors for tmQM transition-metal complexes.
 
 This module is the only place that reads chemistry off a 3D structure: it turns
-one complex into a :class:`MetalEnvironmentFeatures` record. What is asked of
-that record (the categorical traits and the ligand motifs clusters, neighbours
-and figures are read against) is defined in ``traits.py`` and nowhere else.
+one complex into a :class:`MetalEnvironmentFeatures` record. The labels are a
+property of the data, so they live with the data; what is asked of the record
+(the categorical traits and the ligand motifs that descriptor clusters,
+neighbours and figures are scored against) is defined in
+``remedi_eval.descriptor_analysis.traits`` and nowhere else.
 
 These features are *interpretation aids*: they let us ask whether an
 unsupervised descriptor cluster shares a chemical motif (oxygen-donor,
@@ -33,10 +35,16 @@ from ase.data import chemical_symbols
 from pydantic import BaseModel
 
 from remedi_data.chemistry.bond_graph import BOND_RADIUS_SCALE, covalent_bond_graph
-from remedi_data.chemistry.elements import element_block, transition_metal_group
-from remedi_eval.framework.tasks.descriptor_analysis.tmqm_clustering_utils import (
-    METAL_CENTRE_ATOMIC_NUMBERS,
+from remedi_data.chemistry.elements import (
+    D_BLOCK_ATOMIC_NUMBERS,
+    F_BLOCK_ATOMIC_NUMBERS,
+    element_block,
+    transition_metal_group,
 )
+
+#: The metals a tmQM complex is centred on: the d block (groups 3-12) and the
+#: f block (lanthanides and actinides).
+METAL_CENTRE_ATOMIC_NUMBERS = D_BLOCK_ATOMIC_NUMBERS | F_BLOCK_ATOMIC_NUMBERS
 
 HALOGENS = {"F", "Cl", "Br", "I", "At"}
 

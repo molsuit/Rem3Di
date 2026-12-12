@@ -1,6 +1,6 @@
 """The transition-metal figure of the paper from one tmQM descriptor analysis run.
 
-Reads the chemiscope export of a ``descriptor_analysis`` run on tmQM (the 2D UMAP
+Reads the chemiscope export of a descriptor analysis run on tmQM (the 2D UMAP
 and the HDBSCAN cluster of every complex), finds for each ligand motif of the
 figure the cluster that holds it most purely, and draws the UMAP coloured by the
 metal with that cluster circled and one of its complexes next to it. The share of
@@ -12,7 +12,8 @@ measured statement about its cluster, not an example picked by eye.
 
 Writes ``tmqm_cluster_figure.{pdf,png}``, ``tmqm_cluster_figure.yaml`` (the chosen
 clusters) and ``structure_motifs.parquet`` (the motif flags of every complex, reused
-by the next call) into the run's ``descriptor_analysis`` directory.
+by the next call) into the run's output directory (its ``output_root``; runs made
+before 2026-12-12, inside the eval manifest, keep it in ``<run>/descriptor_analysis``).
 """
 
 from __future__ import annotations
@@ -34,14 +35,14 @@ from ase.data import atomic_numbers
 from ase.visualize.plot import plot_atoms
 from matplotlib.patches import ConnectionPatch, Ellipse
 
-from remedi_data.dataset import Dataset
-from remedi_eval.framework.tasks.descriptor_analysis.tmqm_chemical_features import (
+from remedi_data.chemistry.tmqm_chemical_features import (
     compute_metal_environment_features,
 )
-from remedi_eval.framework.tasks.descriptor_analysis.tmqm_clustering_utils import (
+from remedi_data.dataset import Dataset
+from remedi_eval.descriptor_analysis.tmqm_clustering_utils import (
     get_tm_colormap,
 )
-from remedi_eval.framework.tasks.descriptor_analysis.traits import (
+from remedi_eval.descriptor_analysis.traits import (
     MOTIFS,
     Motif,
     metal_centre,
@@ -49,7 +50,6 @@ from remedi_eval.framework.tasks.descriptor_analysis.traits import (
 
 logger = logging.getLogger(__name__)
 
-ANALYSIS_DIRECTORY = "descriptor_analysis"
 CHEMISCOPE_FILE = "chemiscope_clusters.json.gz"
 MOTIF_TABLE_FILE = "structure_motifs.parquet"
 FIGURE_STEM = "tmqm_cluster_figure"
@@ -80,7 +80,7 @@ def build_motif_table(
         KeyError: if the export has no clustering at ``cluster_size``.
         ValueError: if the export and the dataset do not hold the same complexes.
     """
-    export = run_directory / ANALYSIS_DIRECTORY / CHEMISCOPE_FILE
+    export = run_directory / CHEMISCOPE_FILE
     if not export.is_file():
         raise FileNotFoundError(
             f"{export} is missing: run a chemiscope_cluster task first"
@@ -295,7 +295,10 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument(
-        "--run", type=Path, required=True, help="descriptor analysis run directory"
+        "--run",
+        type=Path,
+        required=True,
+        help="descriptor analysis output directory (its output_root)",
     )
     parser.add_argument(
         "--dataset",
@@ -309,7 +312,7 @@ def main() -> None:
     parser.add_argument("--maximum-example-atoms", type=int, default=45)
     arguments = parser.parse_args()
 
-    output = arguments.run / ANALYSIS_DIRECTORY
+    output = arguments.run
     motif_table = output / MOTIF_TABLE_FILE
     if motif_table.is_file():
         table = pd.read_parquet(motif_table)

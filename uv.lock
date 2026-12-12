@@ -4023,6 +4023,7 @@ dependencies = [
     { name = "pydantic" },
     { name = "pyyaml" },
     { name = "rdkit" },
+    { name = "scipy" },
 ]
 
 [package.optional-dependencies]
@@ -4056,6 +4057,7 @@ requires-dist = [
     { name = "pyyaml" },
     { name = "rdkit", specifier = ">=2024.9.4" },
     { name = "scikit-learn", marker = "extra == 'dataset-analysis'" },
+    { name = "scipy" },
     { name = "torch", marker = "extra == 'cuda'", specifier = ">=2.15.0", index = "https://download.pytorch.org/whl/cu132" },
     { name = "umap-learn", marker = "extra == 'dataset-analysis'" },
 ]

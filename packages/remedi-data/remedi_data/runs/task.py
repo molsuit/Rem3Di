@@ -1,13 +1,12 @@
 """The runnable-task protocol + per-task status record.
 
-A task is any object with a ``kind`` string and a ``run(ctx)`` that yields
-:class:`EvalResult` artifacts. Concrete tasks are pydantic config models (so a
-manifest stays declarative yaml) that also implement ``run`` — the same
-config-is-the-task pattern as the descriptor analyses in
-``remedi_eval.framework.tasks.descriptor_analysis``.
+A task is any object with a ``kind`` string and a ``run(ctx)`` that yields (or
+returns a list of) :class:`EvalResult` artifacts. Concrete tasks are pydantic
+config models (so a manifest stays declarative yaml) that also implement ``run``.
 
 The protocol is deliberately **context-agnostic**: an eval task is handed an
-``EvalContext``, a dataset build task its own build context
+``EvalContext``, a descriptor analysis a ``DescriptorAnalysisContext``, a
+dataset build task its own build context
 (``BENCHMARK_DATA_FORMAT.md`` §3.2; the contexts share the runner, not a base
 class). Typing ``ctx`` as ``Any`` is what lets :mod:`remedi_data.runs.task_runner`
 stay a dependency-light leaf that both sides import.
@@ -15,7 +14,7 @@ stay a dependency-light leaf that both sides import.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterable
 from typing import Any, Protocol, runtime_checkable
 
 from pydantic import BaseModel, Field
@@ -31,7 +30,7 @@ class RunnableTask(Protocol):
     @property
     def kind(self) -> str: ...
 
-    def run(self, ctx: Any) -> Iterator[EvalResult]: ...
+    def run(self, ctx: Any) -> Iterable[EvalResult]: ...
 
 
 def task_status_name(task: Any, index: int) -> str:

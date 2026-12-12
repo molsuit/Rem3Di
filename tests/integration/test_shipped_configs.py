@@ -20,7 +20,7 @@ from remedi.configuration.training_config import (
     ClassifierTrainingConfig,
     PretrainingConfig,
 )
-from remedi.embedding.pipeline import EmbedAndEvaluateConfig
+from remedi.embedding.pipeline import EmbedAndAnalyseConfig, EmbedAndEvaluateConfig
 from remedi_data.build import (
     ConformerEnsembleDatasetsConfig,
     DatasetBuildConfig,
@@ -65,6 +65,7 @@ SHIPPED_CONFIG_MODELS: list[tuple[str, Any]] = [
     ("dataset_creation/prepare_*.yaml", StructurePreparationConfig),
     ("dataset_creation/select_*.yaml", SelectionBatchConfig),
     ("evaluation/arm_comparison/*.yaml", ComparisonConfig),
+    ("evaluation/descriptor_analysis/*.yaml", EmbedAndAnalyseConfig),
     ("evaluation/*.yaml", EvalManifest),
     ("evaluation/*/baselines*.yaml", EvalManifest),
     ("evaluation/*/*.yaml", EmbedAndEvaluateConfig),
