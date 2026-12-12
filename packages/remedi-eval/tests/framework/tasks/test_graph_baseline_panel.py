@@ -43,11 +43,10 @@ from remedi_eval.framework import (
     GraphBaselinePanelConfig,
     run_manifest,
 )
-from remedi_eval.graph_models import ChempropModel, GraphFold
+from remedi_eval.graph_models import ChempropModel, GraphFold, TargetFitting
 from remedi_eval.predictions import (
     check_predictions,
     find_predictions,
-    learner_identity,
     read_predictions,
 )
 from remedi_eval.protocol import TaskKind, cell_seed, load_benchmark
@@ -246,7 +245,7 @@ def test_the_predictions_of_a_run_are_an_arm_beside_an_ecfp_arm(tmp_path: Path) 
             "chemprop",
             "chemprop",
         )
-        assert metadata.learner_identity == learner_identity(TWO_EPOCHS)
+        assert metadata.learner_identity == TWO_EPOCHS.identity()
         assert metadata.structures_sha256 == structures_identity(dataset_dir)
         assert (metadata.split_column, metadata.seed) == (
             split_column,
@@ -394,6 +393,63 @@ def test_every_model_is_fitted_on_every_split_column(
     ]
     assert (
         _results(tmp_path)["learner_name"].tolist() == ["chemprop"] * 2 + ["wide"] * 2
+    )
+
+
+@pytest.mark.parametrize(
+    ("task_type", "metric"),
+    [
+        (TaskType.regression, EvalMetric.mae),
+        (TaskType.classification, EvalMetric.macro_auroc),
+    ],
+    ids=["regression", "multilabel"],
+)
+def test_a_multitask_and_a_per_column_arm_run_side_by_side(
+    tmp_path: Path, task_type: TaskType, metric: EvalMetric
+) -> None:
+    """Both settings of the real model on a two-target dataset: two arms whose
+    predictions belong to the dataset and differ, under different identities."""
+    alternating = (np.arange(N_ROWS) % 2).astype(float)
+    dataset_dir = _dataset(
+        tmp_path,
+        labels=[
+            LabelColumn(name="first", task_type=task_type),
+            LabelColumn(name="second", task_type=task_type),
+        ],
+        metric=metric,
+        targets=np.stack([alternating, 1.0 - alternating], axis=1),
+    )
+    per_column = TWO_EPOCHS.model_copy(
+        update={
+            "name": "chemprop_per_column",
+            "target_fitting": TargetFitting.per_column,
+        }
+    )
+
+    assert _run(tmp_path, models=[TWO_EPOCHS, per_column]).succeeded
+
+    benchmark = load_benchmark(dataset_dir)
+    by_arm: dict[str, list[np.ndarray]] = {}
+    for stored in find_predictions(tmp_path / "graph_run"):
+        predictions = read_predictions(stored.path)
+        check_predictions(predictions, benchmark)
+        assert predictions.y_pred.shape == (4, 2)
+        assert stored.metadata.target_columns == ["first", "second"]
+        assert stored.metadata.learner_kind == "chemprop"
+        model = TWO_EPOCHS if stored.metadata.learner_name == "chemprop" else per_column
+        assert stored.metadata.learner_identity == model.identity()
+        by_arm.setdefault(stored.metadata.learner_name, []).append(predictions.y_pred)
+    assert sorted(by_arm) == ["chemprop", "chemprop_per_column"]
+    assert TWO_EPOCHS.identity() != per_column.identity()
+    for multitask, separate in zip(
+        by_arm["chemprop"], by_arm["chemprop_per_column"], strict=True
+    ):
+        assert not np.allclose(multitask, separate)
+    rows = _results(tmp_path)
+    assert rows["learner_name"].value_counts().to_dict() == (
+        {"chemprop": 4, "chemprop_per_column": 4}
+        if task_type is TaskType.regression
+        else {"chemprop": 2, "chemprop_per_column": 2}
     )
 
 

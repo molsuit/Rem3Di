@@ -38,7 +38,7 @@ from remedi_eval.framework import (
     EvalManifest,
     GraphBaselinePanelConfig,
 )
-from remedi_eval.graph_models import ChempropModel
+from remedi_eval.graph_models import ChempropModel, TargetFitting
 from remedi_eval.molecule_clustering import (
     MoleculeClusteringBatchConfig,
 )
@@ -226,7 +226,8 @@ def test_the_iridium_conformer_store_keeps_only_the_chosen_binding_mode() -> Non
 
 def test_the_graph_baselines_cover_the_benchmarks_of_the_ecfp_panels() -> None:
     """The D-MPNN is fitted on the datasets the ECFP anchor is scored on (the 37
-    SMILES benchmarks), on five split columns, with chemprop's defaults."""
+    SMILES benchmarks), on five split columns, with chemprop's defaults, once
+    multitask and once per target column."""
     (task,) = read_model(
         CONFIGS / "evaluation" / "graph_baselines" / "chemprop.yaml", EvalManifest
     ).tasks
@@ -242,8 +243,11 @@ def test_the_graph_baselines_cover_the_benchmarks_of_the_ecfp_panels() -> None:
     assert task.dataset_ids == anchor_dataset_ids
     assert len(task.dataset_ids) == 37
     assert task.split_columns == [f"split__seed{number}" for number in range(1, 6)]
-    (model,) = task.models
-    assert model == ChempropModel()
+    multitask, per_column = task.models
+    assert multitask == ChempropModel()
+    assert per_column == ChempropModel(
+        name="chemprop_per_column", target_fitting=TargetFitting.per_column
+    )
 
 
 def test_the_graph_baseline_array_has_one_task_per_dataset() -> None:

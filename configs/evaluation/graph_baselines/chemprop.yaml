@@ -3,8 +3,19 @@
 # on the five split columns the descriptor panels use. No model: this task needs no descriptor.
 # Needs the graph-baselines extra of remedi-eval.
 #
-# One multitask fit per (dataset x split column) over all target columns; the descriptor panel
-# fits per column. State this wherever the two share a table (multi-target datasets only).
+# Two arms, both on every dataset:
+#   chemprop             one multitask fit per (dataset x split column) over all target columns,
+#                        as chemprop is published;
+#   chemprop_per_column  one fit per target column, as the descriptor panel fits regression and
+#                        independent binary targets.
+# They differ on the eight multi-target datasets only (polaris_antiviral_admet 5,
+# polaris_antiviral_potency 2, polaris_adme_fang 6, polaris_pkis2_subset 5: regression;
+# clintox 2, sider 27, tox21 12, polaris_pkis2_subset_cls 5: multilabel). On the 29
+# single-target datasets the two are the same fit and give the same predictions; the
+# per-column arm is fitted there all the same, so that it is a complete arm an arm comparison
+# selects by name. State which protocol an arm is wherever arms share a table. The descriptor
+# panel fits per column on the four regression sets and hands all columns of a multilabel
+# set to one learner call, so neither arm is "the panel's protocol" on all eight.
 #
 # As a SLURM array, one task per dataset, each into <output root>/<dataset_id>/ (run from the
 # repository root; the array range is the number of dataset_ids below):
@@ -63,4 +74,8 @@ tasks:
     models:
       - kind: chemprop
         name: chemprop
+        target_fitting: multitask
+      - kind: chemprop
+        name: chemprop_per_column
+        target_fitting: per_column
 seed: 0

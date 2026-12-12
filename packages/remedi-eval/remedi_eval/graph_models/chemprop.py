@@ -13,10 +13,11 @@ deviation from the published defaults is early stopping on the validation fold
 (patience 10, best checkpoint restored), which every learner of the descriptor
 panel does too.
 
-One fit is multitask over every target column, with a loss that skips missing
-labels. Regression targets are standardised on the training fold and the
-predictions transformed back; classification predictions are class-1
-probabilities.
+A fit is multitask over every target column by default, with a loss that skips
+missing labels; ``target_fitting: per_column`` fits one network per target
+column instead (:class:`TargetFitting`). Regression targets are standardised on
+the training fold and the predictions transformed back; classification
+predictions are class-1 probabilities.
 
 ``molecular_mpnn`` is the ``graph-baselines`` extra and is imported when a
 model is fitted, not when this module is.
@@ -32,6 +33,7 @@ import math
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from enum import StrEnum
 from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
@@ -39,7 +41,7 @@ import torch
 from pydantic import Field, model_validator
 from scipy.special import expit
 
-from remedi_data.config_models import StrictModel
+from remedi_data.config_models import StrictModel, config_identity
 from remedi_eval.graph_models.folds import GraphFold
 from remedi_eval.optional_dependencies import (
     GRAPH_BASELINES_EXTRA,
@@ -153,9 +155,25 @@ class _LabelledGraphs:
         self.labels = torch.from_numpy(labels.astype(np.float32))
 
 
+class TargetFitting(StrEnum):
+    """How a model fits a benchmark with several target columns.
+
+    ``multitask`` is one network with one output per target column, trained on
+    all of them at once under a loss that skips missing labels: what chemprop
+    does and what the literature numbers were produced with. ``per_column`` is
+    one independent single-output network per target column, each fitted and
+    early-stopped on the molecules that carry that column's label: what the
+    descriptor panel does for regression and for independent binary labels.
+    On a benchmark with one target column the two are the same fit.
+    """
+
+    multitask = "multitask"
+    per_column = "per_column"
+
+
 class ChempropModel(StrictModel):
-    """The D-MPNN with chemprop 2.3.1's defaults, every one an explicit field:
-    the whole config is hashed into the arm's ``learner_identity``."""
+    """The D-MPNN with chemprop 2.3.1's defaults, every one an explicit field,
+    so that the config is the arm's ``learner_identity`` (:meth:`identity`)."""
 
     kind: Literal["chemprop"] = "chemprop"
     # Unique within a panel; the ``learner_name`` of the arm and part of its
@@ -184,6 +202,10 @@ class ChempropModel(StrictModel):
     initial_learning_rate: float = Field(default=1e-4, gt=0.0)
     maximum_learning_rate: float = Field(default=1e-3, gt=0.0)
     final_learning_rate: float = Field(default=1e-4, gt=0.0)
+    # One network over all target columns, or one network per target column
+    # (:class:`TargetFitting`). Every per-column network is fitted with the
+    # cell's seed, as the descriptor panel fits its per-column learners.
+    target_fitting: TargetFitting = TargetFitting.multitask
 
     @model_validator(mode="after")
     def _warmup_ends_before_training_does(self) -> ChempropModel:
@@ -193,6 +215,16 @@ class ChempropModel(StrictModel):
                 f"maximum_epochs ({self.maximum_epochs})"
             )
         return self
+
+    def identity(self) -> str:
+        """sha256 over the config: every parameter that changes the fit.
+
+        ``target_fitting`` is left out while it is ``multitask``, so the
+        identity of a multitask model is what it was before the field existed
+        (the convention of :meth:`EcfpConfig.identity` for its chirality switch).
+        """
+        multitask = self.target_fitting is TargetFitting.multitask
+        return config_identity(self, exclude={"target_fitting"} if multitask else None)
 
     def require_installed(self) -> None:
         """Raise the error naming the extra if ``molecular_mpnn`` is missing."""
@@ -216,20 +248,24 @@ class ChempropModel(StrictModel):
         kind: TaskKind,
         seed: int,
     ) -> np.ndarray:
-        """One multitask fit on ``train``, early-stopped on ``valid``; the
-        predictions of every molecule of ``predicted``, labelled or not.
+        """Fit on ``train``, early-stopped on ``valid``; the predictions of
+        every molecule of ``predicted``, labelled or not.
 
-        ``(predicted molecules, target columns)`` ``float64``: values on the
-        labels' scale for regression, class-1 probabilities for binary and
-        multilabel. The fit runs on CUDA when it is available, else on the CPU,
-        and is deterministic under ``seed`` on the CPU.
+        One fit over all target columns, or with ``target_fitting: per_column``
+        one fit per target column, each with ``seed``, their predictions side
+        by side. ``(predicted molecules, target columns)`` ``float64``: values
+        on the labels' scale for regression, class-1 probabilities for binary
+        and multilabel. A molecule without a label for any target column of a
+        fit is left out of that fit's training and validation folds (it would
+        add nothing to the loss); it is still predicted. A fit runs on CUDA when it is available, else on the
+        CPU, and is deterministic under ``seed`` on the CPU.
 
         Raises:
             ImportError: if the ``graph-baselines`` extra is not installed.
             ValueError: if ``kind`` is multiclass, a SMILES cannot be
-                featurised, or the training or the validation fold has no
-                labelled entry (there is then nothing to fit, or nothing to
-                stop on).
+                featurised, or the training or the validation fold of a fit has
+                no labelled entry (there is then nothing to fit, or nothing to
+                stop on); a per-column fit names its target column.
             FloatingPointError: if a training or validation loss is not finite.
         """
         if kind == "multiclass":
@@ -237,11 +273,38 @@ class ChempropModel(StrictModel):
                 f"the graph model {self.name!r} fits regression, binary and "
                 "multilabel benchmarks, not multiclass ones"
             )
+        if self.target_fitting is TargetFitting.multitask:
+            return self._fit_predict_jointly(train, valid, predicted, kind, seed)
+        return np.concatenate(
+            [
+                self._fit_predict_jointly(
+                    train.with_target(target_column),
+                    valid.with_target(target_column),
+                    predicted.with_target(target_column),
+                    kind,
+                    seed,
+                )
+                for target_column in train.target_columns
+            ],
+            axis=1,
+        )
+
+    def _fit_predict_jointly(
+        self,
+        train: GraphFold,
+        valid: GraphFold,
+        predicted: GraphFold,
+        kind: TaskKind,
+        seed: int,
+    ) -> np.ndarray:
+        """One network over every target column of the folds, fitted and
+        stopped on the molecules that carry a label for at least one of them."""
+        train, valid = train.labelled(), valid.labelled()
         for fold_name, fold in (("training", train), ("validation", valid)):
-            if fold.labelled_entry_count == 0:
+            if fold.molecule_count == 0:
                 raise ValueError(
-                    f"the {fold_name} fold has no labelled entry in its "
-                    f"{fold.molecule_count} molecules; {self.name!r} cannot be "
+                    f"the {fold_name} fold has no labelled entry for the target "
+                    f"columns {fold.target_columns}; {self.name!r} cannot be "
                     "fitted and early-stopped on it"
                 )
         started = time.monotonic()
@@ -294,9 +357,10 @@ class ChempropModel(StrictModel):
             .astype(np.float64)
         )
         logger.info(
-            "%s: %d train molecules, %d epochs, best validation loss %.4f, "
+            "%s on %s: %d train molecules, %d epochs, best validation loss %.4f, "
             "%.1f s on %s",
             self.name,
+            train.target_columns,
             train.molecule_count,
             epochs_run,
             best_validation_loss,

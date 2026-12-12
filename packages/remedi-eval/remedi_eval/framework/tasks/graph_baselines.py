@@ -11,13 +11,16 @@ are written to ``predictions/<cell>.npz`` as soon as it is scored, and it is
 scored by :func:`remedi_eval.benchmark.cells.score_predictions`, the path
 every outside producer of predictions goes through.
 
-**One multitask fit per cell.** The descriptor panel fits a fresh learner per
-target column for regression and for independent binary labels. A graph model
-is fitted once over all target columns of a dataset, with a loss that skips
-missing labels, because that is how these models are published and how the
-literature numbers were produced. On a dataset with several target columns the
-two kinds of arm are therefore fitted under different protocols; say so
-wherever they share a table. Single-target datasets are unaffected.
+**Multitask or per column.** The descriptor panel fits a fresh learner per
+target column for regression and for independent binary labels, and one learner
+over all columns of a multilabel benchmark. A graph model is by default fitted
+once over all target columns of a dataset (``target_fitting: multitask``), with
+a loss that skips missing labels, because that is how these models are
+published and how the literature numbers were produced; with ``target_fitting:
+per_column`` it is fitted once per target column instead, each fit with the
+cell's seed, whatever the task kind. On a dataset with several target columns
+an arm is therefore one of two fitting protocols; say which wherever arms share
+a table. On a single-target dataset the two settings are the same fit.
 
 **What makes a graph baseline an ordinary arm** is its predictions' metadata:
 ``descriptor_name`` is ``smiles``, ``descriptor_identity`` hashes the dataset's
@@ -67,11 +70,7 @@ from remedi_eval.descriptors.ecfp import smiles_per_structure
 from remedi_eval.framework.context import EvalContext
 from remedi_eval.framework.tasks.cell_record import CellRecord
 from remedi_eval.graph_models import GraphFold, GraphModel
-from remedi_eval.predictions import (
-    CellPredictions,
-    PredictionsMetadata,
-    learner_identity,
-)
+from remedi_eval.predictions import CellPredictions, PredictionsMetadata
 from remedi_eval.protocol import Benchmark, Partition, load_benchmark
 
 logger = logging.getLogger(__name__)
@@ -241,15 +240,20 @@ def _fit_cell(
 ) -> tuple[list[BenchmarkResultRow], CellPredictions]:
     """One (model x split column) cell: its result rows and its predictions.
 
-    The model is fitted on the training fold over every target column at once
-    and predicts every validation and test molecule, whether labelled or not;
+    The model is fitted on the training fold, over every target column at once
+    or per column as it is configured, and predicts every validation and test
+    molecule, whether labelled or not;
     the test fold is then scored like any stored predictions.
     """
     benchmark = opened.benchmark
-    valid = GraphFold.of_structures(partition.valid, opened.smiles, opened.targets)
-    test = GraphFold.of_structures(partition.test, opened.smiles, opened.targets)
+    train, valid, test = (
+        GraphFold.of_structures(
+            structure_ids, opened.smiles, opened.targets, benchmark.target_columns
+        )
+        for structure_ids in (partition.train, partition.valid, partition.test)
+    )
     valid_then_test = model.fit_predict(
-        GraphFold.of_structures(partition.train, opened.smiles, opened.targets),
+        train,
         valid,
         GraphFold.concatenate([valid, test]),
         benchmark.task_kind,
@@ -266,7 +270,7 @@ def _fit_cell(
         conformer_strategy_identity=cell.conformer_strategy_identity,
         learner_name=model.name,
         learner_kind=model.kind,
-        learner_identity=learner_identity(model),
+        learner_identity=model.identity(),
         split_column=cell.split_column,
         seed=cell.seed,
         target_columns=benchmark.target_columns,

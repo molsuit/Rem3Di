@@ -3,7 +3,7 @@ graph-baseline panel (:mod:`remedi_eval.framework.tasks.graph_baselines`).
 
 ``GraphModel`` is the union a panel's ``models`` accept, discriminated on
 ``kind``. A model builds its own input from a molecule's SMILES, fits one
-multitask network on a training fold, stops on a validation fold and predicts
+network over all target columns, or one per column, on a training fold, stops on a validation fold and predicts
 every molecule it is handed (:meth:`ChempropModel.fit_predict`).
 
 The model packages are the ``graph-baselines`` extra and are imported where a
@@ -14,11 +14,11 @@ from typing import Annotated
 
 from pydantic import Field
 
-from remedi_eval.graph_models.chemprop import ChempropModel
+from remedi_eval.graph_models.chemprop import ChempropModel, TargetFitting
 from remedi_eval.graph_models.folds import GraphFold
 
 # One member today. It is a union on ``kind`` so that a second model is a new
 # member here and no config changes.
 GraphModel = Annotated[ChempropModel, Field(discriminator="kind")]
 
-__all__ = ["ChempropModel", "GraphFold", "GraphModel"]
+__all__ = ["ChempropModel", "GraphFold", "GraphModel", "TargetFitting"]

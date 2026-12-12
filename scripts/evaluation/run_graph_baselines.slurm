@@ -19,8 +19,8 @@
 #SBATCH --output=/dais/fs/scratch/wedigs/remedi/logs/%x_%A_%a.out
 #
 # Fit the graph baselines of a manifest (a graph_baseline_panel task) on one H200 or B200 per
-# dataset: array task i runs the i-th dataset_id of the manifest, all its split columns one
-# after another, into <output root>/<dataset_id>/ (scripts/evaluation/run_eval.py with
+# dataset: array task i runs the i-th dataset_id of the manifest, all its models and split
+# columns one after another, into <output root>/<dataset_id>/ (scripts/evaluation/run_eval.py with
 # --dataset-id and --output-root):
 #     sbatch scripts/evaluation/run_graph_baselines.slurm \
 #         configs/evaluation/graph_baselines/chemprop.yaml <output root>

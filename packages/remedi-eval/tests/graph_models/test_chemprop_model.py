@@ -11,13 +11,19 @@ from __future__ import annotations
 
 import subprocess
 import sys
+from dataclasses import replace
 
 import numpy as np
 import pytest
 import torch
 from pydantic import TypeAdapter, ValidationError
 
-from remedi_eval.graph_models import ChempropModel, GraphFold, GraphModel
+from remedi_eval.graph_models import (
+    ChempropModel,
+    GraphFold,
+    GraphModel,
+    TargetFitting,
+)
 from remedi_eval.graph_models.chemprop import (
     _TargetScale,
     molecular_graph,
@@ -29,12 +35,16 @@ from remedi_eval.protocol import TaskKind
 THIRTY_SMILES = [
     "C" * carbon_count + end for carbon_count in range(1, 11) for end in ("", "O", "N")
 ]
+TARGET_NAMES = ["first", "second", "third"]
 TWO_EPOCHS = ChempropModel(maximum_epochs=2, warmup_epochs=1, batch_size=8)
 
 
 def _fold(molecules: slice, labels: np.ndarray) -> GraphFold:
     return GraphFold.of_structures(
-        np.arange(len(THIRTY_SMILES))[molecules], THIRTY_SMILES, labels
+        np.arange(len(THIRTY_SMILES))[molecules],
+        THIRTY_SMILES,
+        labels,
+        TARGET_NAMES[: labels.shape[1]],
     )
 
 
@@ -85,6 +95,7 @@ def test_the_defaults_are_those_of_chemprop_2_3_1() -> None:
         "initial_learning_rate": 1e-4,
         "maximum_learning_rate": 1e-3,
         "final_learning_rate": 1e-4,
+        "target_fitting": TargetFitting.multitask,
     }
 
 
@@ -94,15 +105,42 @@ def test_the_defaults_are_those_of_chemprop_2_3_1() -> None:
         ({"kind": "attentive_fp"}, "chemprop"),
         ({"kind": "chemprop", "hidden_dimension": 64}, "hidden_dimension"),
         ({"kind": "chemprop", "batch_size": 0}, "batch_size"),
+        ({"kind": "chemprop", "target_fitting": "per_target"}, "per_column"),
         ({"kind": "chemprop", "warmup_epochs": 2, "maximum_epochs": 2}, "below"),
     ],
-    ids=["unknown-kind", "unknown-field", "empty-batch", "warmup-never-ends"],
+    ids=[
+        "unknown-kind",
+        "unknown-field",
+        "empty-batch",
+        "unknown-target-fitting",
+        "warmup-never-ends",
+    ],
 )
 def test_an_invalid_model_config_is_refused(
     config: dict[str, object], message: str
 ) -> None:
     with pytest.raises(ValidationError, match=message):
         TypeAdapter(GraphModel).validate_python(config)
+
+
+def test_the_identity_of_a_multitask_model_is_what_it_was_before_the_setting() -> None:
+    """Pinned: stored predictions carry it. The per-column model is another arm
+    and has another identity; so has any other changed parameter."""
+    assert ChempropModel().identity() == (
+        "2a2d4e025ff6775139f5c4eae669fe5c81f9c9c2b64c117620b9707b62fd9860"
+    )
+    per_column = ChempropModel(target_fitting=TargetFitting.per_column)
+    assert per_column == TypeAdapter(GraphModel).validate_python(
+        {"kind": "chemprop", "target_fitting": "per_column"}
+    )
+    identities = {
+        ChempropModel().identity(),
+        per_column.identity(),
+        ChempropModel(hidden_size=200).identity(),
+        per_column.model_copy(update={"hidden_size": 200}).identity(),
+        ChempropModel(name="other").identity(),
+    }
+    assert len(identities) == 5
 
 
 def test_the_schedule_warms_up_and_decays_to_the_final_rate() -> None:
@@ -132,35 +170,68 @@ def test_the_schedule_warms_up_and_decays_to_the_final_rate() -> None:
 
 def test_a_fold_takes_its_structures_out_of_the_dataset() -> None:
     labels = _regression_labels()
-    fold = GraphFold.of_structures(np.array([4, 1]), THIRTY_SMILES, labels)
+    fold = GraphFold.of_structures(
+        np.array([4, 1]), THIRTY_SMILES, labels, ["first", "second"]
+    )
     assert fold.smiles == [THIRTY_SMILES[4], THIRTY_SMILES[1]]
     np.testing.assert_array_equal(fold.labels, labels[[4, 1]])
     np.testing.assert_array_equal(fold.keys, [4, 1])
     both = GraphFold.concatenate([fold, _fold(slice(0, 1), labels)])
     assert both.molecule_count == 3
     np.testing.assert_array_equal(both.keys, [4, 1, 0])
+    second = both.with_target("second")
+    assert second.target_columns == ["second"]
+    np.testing.assert_array_equal(second.labels, labels[[4, 1, 0], 1:])
+    assert second.smiles == both.smiles
+    with pytest.raises(ValueError, match="differ in their target columns"):
+        GraphFold.concatenate([both, second])
 
 
-def test_a_fold_counts_its_labelled_entries() -> None:
+def test_a_fold_keeps_the_molecules_with_a_label() -> None:
     labels = _regression_labels()
     labels[0, 0] = labels[1] = np.nan
-    assert _fold(slice(0, 3), labels).labelled_entry_count == 3
+    labelled = _fold(slice(0, 3), labels).labelled()
+    np.testing.assert_array_equal(labelled.keys, [0, 2])
+    assert labelled.smiles == [THIRTY_SMILES[0], THIRTY_SMILES[2]]
+    np.testing.assert_array_equal(labelled.labels, labels[[0, 2]])
+    np.testing.assert_array_equal(labelled.with_target("first").labelled().keys, [2])
+
+
+def test_molecules_without_a_label_do_not_take_part_in_a_fit() -> None:
+    """Unlabelled training and validation molecules change nothing: the fit is
+    that of the labelled molecules alone. They are predicted all the same."""
+    labels = _regression_labels()
+    unlabelled = [2, 9, 19]
+    labels[unlabelled] = np.nan
+    train, valid, predicted = _folds(labels)
+
+    with_unlabelled = TWO_EPOCHS.fit_predict(
+        train, valid, predicted, "regression", seed=1
+    )
+    labelled_only = TWO_EPOCHS.fit_predict(
+        train.labelled(), valid.labelled(), predicted, "regression", seed=1
+    )
+
+    assert train.labelled().molecule_count == 16
+    np.testing.assert_array_equal(with_unlabelled, labelled_only)
+    assert np.isfinite(with_unlabelled[1]).all()  # molecule 19, of the predicted fold
 
 
 @pytest.mark.parametrize(
     ("labels", "keys", "message"),
     [
         (np.zeros(2), np.arange(2), "target columns"),
+        (np.zeros((2, 2)), np.arange(2), "target columns"),
         (np.zeros((3, 1)), np.arange(2), "same molecules"),
         (np.zeros((2, 1)), np.arange(3), "same molecules"),
     ],
-    ids=["one-dimensional-labels", "label-rows", "keys"],
+    ids=["one-dimensional-labels", "label-columns", "label-rows", "keys"],
 )
 def test_a_fold_whose_parts_disagree_is_refused(
     labels: np.ndarray, keys: np.ndarray, message: str
 ) -> None:
     with pytest.raises(ValueError, match=message):
-        GraphFold(smiles=["C", "CC"], labels=labels, keys=keys)
+        GraphFold(smiles=["C", "CC"], labels=labels, keys=keys, target_columns=["y"])
 
 
 # -------------------------------------------------------- labels and inputs
@@ -285,7 +356,7 @@ def test_early_stopping_restores_the_best_checkpoint() -> None:
     what the same fit cut off after its first epoch does."""
     labels = _regression_labels()
     train, valid, predicted = _folds(labels)
-    valid = GraphFold(smiles=valid.smiles, labels=-valid.labels, keys=valid.keys)
+    valid = replace(valid, labels=-valid.labels)
     # A constant learning rate, so the schedule does not depend on the epoch cap.
     constant_rate = ChempropModel(
         batch_size=8,
@@ -343,3 +414,98 @@ def test_a_multiclass_benchmark_is_refused() -> None:
     train, valid, predicted = _folds(_multilabel_labels()[:, :1])
     with pytest.raises(ValueError, match="not multiclass"):
         TWO_EPOCHS.fit_predict(train, valid, predicted, "multiclass", seed=0)
+
+
+# ------------------------------------------------------ one fit per column
+
+PER_COLUMN = TWO_EPOCHS.model_copy(update={"target_fitting": TargetFitting.per_column})
+
+
+def _labels_of(kind: TaskKind) -> np.ndarray:
+    return _regression_labels() if kind == "regression" else _multilabel_labels()
+
+
+@pytest.mark.parametrize("kind", ["regression", "binary", "multilabel"])
+def test_a_per_column_fit_predicts_every_column_and_is_deterministic(
+    kind: TaskKind,
+) -> None:
+    labels = _labels_of(kind)
+    labels[[0, 5, 20], 1] = np.nan
+    train, valid, predicted = _folds(labels)
+
+    first = PER_COLUMN.fit_predict(train, valid, predicted, kind, seed=3)
+    again = PER_COLUMN.fit_predict(train, valid, predicted, kind, seed=3)
+
+    assert first.shape == (12, labels.shape[1])
+    assert np.isfinite(first).all()
+    np.testing.assert_array_equal(first, again)
+    if kind != "regression":
+        assert ((first > 0.0) & (first < 1.0)).all()
+    assert not np.allclose(
+        first, TWO_EPOCHS.fit_predict(train, valid, predicted, kind, seed=3)
+    )
+
+
+@pytest.mark.parametrize("kind", ["regression", "multilabel"])
+def test_per_column_fits_are_independent_and_a_multitask_fit_is_not(
+    kind: TaskKind,
+) -> None:
+    """Other labels in the second column leave the per-column predictions of
+    the first column as they are, and change the multitask ones."""
+    labels = _labels_of(kind)
+    changed = labels.copy()
+    changed[:, 1] = labels[::-1, 1] if kind == "regression" else 1.0 - labels[:, 1]
+
+    def predictions(model: ChempropModel, fitted_labels: np.ndarray) -> np.ndarray:
+        return model.fit_predict(*_folds(fitted_labels), kind, seed=0)
+
+    per_column, per_column_changed = (
+        predictions(PER_COLUMN, fitted) for fitted in (labels, changed)
+    )
+    np.testing.assert_array_equal(per_column[:, 0], per_column_changed[:, 0])
+    assert not np.allclose(per_column[:, 1], per_column_changed[:, 1])
+    multitask, multitask_changed = (
+        predictions(TWO_EPOCHS, fitted) for fitted in (labels, changed)
+    )
+    assert not np.allclose(multitask[:, 0], multitask_changed[:, 0])
+
+
+@pytest.mark.parametrize("kind", ["regression", "binary"])
+def test_a_per_column_fit_of_one_column_is_the_multitask_fit(kind: TaskKind) -> None:
+    """Every column is fitted with the seed of the cell, so a single-target
+    benchmark gets the same network under both settings, and the per-column
+    fit of any column is the single-target fit of that column."""
+    labels = _labels_of(kind)
+    train, valid, predicted = _folds(labels[:, :1])
+
+    np.testing.assert_array_equal(
+        PER_COLUMN.fit_predict(train, valid, predicted, kind, seed=5),
+        TWO_EPOCHS.fit_predict(train, valid, predicted, kind, seed=5),
+    )
+
+    all_columns = PER_COLUMN.fit_predict(*_folds(labels), kind, seed=5)
+    second_alone = TWO_EPOCHS.fit_predict(*_folds(labels[:, 1:2]), kind, seed=5)
+    np.testing.assert_array_equal(all_columns[:, 1:2], second_alone)
+
+
+@pytest.mark.parametrize(
+    ("rows", "fold_name"),
+    [(slice(0, 18), "training"), (slice(18, 24), "validation")],
+    ids=["train", "valid"],
+)
+def test_a_per_column_fit_names_the_column_without_labels(
+    rows: slice, fold_name: str
+) -> None:
+    """A multitask fit takes a column without labels in a fold (the other
+    columns carry it); a network of its own cannot be fitted or stopped on it."""
+    labels = _regression_labels()
+    labels[rows, 1] = np.nan
+    train, valid, predicted = _folds(labels)
+
+    assert np.isfinite(
+        TWO_EPOCHS.fit_predict(train, valid, predicted, "regression", seed=0)
+    ).all()
+    with pytest.raises(
+        ValueError, match=rf"{fold_name} fold has no labelled entry .*\['second'\]"
+    ):
+        PER_COLUMN.fit_predict(train, valid, predicted, "regression", seed=0)
