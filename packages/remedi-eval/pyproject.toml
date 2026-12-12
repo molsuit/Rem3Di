@@ -24,6 +24,8 @@ dependencies = [
     # BitBIRCH clustering, UMAP and datashader plots in dataset_analysis/.
     "bblean>=0.10.3",
     "datashader>=0.19.0",
+    # The E3FP baseline descriptor (descriptors/e3fp.py).
+    "e3fp>=1.2.7",
     # Worker processes for the benchmark panel's CPU cells.
     "joblib",
     "umap-learn",

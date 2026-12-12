@@ -1,0 +1,43 @@
+# ChiralCat with E3FP (the three-dimensional fingerprint of Axen et al. 2017,
+# library defaults, 1024 bits) as the descriptor: the one baseline of the
+# ChiralCat paper that runs here, because it needs no SMILES. The paper pairs it
+# with XGBoost; the panel's gradient boosting is LightGBM. Same learners and
+# folds as frozen_drug_like_ensembles_weight_05.yaml. No GPU needed; the
+# fingerprints take about a minute on eight cores:
+#   uv run --no-sync python scripts/evaluation/run_eval.py \
+#       --config configs/evaluation/chiralcat/baselines_e3fp.yaml
+model:
+  kind: e3fp
+  name: e3fp_1024
+  bits: 1024
+output_root: /dais/fs/scratch/wedigs/remedi/eval_runs/chiralcat/e3fp_1024
+descriptor_cache_dir: /dais/fs/scratch/wedigs/remedi/eval_runs/descriptor_cache
+tasks:
+- kind: benchmark_panel
+  eval_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/datasets
+  dataset_ids:
+  - chiralcat
+  split_columns:
+  - split__stratified_molecule__r0f0
+  - split__stratified_molecule__r0f1
+  - split__stratified_molecule__r0f2
+  - split__stratified_molecule__r0f3
+  - split__stratified_molecule__r0f4
+  - split__stratified_molecule__r1f0
+  - split__stratified_molecule__r1f1
+  - split__stratified_molecule__r1f2
+  - split__stratified_molecule__r1f3
+  - split__stratified_molecule__r1f4
+  - split__stratified_molecule__r2f0
+  - split__stratified_molecule__r2f1
+  - split__stratified_molecule__r2f2
+  - split__stratified_molecule__r2f3
+  - split__stratified_molecule__r2f4
+  learners:
+  - kind: linear
+    name: linear
+  - kind: lightgbm
+    name: lightgbm
+  - kind: mlp
+    name: mlp
+seed: 0

@@ -1,12 +1,13 @@
 """Descriptor calculators the panel evaluates and their yaml configs.
 
 ``DescriptorConfig`` is the union a manifest's ``model`` and a panel's
-``baseline_descriptors`` accept: ECFP and revised autocorrelations (of
+``baseline_descriptors`` accept: ECFP, E3FP and revised autocorrelations (of
 single-metal complexes), computed and cached here, and precomputed embeddings,
 the entry for every trained encoder.
 """
 
 from remedi_eval.descriptors.config import DescriptorConfig
+from remedi_eval.descriptors.e3fp import E3fpConfig
 from remedi_eval.descriptors.ecfp import EcfpConfig
 from remedi_eval.descriptors.embeddings_file import (
     EmbeddingsFile,
@@ -31,6 +32,7 @@ from remedi_eval.descriptors.revised_autocorrelation import (
 __all__ = [
     "DescriptorConfig",
     "DescriptorMatrix",
+    "E3fpConfig",
     "EcfpConfig",
     "EmbeddingsFile",
     "EmbeddingsFileError",

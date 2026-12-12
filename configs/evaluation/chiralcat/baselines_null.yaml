@@ -3,7 +3,7 @@
 # learner needs a descriptor to be handed, so it reads the embeddings that
 # mace_polar_layer1_mean.yaml wrote; run that config first. No GPU needed:
 #   uv run --no-sync python scripts/evaluation/run_eval.py \
-#       --config configs/evaluation/chiralcat/null_baseline.yaml
+#       --config configs/evaluation/chiralcat/baselines_null.yaml
 model:
   kind: precomputed
   name: mace_polar_layer1_mean
