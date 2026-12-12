@@ -4,6 +4,7 @@ import torch.nn as nn
 from remedi.configuration.architecture_config import EmbeddingPreprocessConfig
 from remedi.model.preprocessing.chiral_embedding_model import (
     ChiralEmbeddingModel,
+    FixedPseudoscalarScale,
 )
 from remedi.model.preprocessing.frozen_pseudoscalars import FrozenPseudoscalars
 from remedi.training.data.sample import PreprocessedSample
@@ -262,6 +263,7 @@ class AtomicDescriptorPreprocessor(nn.Module):
                 pseudoscalar_dimension=self.config.pseudoscalar_dimension,
                 chiral_embedding_dim=self.config.chiral_embedding_dimension,
                 gated=self.config.gated,
+                normalization=self.config.pseudoscalar_normalization_config.kind,
                 dtype=torch.float32,
             )
 
@@ -311,6 +313,33 @@ class AtomicDescriptorPreprocessor(nn.Module):
             -1, self.equivariant_channel_index
         )
         return self.frozen_pseudoscalars.unscaled(equivariants.to(torch.float32))
+
+    @property
+    def learned_pseudoscalar_scale(self) -> FixedPseudoscalarScale | None:
+        """The fixed scale of the learned pseudoscalars, if the chiral embedding
+        uses one (``pseudoscalar_normalization_config: fixed_scale``)."""
+        if self.chiral_embedding_model is None:
+            return None
+        return self.chiral_embedding_model.fixed_scale
+
+    def unscaled_learned_pseudoscalars(self, embeddings: torch.Tensor) -> torch.Tensor:
+        """The learned pseudoscalars before their normalisation, ``(atoms, K)``
+        from MACE node features ``(atoms, C)``: what the fixed scale is
+        estimated from. Needs the invariant statistics, because the tensor
+        product is conditioned on the normalised invariants.
+
+        Raises:
+            ValueError: if the preprocessor has no chiral embedding.
+        """
+        if self.equivariant_rms_norm is None or self.chiral_embedding_model is None:
+            raise ValueError("no chiral embedding is configured")
+        # One molecule holding every atom: the norms are per atom.
+        selected = self._select_layers(embeddings).to(torch.float32).unsqueeze(0)
+        invariants, equivariants = self._split_invariants_equivariants(selected)
+        return self.chiral_embedding_model.unscaled_pseudoscalars(
+            self.invariant_normalization(invariants, None),
+            self.equivariant_rms_norm(equivariants, None),
+        ).squeeze(0)
 
     def forward(
         self, embeddings: torch.Tensor, padding_mask: torch.Tensor | None = None

@@ -55,6 +55,7 @@ _ATOMIC_PREPROCESSOR = "atomic_preprocessor"
 _GEOMETRIC_PREPROCESSOR = "geometric_preprocessor"
 #: Hashed into the identity only when set (see :func:`model_identity`).
 _FROZEN_PSEUDOSCALAR_TARGET_KEY = "frozen_pseudoscalar_target_config"
+_PSEUDOSCALAR_NORMALIZATION_KEY = "pseudoscalar_normalization_config"
 
 
 class DescriptorShape(StrictBaseModel):
@@ -155,6 +156,10 @@ def model_identity(
     preprocessing = dumped["embedding_preprocess_config"]
     if preprocessing.get(_FROZEN_PSEUDOSCALAR_TARGET_KEY) is None:
         preprocessing.pop(_FROZEN_PSEUDOSCALAR_TARGET_KEY, None)
+    # Likewise the LayerNorm of the learned pseudoscalars, the only choice
+    # before the field.
+    if preprocessing.get(_PSEUDOSCALAR_NORMALIZATION_KEY) == {"kind": "layer_norm"}:
+        preprocessing.pop(_PSEUDOSCALAR_NORMALIZATION_KEY)
     content = {
         "format_version": FORMAT_VERSION,
         "architecture": dumped,

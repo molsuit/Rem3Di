@@ -196,6 +196,27 @@ class FrozenPseudoscalarTargetConfig(StrictBaseModel):
         )
 
 
+class LayerNormPseudoscalarsConfig(StrictBaseModel):
+    """A LayerNorm over each atom's learned pseudoscalars: every atom reaches
+    the gate at unit size, whatever the size of its pseudoscalars."""
+
+    kind: Literal["layer_norm"] = "layer_norm"
+
+
+class FixedScalePseudoscalarsConfig(StrictBaseModel):
+    """A fixed per-channel scale of the learned pseudoscalars, estimated once
+    before training: the size of an atom's pseudoscalars is kept (see
+    ``FixedPseudoscalarScale``)."""
+
+    kind: Literal["fixed_scale"] = "fixed_scale"
+
+
+PseudoscalarNormalizationConfig = Annotated[
+    LayerNormPseudoscalarsConfig | FixedScalePseudoscalarsConfig,
+    Field(discriminator="kind"),
+]
+
+
 class EmbeddingPreprocessConfig(StrictBaseModel):
     model_config = ConfigDict(extra="forbid", arbitrary_types_allowed=True)
 
@@ -216,6 +237,11 @@ class EmbeddingPreprocessConfig(StrictBaseModel):
     # Fixed pseudoscalars appended to the denoising target. None: the target is
     # the normalised invariants alone, which are blind to handedness.
     frozen_pseudoscalar_target_config: FrozenPseudoscalarTargetConfig | None = None
+    # How the learned pseudoscalars are brought to unit size in front of the
+    # gate of the chiral embedding.
+    pseudoscalar_normalization_config: PseudoscalarNormalizationConfig = (
+        LayerNormPseudoscalarsConfig()
+    )
     invariant_normalization_config: PrecomputedInvariantNormalizationConfig = (
         PrecomputedInvariantNormalizationConfig()
     )

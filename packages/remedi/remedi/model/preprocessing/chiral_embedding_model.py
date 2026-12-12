@@ -5,6 +5,78 @@ from e3nn.o3 import Irreps
 
 from remedi.model.preprocessing.pseudoscalar_tp import Rem3DiPseudoScalarTP
 
+#: Channels whose root mean square is below this are constant zero: left unscaled.
+MINIMUM_ROOT_MEAN_SQUARE = 1e-8
+
+
+class FixedPseudoscalarScale(torch.nn.Module):
+    """Divides every pseudoscalar channel by a fixed root mean square.
+
+    The alternative to the LayerNorm in front of the gate. A LayerNorm rescales
+    the pseudoscalars of every atom to unit size, so an atom in an almost
+    symmetric environment reaches the encoder as strongly as a stereocentre
+    (experiment 22: hydrogens as large as stereocentres), and rounding noise
+    near zero is amplified. A fixed scale keeps the size of an atom's
+    pseudoscalars, and zero stays zero.
+
+    The scale is the per-channel root mean square over training atoms at
+    initialisation (``set_statistics``, see ``ensure_invariant_statistics``).
+    It only brings the channels to unit size at the start; the tensor product
+    in front of it keeps training. It is saved with the checkpoint.
+    """
+
+    root_mean_square: torch.Tensor
+    statistics_set: torch.Tensor
+
+    def __init__(self, dimension: int) -> None:
+        super().__init__()
+        self.register_buffer("root_mean_square", torch.ones(dimension), persistent=True)
+        self.register_buffer("statistics_set", torch.tensor(False), persistent=True)
+        # The same on the host (see PrecomputedInvariantNormalization).
+        self.statistics_known = False
+
+    def _load_from_state_dict(self, state_dict, prefix, *args, **kwargs):
+        super()._load_from_state_dict(state_dict, prefix, *args, **kwargs)
+        self.statistics_known = bool(self.statistics_set)
+
+    @torch.no_grad()
+    def set_statistics(self, root_mean_square: torch.Tensor) -> None:
+        """Set the per-channel scale, once.
+
+        Raises:
+            RuntimeError: if the statistics are already set.
+            ValueError: if the shape is wrong or a value is not finite or negative.
+        """
+        if self.statistics_known:
+            raise RuntimeError("The pseudoscalar scale is already set.")
+        if root_mean_square.shape != self.root_mean_square.shape:
+            raise ValueError(
+                f"root_mean_square has shape {tuple(root_mean_square.shape)}, "
+                f"expected {tuple(self.root_mean_square.shape)}"
+            )
+        if not torch.isfinite(root_mean_square).all() or (root_mean_square < 0).any():
+            raise ValueError("root_mean_square must be finite and non-negative")
+        scale = torch.where(
+            root_mean_square < MINIMUM_ROOT_MEAN_SQUARE,
+            torch.ones_like(root_mean_square),
+            root_mean_square,
+        )
+        self.root_mean_square.copy_(scale.to(self.root_mean_square))
+        self.statistics_set.fill_(True)
+        self.statistics_known = True
+
+    def forward(self, pseudoscalars: torch.Tensor) -> torch.Tensor:
+        """
+        Raises:
+            RuntimeError: if the statistics were never set.
+        """
+        if not self.statistics_known:
+            raise RuntimeError(
+                "FixedPseudoscalarScale has no statistics: call set_statistics "
+                "(see ensure_invariant_statistics) or load a checkpoint."
+            )
+        return pseudoscalars / self.root_mean_square.to(pseudoscalars.dtype)
+
 
 class ChiGate(torch.nn.Module):
     """
@@ -75,6 +147,7 @@ class ChiralEmbeddingModel(torch.nn.Module):
         gated: bool = True,
         output_head: Literal["linear", "odd_mlp"] = "linear",
         output_head_hidden_dimension: int | None = None,
+        normalization: Literal["layer_norm", "fixed_scale"] = "layer_norm",
         dtype=torch.float64,
     ):
         super().__init__()
@@ -99,7 +172,17 @@ class ChiralEmbeddingModel(torch.nn.Module):
             dtype=dtype,
         )
 
-        self.ln = torch.nn.LayerNorm(pseudoscalar_dimension, dtype=dtype, bias=False)
+        # What brings the pseudoscalars to unit size in front of the gate: a
+        # LayerNorm over each atom's channels, or a fixed per-channel scale that
+        # keeps the size of an atom's pseudoscalars (FixedPseudoscalarScale).
+        self.ln: torch.nn.LayerNorm | None = None
+        self.fixed_scale: FixedPseudoscalarScale | None = None
+        if normalization == "layer_norm":
+            self.ln = torch.nn.LayerNorm(
+                pseudoscalar_dimension, dtype=dtype, bias=False
+            )
+        else:
+            self.fixed_scale = FixedPseudoscalarScale(pseudoscalar_dimension)
 
         self.chi_gate = ChiGate(
             inv_dim=self.invariant_irreps.dim, K=self.pseudoscalar_irreps.dim
@@ -126,15 +209,27 @@ class ChiralEmbeddingModel(torch.nn.Module):
                 dtype=dtype,
             )
 
+    def unscaled_pseudoscalars(
+        self,
+        invariant_embeddings: torch.Tensor,
+        equivariant_embeddings: torch.Tensor,
+    ) -> torch.Tensor:
+        """The output of the learned tensor product, before any normalisation:
+        what the fixed scale is estimated from."""
+        return self.pseudoscalar_tp(equivariant_embeddings, invariant_embeddings)
+
     def forward(
         self,
         invariant_embeddings: torch.Tensor,
         equivariant_embeddings: torch.Tensor,  # (B, N, F) or (N, F)
         padding: torch.BoolTensor | None = None,  # (B, N), True => padded
     ):
-        out = self.pseudoscalar_tp(equivariant_embeddings, invariant_embeddings)
+        out = self.unscaled_pseudoscalars(invariant_embeddings, equivariant_embeddings)
 
-        out = self.ln(out)
+        if self.ln is not None:
+            out = self.ln(out)
+        if self.fixed_scale is not None:
+            out = self.fixed_scale(out)
 
         if self.gated:
             out = self.chi_gate(invariant_embeddings) * out

@@ -363,6 +363,14 @@ def main():  # noqa: C901 - one training loop
                     statistics.pseudoscalar_root_mean_square.median().item(),
                     statistics.pseudoscalar_root_mean_square.max().item(),
                 )
+            if statistics.learned_pseudoscalar_root_mean_square is not None:
+                logger.info(
+                    "Learned pseudoscalar root mean square at initialisation: "
+                    "min %.3g, median %.3g, max %.3g",
+                    statistics.learned_pseudoscalar_root_mean_square.min().item(),
+                    statistics.learned_pseudoscalar_root_mean_square.median().item(),
+                    statistics.learned_pseudoscalar_root_mean_square.max().item(),
+                )
 
         if compile_cfg.enabled:
             encoder = torch.compile(encoder, dynamic=True)

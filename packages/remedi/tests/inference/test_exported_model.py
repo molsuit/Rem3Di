@@ -71,6 +71,10 @@ def test_an_absent_frozen_pseudoscalar_target_leaves_the_identity_unchanged(
     )
     dumped = architecture.model_dump(mode="json")
     del dumped["embedding_preprocess_config"]["frozen_pseudoscalar_target_config"]
+    # The LayerNorm of the learned pseudoscalars was the only choice then.
+    assert dumped["embedding_preprocess_config"].pop(
+        "pseudoscalar_normalization_config"
+    ) == {"kind": "layer_norm"}
     content = {
         "format_version": 1,
         "architecture": dumped,
@@ -89,6 +93,13 @@ def test_an_absent_frozen_pseudoscalar_target_leaves_the_identity_unchanged(
     }
     with_target = type(architecture).model_validate(data)
     assert model_identity(with_target, "weights", "featurizer") != before_the_field
+
+    data = architecture.model_dump(mode="json")
+    data["embedding_preprocess_config"]["pseudoscalar_normalization_config"] = {
+        "kind": "fixed_scale"
+    }
+    with_fixed_scale = type(architecture).model_validate(data)
+    assert model_identity(with_fixed_scale, "weights", "featurizer") != before_the_field
 
 
 def test_changed_weights_are_refused(exported: ExportedModel, tmp_path: Path) -> None:

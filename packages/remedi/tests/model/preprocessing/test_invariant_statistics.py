@@ -23,6 +23,7 @@ class _AtomicPreprocessor(nn.Module):
         super().__init__()
         self.invariant_normalization = normalization
         self.frozen_pseudoscalars: nn.Module | None = None
+        self.learned_pseudoscalar_scale: nn.Module | None = None
 
 
 class _Preprocessor(nn.Module):
@@ -175,3 +176,53 @@ def test_the_pseudoscalar_scale_is_estimated_in_the_same_pass() -> None:
 def test_no_pseudoscalar_scale_without_the_target() -> None:
     statistics = estimate_invariant_statistics(_Preprocessor(), _batches(), "cpu")
     assert statistics.pseudoscalar_root_mean_square is None
+
+
+class _LearnedScaleAtomicPreprocessor(_PseudoscalarAtomicPreprocessor):
+    """The learned pseudoscalars are the normalised first two invariants, so
+    they exist only once the invariant statistics are set."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.learned_pseudoscalar_scale = _FrozenPseudoscalars()
+
+    def unscaled_learned_pseudoscalars(self, features: torch.Tensor) -> torch.Tensor:
+        normalized = self.invariant_normalization(features[None], None)[0]
+        return 3.0 * normalized[:, :2]
+
+
+def test_the_learned_pseudoscalar_scale_takes_a_second_pass() -> None:
+    batches = _batches()
+    preprocessor = _PseudoscalarPreprocessor()
+    preprocessor.atomic_preprocessor = _LearnedScaleAtomicPreprocessor()
+    statistics = ensure_invariant_statistics(
+        preprocessor, batches, max_batches=4, device="cpu"
+    )
+
+    assert statistics is not None
+    assert preprocessor.feature_passes == 8  # two MACE passes per batch
+    scale = statistics.learned_pseudoscalar_root_mean_square
+    assert scale is not None
+    # standardised invariants have unit root mean square
+    torch.testing.assert_close(
+        scale, torch.full((2,), 3.0, dtype=torch.float64), rtol=1e-3, atol=0.0
+    )
+    stored = preprocessor.atomic_preprocessor.learned_pseudoscalar_scale
+    torch.testing.assert_close(stored.root_mean_square, scale)
+
+
+def test_a_used_up_iterator_cannot_give_the_learned_scale() -> None:
+    preprocessor = _PseudoscalarPreprocessor()
+    preprocessor.atomic_preprocessor = _LearnedScaleAtomicPreprocessor()
+    with pytest.raises(ValueError, match="re-iterable"):
+        ensure_invariant_statistics(
+            preprocessor, iter(_batches()), max_batches=4, device="cpu"
+        )
+
+
+def test_no_learned_scale_with_the_layer_norm() -> None:
+    statistics = ensure_invariant_statistics(
+        _PseudoscalarPreprocessor(), _batches(), max_batches=4, device="cpu"
+    )
+    assert statistics is not None
+    assert statistics.learned_pseudoscalar_root_mean_square is None

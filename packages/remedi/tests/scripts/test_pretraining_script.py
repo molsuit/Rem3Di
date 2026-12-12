@@ -70,6 +70,14 @@ STEREO_PREPROCESSING = {
 }
 
 
+#: The same with a fixed scale of the learned pseudoscalars instead of the
+#: LayerNorm.
+FIXED_SCALE_PREPROCESSING = {
+    **STEREO_PREPROCESSING,
+    "pseudoscalar_normalization_config": {"kind": "fixed_scale"},
+}
+
+
 def _architecture(
     update_pair: bool,
     featurizer_directory: Path,
@@ -355,3 +363,38 @@ def test_a_non_finite_step_stops_the_run_before_any_state_is_saved(
         )
     assert not (run_directory / TRAINING_STATE_FILENAME).exists()
     assert not (run_directory / ENCODER_FILENAME).exists()
+
+
+def test_the_script_trains_with_a_fixed_pseudoscalar_scale(
+    tmp_path: Path, monkeypatch, load_script, mace_off_featurizer_directory: Path
+) -> None:
+    run_directory = tmp_path / "runs" / "smoke"
+    training_config = _write_configs(
+        tmp_path,
+        mace_off_featurizer_directory,
+        epochs=1,
+        embedding_preprocess=FIXED_SCALE_PREPROCESSING,
+    )
+    _run_script(load_script, training_config, monkeypatch)
+
+    (record,) = read_yaml(run_directory / "training_losses.yaml")
+    assert math.isfinite(record["denoising_val_loss"])
+
+    # The scale replaces the LayerNorm and travels with the checkpoint.
+    preprocessor_state = torch.load(
+        run_directory / ATOMIC_PREPROCESSOR_FILENAME, weights_only=True
+    )
+    scale = "chiral_embedding_model.fixed_scale"
+    assert bool(preprocessor_state[f"{scale}.statistics_set"])
+    assert preprocessor_state[f"{scale}.root_mean_square"].ne(1.0).any()
+    assert not any(
+        key.startswith("chiral_embedding_model.ln.") for key in preprocessor_state
+    )
+
+    calculator = RemediCalculator.load(
+        run_directory / EXPORTED_MODEL_DIRECTORY,
+        InferenceSettings(device="cpu", compile=False, loader_workers=0),
+    )
+    embedded = calculator.embed_atoms([embed_frame("CCO"), embed_frame("c1ccccc1")])
+    assert embedded.shape == (2, 8)
+    assert torch.isfinite(torch.from_numpy(embedded)).all()
