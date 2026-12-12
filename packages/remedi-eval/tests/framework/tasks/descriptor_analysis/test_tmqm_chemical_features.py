@@ -13,6 +13,7 @@ import pytest
 from ase import Atoms
 
 from remedi_data.dataset import Structures
+from remedi_data.runs.figure import FigureResult
 from remedi_data.runs.results import ChemiscopeResult, PydanticResult
 from remedi_eval.framework.tasks.descriptor_analysis import analysis_tasks
 from remedi_eval.framework.tasks.descriptor_analysis.analysis_tasks import (
@@ -33,7 +34,6 @@ from remedi_eval.framework.tasks.descriptor_analysis.tmqm_chemical_features impo
     compute_metal_environment_features,
 )
 from remedi_eval.projection import UmapConfig
-from remedi_eval.results import FigureResult
 
 
 def _ring(z: float, radius: float = 1.21, n: int = 5) -> np.ndarray:

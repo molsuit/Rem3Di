@@ -4,7 +4,7 @@ One implementation for the single-dataset analysis (``analysis.py``) and the
 dataset comparison (``comparison.py``): the threshold (configured or derived
 from the fingerprints), the fit, the row-to-cluster assignment, the cluster-size
 histogram, the summary, and the UMAP of a sample of the rows chosen by the
-configured :data:`~remedi_eval.dataset_analysis.config.UmapSampling`.
+configured :data:`~remedi_data.dataset_analysis.config.UmapSampling`.
 """
 
 from __future__ import annotations
@@ -19,9 +19,12 @@ import numpy as np
 from matplotlib.figure import Figure
 from pydantic import BaseModel, ConfigDict, Field
 
-from remedi_eval.dataset_analysis.config import BitBirchConfig, BitBirchUmapConfig
-from remedi_eval.dataset_analysis.statistics import DistributionStats
-from remedi_eval.projection import UmapConfig
+from remedi_data.dataset_analysis.config import (
+    BitBirchConfig,
+    BitBirchUmapConfig,
+    FingerprintUmapConfig,
+)
+from remedi_data.dataset_analysis.statistics import DistributionStats
 
 log = logging.getLogger(__name__)
 
@@ -31,7 +34,7 @@ class BitBirchUmapSummary(BaseModel):
 
     enabled: bool
     n_points: int = 0
-    projection: UmapConfig | None = None
+    projection: FingerprintUmapConfig | None = None
     top_clusters_colored: int = 0
     fit_seconds: float | None = None
     notes: str | None = None

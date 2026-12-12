@@ -22,12 +22,12 @@ from pathlib import Path
 
 import numpy as np
 
-from remedi_data.logging_setup import setup_logging
-from remedi_data.yaml_io import read_model
-from remedi_eval.dataset_analysis.comparison import DatasetComparison
-from remedi_eval.dataset_analysis.config import (
+from remedi_data.dataset_analysis.comparison import DatasetComparison
+from remedi_data.dataset_analysis.config import (
     DatasetComparisonConfig,
 )
+from remedi_data.logging_setup import setup_logging
+from remedi_data.yaml_io import read_model
 
 DEFAULT_FACTORS: tuple[float, ...] = (1.0, 2.0, 3.0, 4.0, 5.0)
 

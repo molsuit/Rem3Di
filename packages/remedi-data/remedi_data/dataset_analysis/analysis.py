@@ -19,22 +19,22 @@ from rdkit.Chem import rdMolDescriptors as rdMD
 from remedi_data.chemistry.fingerprints import morgan_fingerprints
 from remedi_data.chemistry.splits import murcko_scaffold
 from remedi_data.dataset import Dataset, Structures
+from remedi_data.dataset_analysis.bitbirch import (
+    BitBirchSummary,
+    fit_bitbirch,
+    fit_umap,
+)
+from remedi_data.dataset_analysis.config import MoleculeDatasetAnalysisConfig
+from remedi_data.dataset_analysis.physchem import DESCRIPTORS_2D
+from remedi_data.dataset_analysis.statistics import DistributionStats, timed
 from remedi_data.format import SPEC_FILENAME, read_spec, read_table
 from remedi_data.parallel import process_map
+from remedi_data.runs.figure import FigureResult
 from remedi_data.runs.results import (
     ArrayResult,
     EvalResult,
     PydanticResult,
 )
-from remedi_eval.dataset_analysis.bitbirch import (
-    BitBirchSummary,
-    fit_bitbirch,
-    fit_umap,
-)
-from remedi_eval.dataset_analysis.config import MoleculeDatasetAnalysisConfig
-from remedi_eval.dataset_analysis.physchem import DESCRIPTORS_2D
-from remedi_eval.dataset_analysis.statistics import DistributionStats, timed
-from remedi_eval.results import FigureResult
 
 #: The analyses group molecules by the scaffold the scaffold splits use
 #: (:func:`remedi_data.chemistry.splits.murcko_scaffold`, chirality kept), so a

@@ -9,19 +9,19 @@ from rdkit import Chem
 
 from remedi_data.chemistry.splits import murcko_scaffold
 from remedi_data.dataset import Dataset
-from remedi_data.format import LabelColumn, TaskType
-from remedi_eval.dataset_analysis.analysis import (
+from remedi_data.dataset_analysis.analysis import (
     DatasetSummary,
     MoleculeDatasetAnalysis,
     _compute_descriptors,
 )
-from remedi_eval.dataset_analysis.config import (
+from remedi_data.dataset_analysis.config import (
     BitBirchConfig,
     BitBirchUmapConfig,
+    FingerprintUmapConfig,
     MoleculeDatasetAnalysisConfig,
 )
-from remedi_eval.dataset_analysis.statistics import DistributionStats
-from remedi_eval.projection import UmapConfig
+from remedi_data.dataset_analysis.statistics import DistributionStats
+from remedi_data.format import LabelColumn, TaskType
 from testing import ACHIRAL_TEN_SMILES, write_small_dataset, write_synthetic_dataset
 
 
@@ -229,7 +229,7 @@ def test_bitbirch_umap_projection_runs(tmp_path: Path):
             umap=BitBirchUmapConfig(
                 enabled=True,
                 sample_size=None,
-                projection=UmapConfig(
+                projection=FingerprintUmapConfig(
                     n_neighbors=5, min_dist=0.1, metric="jaccard", random_state=0
                 ),
                 top_clusters_colored=5,
@@ -259,7 +259,7 @@ def test_datashader_image_result_returns_the_standard_manifest_entry(tmp_path: P
     import datashader.transfer_functions as tf
     import xarray
 
-    from remedi_eval.dataset_analysis.analysis import _DatashaderImageResult
+    from remedi_data.dataset_analysis.analysis import _DatashaderImageResult
 
     # Shading a ready count grid; aggregating points on a canvas would compile
     # datashader's numba kernels (seconds) for nothing this test checks.

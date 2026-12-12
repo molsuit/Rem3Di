@@ -20,7 +20,7 @@ from remedi_data.selection import (
     read_selection,
     select_structures,
 )
-from remedi_eval.dataset_analysis.molecule_clustering import (
+from remedi_eval.molecule_clustering import (
     MoleculeClusteringBatchConfig,
     MoleculeClusteringConfig,
     cluster_batch,

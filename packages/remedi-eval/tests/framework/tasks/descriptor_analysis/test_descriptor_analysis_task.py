@@ -206,13 +206,13 @@ def test_a_failed_analysis_fails_the_task(tmp_path: Path) -> None:
 
 
 def test_capacity_plot_draws_the_configured_dead_threshold() -> None:
+    from remedi_data.runs.figure import FigureResult
     from remedi_eval.framework.tasks.descriptor_analysis.analysis_tasks import (
         CapacityDiagnosticTask,
     )
     from remedi_eval.framework.tasks.descriptor_analysis.context import (
         DescriptorAnalysisContext,
     )
-    from remedi_eval.results import FigureResult
 
     rng = np.random.default_rng(0)
     descriptors = rng.normal(size=(200, 6))

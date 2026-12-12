@@ -6,15 +6,13 @@ import numpy as np
 import pytest
 
 from remedi_data.dataset import Dataset
-from remedi_data.runs.results import ArrayResult
-from remedi_data.selection import RandomMolecules, SelectionConfig, select_structures
-from remedi_eval.dataset_analysis.analysis import unique_isomeric_smiles
-from remedi_eval.dataset_analysis.comparison import (
+from remedi_data.dataset_analysis.analysis import unique_isomeric_smiles
+from remedi_data.dataset_analysis.comparison import (
     DatasetComparison,
     DatasetComparisonSummary,
     UnionFingerprints,
 )
-from remedi_eval.dataset_analysis.config import (
+from remedi_data.dataset_analysis.config import (
     BitBirchConfig,
     BitBirchUmapConfig,
     CpuNnTanimotoBackend,
@@ -23,6 +21,8 @@ from remedi_eval.dataset_analysis.config import (
     NnTanimotoConfig,
     ScaffoldOverlapConfig,
 )
+from remedi_data.runs.results import ArrayResult
+from remedi_data.selection import RandomMolecules, SelectionConfig, select_structures
 from testing import write_small_dataset, write_synthetic_dataset
 
 
@@ -235,7 +235,7 @@ def test_bitbirch_max_molecules_caps_the_union(
 
 
 def test_nvmolkit_backend_needs_whole_fingerprint_words(tmp_path: Path) -> None:
-    from remedi_eval.dataset_analysis.config import NvmolkitNnTanimotoBackend
+    from remedi_data.dataset_analysis.config import NvmolkitNnTanimotoBackend
 
     config = _make_config(tmp_path / "a", tmp_path / "b", tmp_path / "out")
     with pytest.raises(ValueError, match="multiple of 32"):
@@ -252,7 +252,7 @@ def test_each_smiles_gets_its_scaffold_once(
     two_small_datasets: tuple[Path, Path], tmp_path: Path, monkeypatch
 ) -> None:
     """Cluster purity and the scaffold overlap share one scaffold per SMILES."""
-    import remedi_eval.dataset_analysis.comparison as comparison_module
+    import remedi_data.dataset_analysis.comparison as comparison_module
 
     computed: list[tuple[str, bool]] = []
     original = comparison_module._scaffold_of

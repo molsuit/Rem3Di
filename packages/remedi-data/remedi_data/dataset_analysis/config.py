@@ -5,9 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Annotated, Literal
 
+import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-
-from remedi_eval.projection import UmapConfig
 
 #: How the UMAP sample is drawn: ``uniform`` over all fingerprints (the
 #: dataset comparison's default, so the origin plot shows the datasets in
@@ -15,6 +14,34 @@ from remedi_eval.projection import UmapConfig
 #: ``top_clusters_colored`` largest clusters take up to half the budget (the
 #: single-dataset analysis's default, so the coloured clusters stay visible).
 UmapSampling = Literal["uniform", "largest_clusters_first"]
+
+
+class FingerprintUmapConfig(BaseModel):
+    """The two-dimensional UMAP of the unpacked fingerprint bits (it is plotted)."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    n_neighbors: int = Field(default=50, ge=2)
+    min_dist: float = Field(default=0.1, ge=0.0, le=1.0)
+    metric: str = "jaccard"
+    random_state: int | None = 42
+
+    def project(self, matrix: np.ndarray) -> np.ndarray:
+        """``(n_rows, 2)`` UMAP coordinates of ``matrix``'s rows."""
+        import umap
+
+        return np.asarray(
+            umap.UMAP(
+                n_components=2,
+                n_neighbors=self.n_neighbors,
+                min_dist=self.min_dist,
+                metric=self.metric,
+                random_state=self.random_state,
+            ).fit_transform(matrix)
+        )
+
+    def label(self) -> str:
+        return f"2D {self.metric} UMAP"
 
 
 class BitBirchUmapConfig(BaseModel):
@@ -26,25 +53,12 @@ class BitBirchUmapConfig(BaseModel):
     sample_size: int | None = 200_000
     """Cap on fingerprints fed to UMAP. UMAP scales poorly past a few 100k."""
     sampling: UmapSampling = "uniform"
-    projection: UmapConfig = Field(
-        default_factory=lambda: UmapConfig(
-            n_neighbors=50, min_dist=0.1, metric="jaccard", random_state=42
-        )
-    )
-    """The UMAP of the unpacked fingerprint bits; it must be two-dimensional."""
+    projection: FingerprintUmapConfig = Field(default_factory=FingerprintUmapConfig)
     top_clusters_colored: int = Field(20, ge=1)
     """How many largest clusters get distinct colors. Smaller ones go grey."""
     plot_size: int = Field(1600, ge=100)
     """Size of the square UMAP image in pixels (the datashader canvas, or the
     matplotlib scatter of the dataset comparison)."""
-
-    @model_validator(mode="after")
-    def _the_projection_is_planar(self) -> BitBirchUmapConfig:
-        if self.projection.n_components != 2:
-            raise ValueError(
-                "bitbirch.umap.projection.n_components must be 2 (the UMAP is plotted)"
-            )
-        return self
 
 
 class BitBirchConfig(BaseModel):

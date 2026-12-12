@@ -4025,18 +4025,41 @@ dependencies = [
     { name = "rdkit" },
 ]
 
+[package.optional-dependencies]
+cuda = [
+    { name = "nvidia-cuda-runtime-cu12" },
+    { name = "nvmolkit" },
+    { name = "torch" },
+]
+dataset-analysis = [
+    { name = "bblean" },
+    { name = "datashader" },
+    { name = "matplotlib" },
+    { name = "scikit-learn" },
+    { name = "umap-learn" },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "ase", specifier = ">=3.24.0" },
     { name = "atompack-db", specifier = "==0.4.1" },
+    { name = "bblean", marker = "extra == 'dataset-analysis'", specifier = ">=0.10.3" },
+    { name = "datashader", marker = "extra == 'dataset-analysis'", specifier = ">=0.19.0" },
+    { name = "matplotlib", marker = "extra == 'dataset-analysis'" },
     { name = "numpy" },
+    { name = "nvidia-cuda-runtime-cu12", marker = "extra == 'cuda'", specifier = ">=12.8" },
+    { name = "nvmolkit", marker = "extra == 'cuda'", specifier = ">=0.7.0" },
     { name = "pandas" },
     { name = "polars" },
     { name = "pyarrow" },
     { name = "pydantic" },
     { name = "pyyaml" },
     { name = "rdkit", specifier = ">=2024.9.4" },
+    { name = "scikit-learn", marker = "extra == 'dataset-analysis'" },
+    { name = "torch", marker = "extra == 'cuda'", specifier = ">=2.15.0", index = "https://download.pytorch.org/whl/cu132" },
+    { name = "umap-learn", marker = "extra == 'dataset-analysis'" },
 ]
+provides-extras = ["dataset-analysis", "cuda"]
 
 [[package]]
 name = "remedi-eval"
@@ -4044,8 +4067,6 @@ version = "0.1.1"
 source = { editable = "packages/remedi-eval" }
 dependencies = [
     { name = "ase" },
-    { name = "bblean" },
-    { name = "datashader" },
     { name = "e3fp" },
     { name = "joblib" },
     { name = "lightgbm" },
@@ -4078,9 +4099,7 @@ graph-baselines = [
 [package.metadata]
 requires-dist = [
     { name = "ase", specifier = ">=3.24.0" },
-    { name = "bblean", specifier = ">=0.10.3" },
     { name = "chemiscope", marker = "extra == 'descriptor-analysis'", specifier = ">=1.0.3" },
-    { name = "datashader", specifier = ">=0.19.0" },
     { name = "e3fp", specifier = ">=1.2.7" },
     { name = "joblib" },
     { name = "lightgbm", specifier = ">=4.6.0" },

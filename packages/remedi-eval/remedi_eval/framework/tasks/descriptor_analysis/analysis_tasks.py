@@ -10,6 +10,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field
 
+from remedi_data.runs.figure import FigureResult
 from remedi_data.runs.results import (
     ChemiscopeResult,
     EvalResult,
@@ -35,7 +36,6 @@ from remedi_eval.framework.tasks.descriptor_analysis.traits import (
     trait_values,
 )
 from remedi_eval.projection import UmapConfig
-from remedi_eval.results import FigureResult
 
 
 class _BaseAnalysisTask(BaseModel):

@@ -18,31 +18,31 @@ from rdkit import RDLogger
 from remedi_data.chemistry.fingerprints import morgan_fingerprints
 from remedi_data.chemistry.splits import murcko_scaffold
 from remedi_data.dataset import Dataset
+from remedi_data.dataset_analysis.analysis import (
+    RDKIT_CHUNK_SIZE,
+    SCAFFOLD_INCLUDE_CHIRALITY,
+    unique_isomeric_smiles,
+)
+from remedi_data.dataset_analysis.bitbirch import (
+    BitBirchSummary,
+    fit_bitbirch,
+    fit_umap,
+)
+from remedi_data.dataset_analysis.config import (
+    CpuNnTanimotoBackend,
+    DatasetComparisonConfig,
+    DatasetEntry,
+    NvmolkitNnTanimotoBackend,
+)
+from remedi_data.dataset_analysis.statistics import DistributionStats, timed
 from remedi_data.parallel import process_map
+from remedi_data.runs.figure import FigureResult
 from remedi_data.runs.results import (
     ArrayResult,
     EvalResult,
     PydanticResult,
 )
 from remedi_data.selection import read_selection
-from remedi_eval.dataset_analysis.analysis import (
-    RDKIT_CHUNK_SIZE,
-    SCAFFOLD_INCLUDE_CHIRALITY,
-    unique_isomeric_smiles,
-)
-from remedi_eval.dataset_analysis.bitbirch import (
-    BitBirchSummary,
-    fit_bitbirch,
-    fit_umap,
-)
-from remedi_eval.dataset_analysis.config import (
-    CpuNnTanimotoBackend,
-    DatasetComparisonConfig,
-    DatasetEntry,
-    NvmolkitNnTanimotoBackend,
-)
-from remedi_eval.dataset_analysis.statistics import DistributionStats, timed
-from remedi_eval.results import FigureResult
 
 RDLogger.DisableLog("rdApp.*")
 

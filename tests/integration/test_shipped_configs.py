@@ -26,17 +26,17 @@ from remedi_data.build import (
     DatasetBuildConfig,
     TemplateConformerStoreConfig,
 )
+from remedi_data.dataset_analysis.config import DatasetComparisonConfig
 from remedi_data.preparation.structures import StructurePreparationConfig
 from remedi_data.selection import SelectionBatchConfig
 from remedi_data.yaml_io import read_model
 from remedi_eval.aggregate import ComparisonConfig
-from remedi_eval.dataset_analysis.config import DatasetComparisonConfig
-from remedi_eval.dataset_analysis.molecule_clustering import (
-    MoleculeClusteringBatchConfig,
-)
 from remedi_eval.descriptors.ohecc import OheccDescriptorConfig
 from remedi_eval.descriptors.table_descriptors import TableDescriptorsConfig
 from remedi_eval.framework import BenchmarkPanelConfig, EvalManifest
+from remedi_eval.molecule_clustering import (
+    MoleculeClusteringBatchConfig,
+)
 from testing import load_script_module
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]

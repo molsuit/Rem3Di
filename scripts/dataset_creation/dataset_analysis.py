@@ -12,12 +12,12 @@ import logging
 from pathlib import Path
 
 from remedi_data.dataset import Dataset
-from remedi_data.logging_setup import setup_logging
-from remedi_data.yaml_io import read_model
-from remedi_eval.dataset_analysis.analysis import MoleculeDatasetAnalysis
-from remedi_eval.dataset_analysis.config import (
+from remedi_data.dataset_analysis.analysis import MoleculeDatasetAnalysis
+from remedi_data.dataset_analysis.config import (
     MoleculeDatasetAnalysisConfig,
 )
+from remedi_data.logging_setup import setup_logging
+from remedi_data.yaml_io import read_model
 
 
 def parse_args() -> argparse.Namespace:

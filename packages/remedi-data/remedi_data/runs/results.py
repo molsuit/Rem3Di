@@ -1,7 +1,7 @@
 """Run artifacts: what a task yields and the runner serialises.
 
-Torch- and matplotlib-free. The matplotlib figure artifact lives with the
-evaluation code (``remedi_eval.results.FigureResult``).
+Torch- and matplotlib-free. The matplotlib figure artifact is in
+:mod:`remedi_data.runs.figure`, which needs matplotlib.
 """
 
 from __future__ import annotations

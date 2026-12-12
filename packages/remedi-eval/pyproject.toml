@@ -21,9 +21,6 @@ classifiers = [
 dependencies = [
     "remedi-data",
     "ase>=3.24.0",
-    # BitBIRCH clustering, UMAP and datashader plots in dataset_analysis/.
-    "bblean>=0.10.3",
-    "datashader>=0.19.0",
     # The E3FP baseline descriptor (descriptors/e3fp.py).
     "e3fp>=1.2.7",
     # Worker processes for the benchmark panel's CPU cells.
@@ -55,7 +52,7 @@ graph-baselines = [
     "molecular-mpnn",
     "torch-geometric>=2.8.1",
 ]
-# GPU nearest-neighbour Tanimoto in dataset_analysis/comparison.py (backend "nvmolkit").
+# GPU Butina clustering in molecule_clustering.py (backend "nvmolkit").
 cuda = [
     "nvmolkit>=0.7.0",
     # nvmolkit declares cuda-runtime-cu12 >= 12.0 but calls cudaStreamGetDevice (CUDA 12.8+).

@@ -5,12 +5,12 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from remedi_eval.dataset_analysis.bitbirch import (
+from remedi_data.dataset_analysis.bitbirch import (
     BitBirchClusters,
     fit_bitbirch,
     umap_sample_rows,
 )
-from remedi_eval.dataset_analysis.config import BitBirchConfig, BitBirchUmapConfig
+from remedi_data.dataset_analysis.config import BitBirchConfig, BitBirchUmapConfig
 
 
 def _clusters() -> BitBirchClusters:

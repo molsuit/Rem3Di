@@ -1,4 +1,8 @@
-"""The matplotlib figure artifact; the other artifacts live in ``remedi_data.runs.results``."""
+"""The matplotlib figure artifact; the other artifacts live in ``remedi_data.runs.results``.
+
+A module of its own because it imports matplotlib, which remedi-data declares only in
+its ``dataset-analysis`` extra.
+"""
 
 from __future__ import annotations
 

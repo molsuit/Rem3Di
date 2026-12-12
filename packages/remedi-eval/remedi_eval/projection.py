@@ -1,9 +1,8 @@
 """Low-dimensional UMAP projection of a descriptor matrix.
 
 :class:`UmapConfig` (``kind: umap``) is what every analysis that projects
-descriptors takes: the 2D layout of the descriptor analyses, the
-higher-dimensional embedding their clustering runs on, and the UMAP of the
-BitBIRCH fingerprints in the dataset analyses. Each use sets its own defaults;
+descriptors takes: the 2D layout of the descriptor analyses and the
+higher-dimensional embedding their clustering runs on. Each use sets its own defaults;
 the :class:`UmapConfig` defaults are the descriptor-visualisation recipe
 (``cosine``, ``n_neighbors=30``, ``min_dist=0``, seed 0), so the chemiscope
 viewer, the analysis PNGs and cross-model comparisons share one deterministic
