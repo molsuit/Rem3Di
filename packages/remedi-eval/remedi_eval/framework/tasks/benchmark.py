@@ -56,18 +56,18 @@ from remedi_data.config_models import (
     require_file_name_parts,
     require_unique,
 )
-from remedi_data.format import DatasetSpec, structures_identity
-from remedi_data.runs.results import ArrayResult, EvalResult, TableResult
+from remedi_data.format import DatasetSpec
+from remedi_data.runs.results import EvalResult, TableResult
 from remedi_eval.benchmark.cells import (
     BenchmarkCell,
     BenchmarkFailure,
     BenchmarkResultRow,
+    benchmark_cells,
     cell_folds,
-    discover_benchmarks,
     evaluate_cell,
     is_pairwise,
     molecule_partition,
-    multiclass_labelling,
+    select_benchmarks,
 )
 from remedi_eval.benchmark.conformers import (
     ConformerFilter,
@@ -87,17 +87,16 @@ from remedi_eval.descriptors import (
     producer_record,
 )
 from remedi_eval.framework.context import EvalContext
+from remedi_eval.framework.tasks.cell_record import CellRecord
 from remedi_eval.predictions import (
     BENCHMARK_DIRECTORY,
     CellPredictions,
-    results_table,
 )
 from remedi_eval.protocol import (
     Benchmark,
     ConformerGroups,
     Partition,
     TaskKind,
-    cell_seed,
     load_benchmark,
 )
 
@@ -188,27 +187,13 @@ class BenchmarkPanelConfig(StrictModel):
         ]
 
     def selected_benchmarks(self) -> list[tuple[Path, DatasetSpec]]:
-        """The ``(dataset_path, spec)`` pairs this panel scores, in discovery order.
-
-        Raises:
-            ValueError: if ``eval_root`` holds no benchmark, or a requested
-                dataset id is not under it.
-        """
-        discovered = list(discover_benchmarks(self.eval_root))
-        if not discovered:
-            raise ValueError(f"{self.eval_root} holds no benchmark")
-        if self.dataset_ids is None:
-            return discovered
-        available = {spec.dataset_id for _, spec in discovered}
-        missing = sorted(set(self.dataset_ids) - available)
-        if missing:
-            raise ValueError(
-                f"dataset ids {missing} have no benchmark under {self.eval_root}"
-            )
-        wanted = set(self.dataset_ids)
-        return [(path, spec) for path, spec in discovered if spec.dataset_id in wanted]
+        """The ``(dataset_path, spec)`` pairs this panel scores, in discovery
+        order (:func:`select_benchmarks`)."""
+        return select_benchmarks(self.eval_root, self.dataset_ids)
 
     def run(self, ctx: EvalContext) -> Iterator[EvalResult | BenchmarkFailure]:
+        if ctx.model is None:
+            raise ValueError("a benchmark_panel task needs the manifest's model")
         record = _PanelRecord(keep_going=ctx.keep_going)
         descriptors = [ctx.model, *self.baseline_descriptors]
         producer = producer_record("remedi-eval")
@@ -322,26 +307,13 @@ class BenchmarkPanelConfig(StrictModel):
         unknown split column, mixed task types) before any cell is fitted.
         """
         benchmark = load_benchmark(dataset_path)
-        structures_sha256 = structures_identity(dataset_path)
-        n_classes, class_names = multiclass_labelling(spec)
         all_groups = benchmark.conformers()
-        splits = []
-        for split_column in self.split_columns or [None]:
-            partition = benchmark.partition(split_column)
-            cell = BenchmarkCell(
-                dataset_id=benchmark.dataset_id,
-                structures_sha256=structures_sha256,
-                metric=benchmark.headline_metric,
-                split_column=partition.split_column,
-                seed=cell_seed(ctx.seed, partition.split_column),
-                n_classes=n_classes,
-                class_names=class_names,
+        splits = [
+            _ScoredSplit(molecules=molecule_partition(partition, all_groups), cell=cell)
+            for partition, cell in benchmark_cells(
+                benchmark, self.split_columns, ctx.seed
             )
-            splits.append(
-                _ScoredSplit(
-                    molecules=molecule_partition(partition, all_groups), cell=cell
-                )
-            )
+        ]
         pairwise = is_pairwise(benchmark.headline_metric)
         kept_rows = self.conformer_filter.rows(all_groups)
         stereoisomers = None
@@ -401,54 +373,20 @@ class _PreparedStrategy:
 
 
 @dataclass
-class _PanelRecord:
-    """The rows and statistics so far.
+class _PanelRecord(CellRecord):
+    """The rows and conformer statistics so far."""
 
-    A cell's predictions file is written as soon as the cell is scored; the
-    tables (:meth:`tables`) once per benchmark, so a panel rewrites them as
-    often as it has benchmarks, not cells.
-    """
-
-    keep_going: bool
-    rows: list[BenchmarkResultRow] = field(default_factory=list)
     statistics: list[ConformerStatistics] = field(default_factory=list)
 
     def tables(self) -> list[TableResult]:
         """``results.csv`` and ``conformer_statistics.csv`` of everything so far."""
         return [
-            results_table(self.rows),
+            *super().tables(),
             TableResult(
                 file_name=BENCHMARK_DIRECTORY / CONFORMER_STATISTICS_FILE_NAME,
                 frame=pd.DataFrame([row.model_dump() for row in self.statistics]),
             ),
         ]
-
-    def add(
-        self, rows: list[BenchmarkResultRow], predictions: CellPredictions
-    ) -> ArrayResult:
-        """Record one cell; returns its predictions file."""
-        self.rows.extend(rows)
-        return predictions.to_result()
-
-    def fail(
-        self, failure: BenchmarkFailure, error: Exception
-    ) -> Iterator[EvalResult | BenchmarkFailure]:
-        """Yield ``failure`` for the runner to record. Unless the run keeps
-        going, the tables follow and ``error`` is re-raised."""
-        logger.error(
-            "benchmark %s (descriptor %s, strategy %s, learner %s, split %s) "
-            "failed; recording",
-            failure.dataset_id,
-            failure.descriptor_name,
-            failure.conformer_strategy,
-            failure.learner_name,
-            failure.split_column,
-            exc_info=error,
-        )
-        yield failure
-        if not self.keep_going:
-            yield from self.tables()
-            raise error
 
 
 @dataclass(frozen=True)

@@ -25,7 +25,13 @@ import numpy as np
 import pandas as pd
 from pydantic import BaseModel
 
-from remedi_data.format import DatasetSpec, EvalMetric, TaskType, discover_datasets
+from remedi_data.format import (
+    DatasetSpec,
+    EvalMetric,
+    TaskType,
+    discover_datasets,
+    structures_identity,
+)
 from remedi_data.runs.task import TaskFailure
 from remedi_eval.benchmark.conformers import MoleculeRows
 from remedi_eval.benchmark.learners import ConformerObjective, Fold, Learner
@@ -43,7 +49,13 @@ from remedi_eval.predictions import (
     PredictionsMetadata,
     learner_identity,
 )
-from remedi_eval.protocol import Benchmark, ConformerGroups, Partition, TaskKind
+from remedi_eval.protocol import (
+    Benchmark,
+    ConformerGroups,
+    Partition,
+    TaskKind,
+    cell_seed,
+)
 
 
 class BenchmarkResultRow(BaseModel):
@@ -490,6 +502,65 @@ def score_predictions(
 def discover_benchmarks(root: Path) -> list[tuple[Path, DatasetSpec]]:
     """Every dataset directly under ``root`` that declares an evaluation block."""
     return [(path, spec) for path, spec in discover_datasets(root) if spec.evaluation]
+
+
+def select_benchmarks(
+    eval_root: Path, dataset_ids: list[str] | None
+) -> list[tuple[Path, DatasetSpec]]:
+    """The ``(dataset_path, spec)`` pairs a task scores, in discovery order:
+    the benchmarks under ``eval_root`` named by ``dataset_ids``, or all of them
+    for ``None``.
+
+    Raises:
+        ValueError: if ``eval_root`` holds no benchmark, or a requested
+            dataset id is not under it.
+    """
+    discovered = discover_benchmarks(eval_root)
+    if not discovered:
+        raise ValueError(f"{eval_root} holds no benchmark")
+    if dataset_ids is None:
+        return discovered
+    available = {spec.dataset_id for _, spec in discovered}
+    missing = sorted(set(dataset_ids) - available)
+    if missing:
+        raise ValueError(f"dataset ids {missing} have no benchmark under {eval_root}")
+    wanted = set(dataset_ids)
+    return [(path, spec) for path, spec in discovered if spec.dataset_id in wanted]
+
+
+def benchmark_cells(
+    benchmark: Benchmark, split_columns: list[str] | None, run_seed: int
+) -> list[tuple[Partition, BenchmarkCell]]:
+    """The partition and the cell identity of every split column a task scores
+    ``benchmark`` on; ``None`` is the benchmark's own ``default_split``, once.
+
+    The cell's seed is ``cell_seed(run_seed, split column)``, whichever task
+    fits it, so the cells of a descriptor panel and of a graph-baseline panel
+    over one split column carry the same seed.
+
+    Raises:
+        ValueError: if a split column is not in the benchmark's table.
+    """
+    structures_sha256 = structures_identity(benchmark.path)
+    n_classes, class_names = multiclass_labelling(benchmark.spec)
+    cells = []
+    for split_column in split_columns or [None]:
+        partition = benchmark.partition(split_column)
+        cells.append(
+            (
+                partition,
+                BenchmarkCell(
+                    dataset_id=benchmark.dataset_id,
+                    structures_sha256=structures_sha256,
+                    metric=benchmark.headline_metric,
+                    split_column=partition.split_column,
+                    seed=cell_seed(run_seed, partition.split_column),
+                    n_classes=n_classes,
+                    class_names=class_names,
+                ),
+            )
+        )
+    return cells
 
 
 def multiclass_labelling(

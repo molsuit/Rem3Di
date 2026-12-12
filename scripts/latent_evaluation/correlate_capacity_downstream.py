@@ -79,7 +79,8 @@ def model_runs(eval_root: Path, capacity_files: list[str]) -> dict[str, Path]:
         ]
         if all(path.is_file() for path in needed):
             manifest = read_model(directory / MANIFEST_FILENAME, EvalManifest)
-            runs[manifest.model.name] = directory
+            if manifest.model is not None:
+                runs[manifest.model.name] = directory
     if not runs:
         raise FileNotFoundError(
             f"no run under {eval_root} has {RESULTS_PATH} and "

@@ -1,7 +1,7 @@
 """The per-run context handed to every eval task.
 
-It holds the run's output root and seed, the descriptor model the run
-evaluates, and the one descriptor-matrix lookup every task goes through:
+It holds the run's output root and seed, the descriptor model a benchmark panel
+evaluates (``None`` in a run without one), and the one descriptor-matrix lookup every task goes through:
 :meth:`EvalContext.descriptor_matrix` memoises each matrix for the run, keyed on
 the descriptor's identity and the data's (``structures_sha256``), and the
 descriptor itself persists it across runs (the ECFP cache, precomputed
@@ -27,7 +27,7 @@ class EvalContext:
     output_root: Path
     #: Where descriptors that compute their own matrices (ECFP) keep them.
     descriptor_cache_dir: Path
-    model: DescriptorConfig
+    model: DescriptorConfig | None = None
     seed: int = 0
     # The manifest's ``keep_going``: False makes a task re-raise the first
     # failure it would otherwise record and step over (fail fast).

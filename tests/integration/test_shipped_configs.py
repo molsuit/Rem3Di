@@ -201,6 +201,7 @@ def test_the_build_steps_of_a_tmc_benchmark_fit_together(dataset_id: str) -> Non
     evaluation = source.evaluation()
     assert evaluation is not None
     assert panel.split_columns == evaluation.split_columns
+    assert baselines.model is not None
     written = {descriptor.name for descriptor in descriptors.descriptors}
     scored = {
         descriptor.name for descriptor in [baselines.model, *panel.baseline_descriptors]

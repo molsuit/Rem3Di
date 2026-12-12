@@ -155,3 +155,9 @@ def test_a_manifest_takes_one_benchmark_panel(tmp_path: Path) -> None:
         EvalManifest.model_validate(
             {**manifest.model_dump(), "tasks": [manifest.tasks[0]] * 2}
         )
+
+
+def test_a_benchmark_panel_needs_the_manifest_model(tmp_path: Path) -> None:
+    manifest = _manifest(tmp_path)
+    with pytest.raises(ValueError, match="evaluates the manifest's model"):
+        EvalManifest.model_validate({**manifest.model_dump(), "model": None})

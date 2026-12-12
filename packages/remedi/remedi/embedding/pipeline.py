@@ -40,7 +40,7 @@ class EmbeddingFailedError(RuntimeError):
 
 
 def _reads_the_embeddings(
-    descriptor: DescriptorConfig, embedding: EmbeddingConfig, field_name: str
+    descriptor: DescriptorConfig | None, embedding: EmbeddingConfig, field_name: str
 ) -> PrecomputedEmbeddingsConfig:
     """``descriptor``, checked to read back what ``embedding`` writes.
 

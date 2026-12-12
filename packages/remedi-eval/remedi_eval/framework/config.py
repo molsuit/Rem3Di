@@ -1,6 +1,7 @@
-"""The eval manifest: one model, one output root, a list of tasks.
+"""The eval manifest: one output root, a list of tasks and, for a benchmark
+panel, the descriptor model it evaluates.
 
-A manifest is the single declarative yaml for one training run's evaluation. It
+A manifest is the single declarative yaml for one evaluation run. It
 binds the descriptor model, where artifacts go, the descriptor cache, and
 the tasks to run (an ``Annotated`` discriminated union on ``kind``). The runner
 (:func:`framework.runner.run_manifest`) executes the tasks fault-tolerantly.
@@ -29,9 +30,12 @@ TaskConfig = Annotated[BenchmarkPanelConfig, Field(discriminator="kind")]
 
 
 class EvalManifest(StrictModel):
-    """Full evaluation of one model: model x output root x tasks."""
+    """One evaluation run: output root x tasks, and the model a panel evaluates."""
 
-    model: DescriptorConfig
+    # The descriptor a ``benchmark_panel`` evaluates: required with one, and
+    # refused without (no other task reads it, so it would record a descriptor
+    # the run never used).
+    model: DescriptorConfig | None = None
     output_root: Path
     # Where computed descriptors (ECFP) are cached. Defaults to
     # ``output_root.parent / "descriptor_cache"`` so it is a sibling of the
@@ -44,24 +48,35 @@ class EvalManifest(StrictModel):
     keep_going: bool = True
 
     @model_validator(mode="after")
-    def _one_benchmark_panel(self) -> EvalManifest:
+    def _one_benchmark_panel_with_its_model(self) -> EvalManifest:
         """Every panel writes ``benchmark/results.csv`` under ``output_root``:
         a second panel would overwrite the first one's results. The model's
         name is part of its predictions' file names, beside the panel's
         baseline descriptors."""
-        panels = sum(isinstance(task, BenchmarkPanelConfig) for task in self.tasks)
-        if panels > 1:
+        panels = [task for task in self.tasks if isinstance(task, BenchmarkPanelConfig)]
+        if len(panels) > 1:
             raise ValueError(
-                f"the manifest has {panels} benchmark_panel tasks, which would "
+                f"the manifest has {len(panels)} benchmark_panel tasks, which would "
                 "overwrite each other's benchmark/results.csv; list every "
                 "dataset_id in one panel"
             )
+        if self.model is None:
+            if panels:
+                raise ValueError(
+                    "a benchmark_panel task evaluates the manifest's model; give one"
+                )
+            return self
+        if not panels:
+            raise ValueError(
+                "the manifest names a model, but only a benchmark_panel task "
+                "evaluates one; remove it"
+            )
         require_file_name_parts("descriptor names", [self.model.name])
-        for task in self.tasks:
+        for panel in panels:
             require_unique(
                 "descriptor names (the model and the baseline descriptors)",
                 [self.model.name]
-                + [descriptor.name for descriptor in task.baseline_descriptors],
+                + [descriptor.name for descriptor in panel.baseline_descriptors],
             )
         return self
 
