@@ -31,7 +31,7 @@ from typing import Annotated, Literal
 
 import numpy as np
 import pandas as pd
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import ConfigDict, Field, ValidationError, model_validator
 from rdkit import rdBase
 
 from remedi_data.chemistry.splits import (
@@ -42,6 +42,7 @@ from remedi_data.chemistry.stereo_groups import (
     has_or_stereo_group,
     unspecify_relative_stereo,
 )
+from remedi_data.config_models import StrictModel, require_unique
 from remedi_data.format import (
     DatasetSpec,
     EvalMetric,
@@ -60,7 +61,6 @@ from remedi_data.preparation.smiles import (
     PreparationError,
     PreparerSettings,
     SourceLabel,
-    check_unique,
     merge_source_rows,
     preparer_main,
     seeded_split_notice,
@@ -97,22 +97,22 @@ class PolarisPreparationError(PreparationError):
 # ------------------------------------------------------------- the catalog
 
 
-class ShippedTestFold(BaseModel):
+class ShippedTestFold(StrictModel):
     """The test fold is the dataset's own ``Set == test`` rows."""
 
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(frozen=True)
 
     kind: Literal["shipped"] = "shipped"
 
 
-class DeepchemScaffoldTestFold(BaseModel):
+class DeepchemScaffoldTestFold(StrictModel):
     """The test fold is the test part of the DeepChem scaffold split.
 
     Computed over the final bundle rows (after the filter and the merge, in
     first-occurrence order), so it is a pure function of the bundle's SMILES.
     """
 
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(frozen=True)
 
     kind: Literal["deepchem_scaffold"] = "deepchem_scaffold"
     train_fraction: float = Field(default=0.8, gt=0.0, lt=1.0)
@@ -130,10 +130,10 @@ TestFold = Annotated[
 ]
 
 
-class PolarisDataset(BaseModel):
+class PolarisDataset(StrictModel):
     """One bundle: which parquet, which labels, how it is split."""
 
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(frozen=True)
 
     dataset_id: str = Field(min_length=1)
     #: The parquet file name under the raw root; several bundles may share one.
@@ -146,8 +146,8 @@ class PolarisDataset(BaseModel):
 
     @model_validator(mode="after")
     def check_labels(self) -> PolarisDataset:
-        check_unique([label.name for label in self.labels], "label names")
-        check_unique([label.column for label in self.labels], "label source columns")
+        require_unique("label names", [label.name for label in self.labels])
+        require_unique("label source columns", [label.column for label in self.labels])
         # LabelColumn owns the transform / task type rule; build them once here
         # so a bad catalog fails at load time rather than mid-run.
         self.label_columns()
@@ -171,17 +171,17 @@ class PolarisDataset(BaseModel):
         )
 
 
-class PolarisDatasetCatalog(BaseModel):
+class PolarisDatasetCatalog(StrictModel):
     """``datasets.yaml``: every bundle this preparer knows, in run order."""
 
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(frozen=True)
 
     datasets: list[PolarisDataset] = Field(min_length=1)
 
     @model_validator(mode="after")
     def check_unique_dataset_ids(self) -> PolarisDatasetCatalog:
-        check_unique(
-            [dataset.dataset_id for dataset in self.datasets], "dataset_id values"
+        require_unique(
+            "dataset_id values", [dataset.dataset_id for dataset in self.datasets]
         )
         return self
 
@@ -213,10 +213,8 @@ class PolarisPreparerConfig(PreparerSettings):
 # ------------------------------------------------------------ source tables
 
 
-class PolarisSourceRecord(BaseModel):
+class PolarisSourceRecord(StrictModel):
     """``<dataset_id>.source.yaml`` as ``dump_polaris.py`` writes it."""
-
-    model_config = ConfigDict(extra="forbid")
 
     slug: str
     polaris_lib_version: str

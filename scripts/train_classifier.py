@@ -43,7 +43,6 @@ Run with:
 from __future__ import annotations
 
 import argparse
-import hashlib
 import logging
 from pathlib import Path
 
@@ -72,6 +71,7 @@ from remedi.training.data.training_dataset import (
 )
 from remedi.training.optimization import ParameterGroups, parameter_groups
 from remedi.training.telemetry import TrainingTelemetry
+from remedi_data.config_models import config_identity
 from remedi_data.format import structures_identity
 from remedi_data.logging_setup import setup_logging
 from remedi_data.yaml_io import read_model, write_model
@@ -89,11 +89,12 @@ from remedi_eval.benchmark.metrics import (
 )
 from remedi_eval.descriptors import producer_record
 from remedi_eval.predictions import (
-    INDEX_FILE_NAME,
+    BENCHMARK_DIRECTORY,
     PREDICTIONS_DIRECTORY,
     CellPredictions,
     PredictedFold,
     PredictionsMetadata,
+    panel_tables,
     read_predictions,
 )
 from remedi_eval.protocol import (
@@ -106,7 +107,6 @@ from remedi_eval.protocol import (
 logger = logging.getLogger("remedi.classifier")
 device = "cuda" if torch.cuda.is_available() else "cpu"
 
-RESULTS_FILE_NAME = Path("benchmark") / "results.csv"
 #: The learner fields of a predictions file written by this script.
 END_TO_END = "end_to_end"
 
@@ -170,10 +170,6 @@ def classification_metrics(
     }
 
 
-def _identity(config, exclude: set[str] | None = None) -> str:
-    return hashlib.sha256(config.model_dump_json(exclude=exclude).encode()).hexdigest()
-
-
 def predictions_metadata(
     benchmark: Benchmark,
     task: ClassificationTask,
@@ -191,12 +187,12 @@ def predictions_metadata(
         dataset_id=benchmark.dataset_id,
         structures_sha256=structures_identity(benchmark.path),
         descriptor_name=training_config.training_name,
-        descriptor_identity=_identity(architecture_config),
+        descriptor_identity=config_identity(architecture_config),
         learner_name=END_TO_END,
         learner_kind=END_TO_END,
         # Where a run writes does not change what it fits; nor do the other
         # split columns of the run.
-        learner_identity=_identity(
+        learner_identity=config_identity(
             training_config,
             exclude={
                 "output_base",
@@ -221,17 +217,11 @@ def write_run_tables(run_directory: Path, benchmark: Benchmark) -> pd.DataFrame:
     for path in sorted((run_directory / PREDICTIONS_DIRECTORY).glob("*.npz")):
         predictions = read_predictions(path)
         index_rows.append(predictions.index_row())
-        result_rows.extend(
-            row.model_dump() for row in score_predictions(predictions, benchmark)
-        )
-    pd.DataFrame(index_rows).to_csv(
-        run_directory / PREDICTIONS_DIRECTORY / INDEX_FILE_NAME, index=False
-    )
-    results = pd.DataFrame(result_rows)
-    results_path = run_directory / RESULTS_FILE_NAME
-    results_path.parent.mkdir(parents=True, exist_ok=True)
-    results.to_csv(results_path, index=False)
-    return results
+        result_rows.extend(score_predictions(predictions, benchmark))
+    results, index = panel_tables(result_rows, index_rows)
+    for table in (results, index):
+        table.serialize_to(run_directory)
+    return results.frame
 
 
 def write_multiclass_report(
@@ -247,12 +237,8 @@ def write_multiclass_report(
         task.class_count,
         task.class_names,
     )
-    directory = run_directory / RESULTS_FILE_NAME.parent / task.split_column
-    directory.mkdir(parents=True, exist_ok=True)
-    report.per_class.to_csv(directory / "per_class.csv", index=False)
-    confusion = pd.DataFrame(report.confusion_matrix, columns=report.class_names)
-    confusion.insert(0, "true_class", report.class_names)
-    confusion.to_csv(directory / "confusion_matrix.csv", index=False)
+    for table in report.tables(BENCHMARK_DIRECTORY / task.split_column):
+        table.serialize_to(run_directory)
 
 
 def train_split(

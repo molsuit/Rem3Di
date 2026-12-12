@@ -12,8 +12,9 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import Field
 
+from remedi_data.config_models import StrictModel
 from remedi_data.preparation.structures.pipeline import (
     StructurePreparationSettings,
     prepare_structures,
@@ -28,10 +29,8 @@ from remedi_data.runs.task_runner import (
 logger = logging.getLogger(__name__)
 
 
-class StructurePreparationConfig(BaseModel):
+class StructurePreparationConfig(StrictModel):
     """The yaml of one preparation run."""
-
-    model_config = ConfigDict(extra="forbid")
 
     output_root: Path
     #: Shards, indexes and the run's ``status.yaml``; safe to delete after a run.
@@ -44,10 +43,8 @@ class StructurePreparationConfig(BaseModel):
     keep_going: bool = True
 
 
-class PrepareStructuresTask(BaseModel):
+class PrepareStructuresTask(StrictModel):
     """Prepare one source; the summary is the task's artifact."""
-
-    model_config = ConfigDict(extra="forbid")
 
     kind: Literal["prepare_structures"] = "prepare_structures"
     source: StructureSource

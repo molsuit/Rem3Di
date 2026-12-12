@@ -10,6 +10,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field
 
+from remedi_data.config_models import StrictModel
 from remedi_data.runs.figure import FigureResult
 from remedi_data.runs.results import (
     ChemiscopeResult,
@@ -38,8 +39,8 @@ from remedi_eval.descriptor_analysis.traits import (
 from remedi_eval.projection import UmapConfig
 
 
-class _BaseAnalysisTask(BaseModel):
-    model_config = ConfigDict(arbitrary_types_allowed=True, extra="forbid")
+class _BaseAnalysisTask(StrictModel):
+    model_config = ConfigDict(arbitrary_types_allowed=True)
 
     @abstractmethod
     def run(self, ctx: DescriptorAnalysisContext) -> list[EvalResult]: ...
@@ -366,7 +367,7 @@ class ChemiscopeClusterTask(_ClusterTaskBase):
 
     kind: Literal["chemiscope_cluster"] = "chemiscope_cluster"
 
-    min_cluster_sizes: list[int] = [50, 200, 1000, 5000]
+    min_cluster_sizes: list[int] = Field(default_factory=lambda: [50, 200, 1000, 5000])
     default_color_mcs: int = 200
     file_name: str = "chemiscope_clusters.json.gz"
     component_label: str = "UMAP"
@@ -571,7 +572,7 @@ class ClusterGranularitySweepTask(_ClusterTaskBase):
 
     kind: Literal["cluster_granularity_sweep"] = "cluster_granularity_sweep"
 
-    min_cluster_sizes: list[int] = [25, 50, 100]
+    min_cluster_sizes: list[int] = Field(default_factory=lambda: [25, 50, 100])
     summary_file_name: str = "cluster_granularity_sweep.yaml"
 
     def run(self, ctx: DescriptorAnalysisContext) -> list[EvalResult]:
@@ -729,8 +730,8 @@ class DescriptorStructureBenchmarkTask(_ClusterTaskBase):
     kind: Literal["descriptor_structure_benchmark"] = "descriptor_structure_benchmark"
 
     canonical_min_cluster_size: int = 25
-    sweep_min_cluster_sizes: list[int] = [25, 50, 100]
-    chemistry_axes: list[str] = list(CHEMISTRY_TRAITS)
+    sweep_min_cluster_sizes: list[int] = Field(default_factory=lambda: [25, 50, 100])
+    chemistry_axes: list[str] = Field(default_factory=lambda: list(CHEMISTRY_TRAITS))
     pure_island_min_size: int = 50
     pure_island_min_purity: float = 0.9
     summary_file_name: str = "descriptor_structure_benchmark.yaml"

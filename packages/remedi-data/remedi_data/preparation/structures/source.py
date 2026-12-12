@@ -15,15 +15,16 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import Field, field_validator
 
 from remedi_data.chemistry.geometry import GeometryLimits
 from remedi_data.chemistry.smiles_filter import SmilesFilterConfig
+from remedi_data.config_models import StrictModel
 from remedi_data.format import EvaluationSpec, LabelColumn
 from remedi_data.preparation.structures.records import DroppedRecord, StructureRecord
 
 
-class StructureSourceBase(BaseModel):
+class StructureSourceBase(StrictModel):
     """Fields every source shares; subclasses add a ``kind`` literal and their raw paths.
 
     ``smiles_filter`` set means the dataset carries SMILES derived from each
@@ -31,8 +32,6 @@ class StructureSourceBase(BaseModel):
     not, and ids come from ``source_key``. Its ``neutralize`` and ``dedupe``
     must be off.
     """
-
-    model_config = ConfigDict(extra="forbid")
 
     dataset_id: str = Field(min_length=1)
     description: str = ""

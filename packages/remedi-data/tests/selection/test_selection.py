@@ -582,7 +582,7 @@ def test_a_batch_reports_every_failure_or_stops_at_the_first(
                     }
                 ]
             },
-            r"selection names repeat: \['twice'\]",
+            r"selection names \['twice'\] occur more than once",
             id="repeated-name",
         ),
     ],

@@ -12,11 +12,12 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import Field
 from rdkit import RDLogger
 
 from remedi_data.chemistry.fingerprints import morgan_fingerprints
 from remedi_data.chemistry.splits import murcko_scaffold
+from remedi_data.config_models import StrictModel
 from remedi_data.dataset import Dataset
 from remedi_data.dataset_analysis.analysis import (
     RDKIT_CHUNK_SIZE,
@@ -55,18 +56,14 @@ _CPU_PROGRESS_EVERY = 10_000
 # ---------- Pydantic summary models ----------
 
 
-class PerDatasetCounts(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class PerDatasetCounts(StrictModel):
     name: str
     role: str
     n_smiles_unique: int
     n_in_union: int
 
 
-class ClusterCompositionSummary(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class ClusterCompositionSummary(StrictModel):
     n_clusters: int
     n_singletons: int
     largest_cluster_size: int
@@ -101,9 +98,7 @@ class ClusterCompositionSummary(BaseModel):
     are independent of clustering, 1 = clusters perfectly predict labels."""
 
 
-class NnTanimotoPerDataset(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class NnTanimotoPerDataset(StrictModel):
     name: str
     n_queries: int
     distribution: DistributionStats
@@ -111,18 +106,14 @@ class NnTanimotoPerDataset(BaseModel):
     fraction_above_0p7: float
 
 
-class NnTanimotoSummary(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class NnTanimotoSummary(StrictModel):
     backend: str
     n_pretrain_reference: int
     seconds_total: float | None = None
     per_dataset: list[NnTanimotoPerDataset] = Field(default_factory=list)
 
 
-class ScaffoldOverlapPerDataset(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class ScaffoldOverlapPerDataset(StrictModel):
     name: str
     role: str
     n_molecules: int
@@ -130,9 +121,7 @@ class ScaffoldOverlapPerDataset(BaseModel):
     n_scaffolds_generic: int | None = None
 
 
-class ScaffoldOverlapSummary(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class ScaffoldOverlapSummary(StrictModel):
     per_dataset: list[ScaffoldOverlapPerDataset] = Field(default_factory=list)
     pairwise_jaccard_specific: dict[str, float] = Field(default_factory=dict)
     """Key is "<a>__<b>" with a<b lexicographically."""
@@ -143,10 +132,8 @@ class ScaffoldOverlapSummary(BaseModel):
     eval_generic_coverage_by_pretrain: dict[str, float] = Field(default_factory=dict)
 
 
-class DatasetComparisonSummary(BaseModel):
+class DatasetComparisonSummary(StrictModel):
     """Top-level summary serialized as a single yaml."""
-
-    model_config = ConfigDict(extra="forbid")
 
     datasets: list[PerDatasetCounts]
     bitbirch: BitBirchSummary

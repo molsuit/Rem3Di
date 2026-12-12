@@ -14,11 +14,13 @@ from __future__ import annotations
 from typing import Literal
 
 import numpy as np
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict, Field
+
+from remedi_data.config_models import StrictModel
 
 
-class UmapConfig(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
+class UmapConfig(StrictModel):
+    model_config = ConfigDict(frozen=True)
 
     kind: Literal["umap"] = "umap"
     n_components: int = Field(default=2, gt=0)

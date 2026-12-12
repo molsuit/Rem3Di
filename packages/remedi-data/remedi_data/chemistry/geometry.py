@@ -4,15 +4,15 @@ from __future__ import annotations
 
 import numpy as np
 from ase.data import atomic_numbers
-from pydantic import BaseModel, ConfigDict
 
 from remedi_data.chemistry.elements import (
     ElementSet,
     allowed_element_symbols,
 )
+from remedi_data.config_models import StrictModel
 
 
-class GeometryLimits(BaseModel):
+class GeometryLimits(StrictModel):
     """Size, element, hydrogen-coverage and atom-overlap limits for one structure.
 
     ``elements`` is a named :class:`ElementSet` preset or an explicit list of
@@ -22,8 +22,6 @@ class GeometryLimits(BaseModel):
     near-zero distance and emits NaN embeddings; ~0.5 A is safely below any
     real bond length.
     """
-
-    model_config = ConfigDict(extra="forbid")
 
     max_atoms: int | None = None
     elements: ElementSet | list[str] | None = None

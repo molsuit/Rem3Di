@@ -30,9 +30,10 @@ from pathlib import Path
 from typing import Any
 
 import pandas as pd
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import ConfigDict, Field, model_validator
 from rdkit import rdBase
 
+from remedi_data.config_models import StrictModel, require_unique
 from remedi_data.format import (
     METRICS_BY_TASK_TYPE,
     DatasetSpec,
@@ -50,7 +51,6 @@ from remedi_data.preparation.smiles import (
     BundleReport,
     PreparationError,
     PreparerSettings,
-    check_unique,
     merge_source_rows,
     preparer_main,
     smiles_bundle_spec,
@@ -89,10 +89,10 @@ class TdcPreparationError(PreparationError):
 # ------------------------------------------------------- the endpoint table
 
 
-class TdcEndpoint(BaseModel):
+class TdcEndpoint(StrictModel):
     """One ``admet_group`` benchmark and the names it takes in a bundle."""
 
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(frozen=True)
 
     #: The PyTDC benchmark name as the registry spells it; the bundle directory.
     dataset_id: str = Field(min_length=1)
@@ -101,19 +101,19 @@ class TdcEndpoint(BaseModel):
     property_description: str = Field(min_length=1)
 
 
-class TdcEndpointCatalog(BaseModel):
+class TdcEndpointCatalog(StrictModel):
     """``endpoints.yaml``: every endpoint this preparer knows, in run order."""
 
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(frozen=True)
 
     endpoints: list[TdcEndpoint] = Field(min_length=1)
 
     @model_validator(mode="after")
     def check_unique_names(self) -> TdcEndpointCatalog:
         for field_name in ("dataset_id", "label_name"):
-            check_unique(
-                [getattr(endpoint, field_name) for endpoint in self.endpoints],
+            require_unique(
                 f"{field_name} values",
+                [getattr(endpoint, field_name) for endpoint in self.endpoints],
             )
         return self
 

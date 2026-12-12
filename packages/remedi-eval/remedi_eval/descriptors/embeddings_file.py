@@ -32,8 +32,8 @@ from pathlib import Path
 from typing import Literal
 
 import numpy as np
-from pydantic import BaseModel, ConfigDict
 
+from remedi_data.config_models import StrictModel
 from remedi_data.dataset import Dataset
 from remedi_data.format import git_head_sha, sha256_of_file, structures_identity
 from remedi_data.yaml_io import read_model, write_model
@@ -47,20 +47,16 @@ class EmbeddingsFileError(ValueError):
     """An embeddings file pair that is incomplete, inconsistent or for other data."""
 
 
-class ProducerRecord(BaseModel):
+class ProducerRecord(StrictModel):
     """Which code wrote an embeddings file."""
-
-    model_config = ConfigDict(extra="forbid")
 
     package: str
     version: str
     git_sha: str | None = None
 
 
-class EmbeddingsMetadata(BaseModel):
+class EmbeddingsMetadata(StrictModel):
     """The sidecar yaml of one embeddings npz."""
-
-    model_config = ConfigDict(extra="forbid")
 
     format_version: Literal[1] = EMBEDDINGS_FORMAT_VERSION
     dataset_id: str

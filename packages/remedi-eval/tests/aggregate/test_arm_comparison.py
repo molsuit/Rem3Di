@@ -705,7 +705,10 @@ def test_an_arm_lacking_a_pinned_split_column_fails_only_that_dataset(
 
 @pytest.mark.parametrize(
     ("split_columns", "message"),
-    [([], "at least 1 item"), (["split__seed1", "split__seed1"], "repeat")],
+    [
+        ([], "at least 1 item"),
+        (["split__seed1", "split__seed1"], "occur more than once"),
+    ],
 )
 def test_pinned_split_columns_are_non_empty_and_unique(
     split_columns: list[str], message: str

@@ -7,18 +7,18 @@ import torch
 from e3nn.o3 import Irreps
 from pydantic import PrivateAttr
 
-from remedi.configuration.config_utils import StrictBaseModel
 from remedi.model.featurizer.export_format import (
     FeaturizerExport,
     read_featurizer_export,
 )
 from remedi.utils.model_utils import concatenate_irreps, irreps_from_text
+from remedi_data.config_models import StrictModel
 
 if TYPE_CHECKING:
     from remedi.model.featurizer import MaceFeaturizer
 
 
-class MaceConfig(StrictBaseModel):
+class MaceConfig(StrictModel):
     """The MACE model whose node features describe the atoms, and how to run it.
 
     `model_path` is an exported featurizer directory (`featurizer.yaml` and

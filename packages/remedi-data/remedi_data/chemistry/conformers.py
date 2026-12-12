@@ -25,16 +25,17 @@ from time import perf_counter
 from typing import Literal
 
 import numpy as np
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import Field
 from rdkit import Chem
 from rdkit.Chem import AllChem
 
+from remedi_data.config_models import StrictModel
 from remedi_data.parallel import default_workers
 
 logger = logging.getLogger(__name__)
 
 
-class ConformerEmbeddingConfig(BaseModel):
+class ConformerEmbeddingConfig(StrictModel):
     """The ETKDG + MMFF settings.
 
     The defaults are the validated production values: ``max_embed_attempts``
@@ -45,8 +46,6 @@ class ConformerEmbeddingConfig(BaseModel):
     Angstrom; RDKit's default 100.0 already includes every atom pair of a
     drug-sized molecule.
     """
-
-    model_config = ConfigDict(extra="forbid")
 
     n_conformers: int = Field(default=1, ge=1)
     max_embed_attempts: int = Field(default=200, ge=1)
@@ -78,10 +77,8 @@ _MMFF_OUTCOME_BY_RDKIT_FLAG: dict[int, MmffOutcome] = {
 }
 
 
-class ConformerTimingRecord(BaseModel):
+class ConformerTimingRecord(StrictModel):
     """Wall time and outcome of embedding one molecule."""
-
-    model_config = ConfigDict(extra="forbid")
 
     isomeric_smiles: str
     n_atoms: int

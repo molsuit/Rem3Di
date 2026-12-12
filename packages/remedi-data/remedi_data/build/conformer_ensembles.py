@@ -33,10 +33,11 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, Field
 
 from remedi_data.build.write import write_dataset
 from remedi_data.chemistry.geometry import GeometryLimits, frame_geometry_violations
+from remedi_data.config_models import StrictModel
 from remedi_data.dataset.dataset import Dataset
 from remedi_data.dataset.structures import Structures
 from remedi_data.format import (
@@ -67,10 +68,8 @@ _ROWS_PER_POOL_TASK = 200
 Frame = tuple[np.ndarray, np.ndarray]
 
 
-class ConformerEnsembleDatasetsConfig(BaseModel):
+class ConformerEnsembleDatasetsConfig(StrictModel):
     """One run: which source datasets get which conformers, written where."""
-
-    model_config = ConfigDict(extra="forbid")
 
     #: The directory of the source datasets, one sub-directory per dataset id.
     source_root: Path
@@ -86,10 +85,8 @@ class ConformerEnsembleDatasetsConfig(BaseModel):
     workers: int | None = Field(default=None, ge=1)
 
 
-class ConformerEnsembleReport(BaseModel):
+class ConformerEnsembleReport(StrictModel):
     """What one ensemble dataset holds and what was left out of it."""
-
-    model_config = ConfigDict(extra="forbid")
 
     dataset_id: str
     molecules: int

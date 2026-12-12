@@ -8,14 +8,13 @@ from collections.abc import Generator
 from contextlib import contextmanager
 
 import numpy as np
-from pydantic import BaseModel, ConfigDict
+
+from remedi_data.config_models import StrictModel
 
 log = logging.getLogger(__name__)
 
 
-class DistributionStats(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class DistributionStats(StrictModel):
     n: int
     mean: float | None = None
     std: float | None = None

@@ -19,8 +19,6 @@ training run.
 from __future__ import annotations
 
 import datetime
-import hashlib
-import json
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
@@ -36,8 +34,8 @@ from remedi.configuration.architecture_config import (
     GlobalAggregatorConfig,
     RelativeDistancePositionalEncodingConfig,
 )
-from remedi.configuration.config_utils import StrictBaseModel
 from remedi.model.featurizer.export_format import featurizer_identity
+from remedi_data.config_models import StrictModel, payload_identity
 from remedi_data.format import sha256_of_file
 from remedi_data.yaml_io import read_model, write_model
 
@@ -58,7 +56,7 @@ _FROZEN_PSEUDOSCALAR_TARGET_KEY = "frozen_pseudoscalar_target_config"
 _PSEUDOSCALAR_NORMALIZATION_KEY = "pseudoscalar_normalization_config"
 
 
-class DescriptorShape(StrictBaseModel):
+class DescriptorShape(StrictModel):
     """The descriptor of one molecule: ``tokens`` vectors of ``width`` channels,
     ``dimension`` numbers when flattened."""
 
@@ -67,7 +65,7 @@ class DescriptorShape(StrictBaseModel):
     dimension: int = Field(gt=0)
 
 
-class ExportedArchitecture(StrictBaseModel):
+class ExportedArchitecture(StrictModel):
     """The inference half of an architecture: what turns MACE features into the
     descriptor. No decoder, no device and no path."""
 
@@ -115,7 +113,7 @@ class ExportedArchitecture(StrictBaseModel):
         return EncoderOnlyArchitectureConfig.model_validate(data)
 
 
-class FeaturizerReference(StrictBaseModel):
+class FeaturizerReference(StrictModel):
     """The featurizer inside the model directory."""
 
     identity: str
@@ -123,7 +121,7 @@ class FeaturizerReference(StrictBaseModel):
     cutoff: float = Field(gt=0)
 
 
-class Provenance(StrictBaseModel):
+class Provenance(StrictModel):
     """Where a model came from. Not part of its identity."""
 
     training_run: str
@@ -132,7 +130,7 @@ class Provenance(StrictBaseModel):
     exported: datetime.date
 
 
-class ExportedModelSpec(StrictBaseModel):
+class ExportedModelSpec(StrictModel):
     """``model.yaml``."""
 
     format_version: Literal[1] = FORMAT_VERSION
@@ -166,7 +164,7 @@ def model_identity(
         "weights": weights_sha256,
         "featurizer": featurizer,
     }
-    return hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()
+    return payload_identity(content)
 
 
 def directory_identity(directory: Path, architecture: ExportedArchitecture) -> str:

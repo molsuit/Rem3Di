@@ -39,7 +39,7 @@ serialises it, under
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Literal
@@ -47,8 +47,9 @@ from typing import Literal
 import numpy as np
 import pandas as pd
 from joblib import Parallel, delayed, parallel_config
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, model_validator
 
+from remedi_data.config_models import require_unique
 from remedi_data.format import DatasetSpec, structures_identity
 from remedi_data.runs.results import (
     EvalResult,
@@ -77,7 +78,6 @@ from remedi_eval.benchmark.conformers import (
     strategy_identity,
 )
 from remedi_eval.benchmark.learners import Learner
-from remedi_eval.benchmark.metrics import MulticlassReport
 from remedi_eval.descriptors import (
     DescriptorConfig,
     DescriptorMatrix,
@@ -86,9 +86,9 @@ from remedi_eval.descriptors import (
 )
 from remedi_eval.framework.context import EvalContext
 from remedi_eval.predictions import (
-    INDEX_FILE_NAME,
-    PREDICTIONS_DIRECTORY,
+    BENCHMARK_DIRECTORY,
     CellPredictions,
+    panel_tables,
 )
 from remedi_eval.protocol import (
     Benchmark,
@@ -100,7 +100,6 @@ from remedi_eval.protocol import (
 
 logger = logging.getLogger(__name__)
 
-RESULTS_FILE_NAME = "results.csv"
 CONFORMER_STATISTICS_FILE_NAME = "conformer_statistics.csv"
 FAILURES_FILE_NAME = "failures.yaml"
 
@@ -148,34 +147,14 @@ class BenchmarkPanelConfig(BaseModel):
     # under ``eval_root``. An id with no dataset under ``eval_root`` is an error.
     dataset_ids: list[str] | None = None
 
-    @field_validator("split_columns")
-    @classmethod
-    def _split_columns_are_unique(cls, columns: list[str] | None) -> list[str] | None:
-        if columns is not None and len(set(columns)) != len(columns):
-            raise ValueError(f"split_columns {columns} repeat a column")
-        return columns
-
-    @field_validator("learners")
-    @classmethod
-    def _learner_names_are_unique(cls, learners: list[Learner]) -> list[Learner]:
-        names = [learner.name for learner in learners]
-        duplicates = sorted({name for name in names if names.count(name) > 1})
-        if duplicates:
-            raise ValueError(
-                f"learner names {duplicates} are used more than once; give each "
-                "learner config a distinct `name`"
-            )
-        return learners
-
     @model_validator(mode="after")
-    def _strategies_are_named_once_and_fitted(self) -> BenchmarkPanelConfig:
-        names = [strategy.name for strategy in self.conformer_strategies]
-        duplicates = sorted({name for name in names if names.count(name) > 1})
-        if duplicates:
-            raise ValueError(
-                f"conformer strategy names {duplicates} are used more than once; "
-                "give each strategy a distinct `name`"
-            )
+    def _names_are_unique_and_strategies_fitted(self) -> BenchmarkPanelConfig:
+        require_unique("split_columns", self.split_columns or [])
+        require_unique("learner names", [learner.name for learner in self.learners])
+        require_unique(
+            "conformer strategy names",
+            [strategy.name for strategy in self.conformer_strategies],
+        )
         unfitted = [
             strategy.name
             for strategy in self.conformer_strategies
@@ -275,7 +254,7 @@ class BenchmarkPanelConfig(BaseModel):
                     yield from record.add(rows, predictions)
                     yield from results
         if not record.rows:
-            yield record.table()
+            yield from record.tables()
 
     def _prepare_strategies(
         self, opened: _OpenedBenchmark, descriptor: DescriptorMatrix
@@ -409,11 +388,9 @@ class _PanelRecord:
     statistics: list[ConformerStatistics] = field(default_factory=list)
     failures: list[BenchmarkFailure] = field(default_factory=list)
 
-    def table(self) -> TableResult:
-        return TableResult(
-            file_name=Path("benchmark") / RESULTS_FILE_NAME,
-            frame=pd.DataFrame([row.model_dump() for row in self.rows]),
-        )
+    def tables(self) -> list[TableResult]:
+        """``results.csv`` and the predictions index of every cell so far."""
+        return panel_tables(self.rows, self.prediction_index)
 
     def add(
         self, rows: list[BenchmarkResultRow], predictions: CellPredictions
@@ -426,17 +403,13 @@ class _PanelRecord:
         self.rows.extend(rows)
         self.prediction_index.append(predictions.index_row())
         yield predictions.to_result()
-        yield self.table()
-        yield TableResult(
-            file_name=PREDICTIONS_DIRECTORY / INDEX_FILE_NAME,
-            frame=pd.DataFrame(self.prediction_index),
-        )
+        yield from self.tables()
 
     def add_statistics(self, statistics: list[ConformerStatistics]) -> TableResult:
         """``conformer_statistics.csv`` with one descriptor's strategies added."""
         self.statistics.extend(statistics)
         return TableResult(
-            file_name=Path("benchmark") / CONFORMER_STATISTICS_FILE_NAME,
+            file_name=BENCHMARK_DIRECTORY / CONFORMER_STATISTICS_FILE_NAME,
             frame=pd.DataFrame([row.model_dump() for row in self.statistics]),
         )
 
@@ -453,7 +426,7 @@ class _PanelRecord:
         )
         self.failures.append(failure)
         yield PydanticResult(
-            file_name=Path("benchmark") / FAILURES_FILE_NAME,
+            file_name=BENCHMARK_DIRECTORY / FAILURES_FILE_NAME,
             obj=_FailureBundle(failures=self.failures),
         )
         if not self.keep_going:
@@ -469,7 +442,7 @@ class _Cell:
     split: _ScoredSplit
 
 
-_CellOutcome = tuple[list[BenchmarkResultRow], CellPredictions, list[EvalResult]]
+_CellOutcome = tuple[list[BenchmarkResultRow], CellPredictions, Sequence[EvalResult]]
 
 
 @dataclass(frozen=True)
@@ -571,43 +544,10 @@ def _evaluate_one_cell(context: _CellContext, cell: _Cell) -> _CellOutcome:
     return (
         evaluation.rows,
         evaluation.predictions,
-        _multiclass_artifacts(
-            evaluation.report,
-            context.dataset_id,
-            context.descriptor_name,
-            strategy.name,
-            learner.name,
-            benchmark_cell.split_column,
+        evaluation.report.tables(
+            BENCHMARK_DIRECTORY
+            / context.dataset_id
+            / f"{context.descriptor_name}__{strategy.name}__{learner.name}"
+            / benchmark_cell.split_column
         ),
     )
-
-
-def _multiclass_artifacts(
-    report: MulticlassReport,
-    dataset_id: str,
-    descriptor_name: str,
-    strategy_name: str,
-    learner_name: str,
-    split_column: str,
-) -> list[EvalResult]:
-    """The two per-cell artifacts of a multiclass cell's report.
-
-    They land under
-    ``benchmark/<dataset_id>/<descriptor>__<strategy>__<learner name>/<split column>/`` so
-    one panel run can hold a report per cell without any of them colliding. The
-    confusion-matrix CSV carries a leading ``true_class`` column and one column
-    per predicted class.
-    """
-    out_rel = (
-        Path("benchmark")
-        / dataset_id
-        / f"{descriptor_name}__{strategy_name}__{learner_name}"
-        / split_column
-    )
-    names = report.class_names
-    confusion_frame = pd.DataFrame(report.confusion_matrix, columns=names)
-    confusion_frame.insert(0, "true_class", names)
-    return [
-        TableResult(file_name=out_rel / "per_class.csv", frame=report.per_class),
-        TableResult(file_name=out_rel / "confusion_matrix.csv", frame=confusion_frame),
-    ]

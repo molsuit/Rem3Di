@@ -6,8 +6,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import numpy as np
-from pydantic import BaseModel, ConfigDict
 
+from remedi_data.config_models import StrictModel
 from remedi_data.dataset import Dataset
 from remedi_eval.projection import UmapConfig
 
@@ -30,10 +30,8 @@ def _l2_normalize(x: np.ndarray, eps: float = 1e-12) -> np.ndarray:
     return x / (norms + eps)
 
 
-class DescriptorNormalizationConfig(BaseModel):
+class DescriptorNormalizationConfig(StrictModel):
     """Pre-projection normalization applied to descriptors."""
-
-    model_config = ConfigDict(extra="forbid")
 
     z_score: bool = True
     l2_normalize: bool = True

@@ -18,8 +18,9 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import Field
 
+from remedi_data.config_models import StrictModel
 from remedi_data.dataset import Dataset
 from remedi_data.format import read_spec
 from remedi_data.runs.task_runner import RunReport, run_and_record
@@ -34,10 +35,8 @@ from remedi_eval.projection import UmapConfig
 logger = logging.getLogger(__name__)
 
 
-class DescriptorAnalysisConfig(BaseModel):
+class DescriptorAnalysisConfig(StrictModel):
     """Intrinsic analyses of one descriptor over one dataset (capacity, clusters, ...)."""
-
-    model_config = ConfigDict(extra="forbid")
 
     descriptor: DescriptorConfig
     dataset_path: Path

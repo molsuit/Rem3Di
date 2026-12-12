@@ -29,24 +29,30 @@ The panel also keeps ``predictions/index.csv``, one row per file.
 
 from __future__ import annotations
 
-import hashlib
 import json
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 from typing import Any, Literal
 
 import numpy as np
+import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field
 
+from remedi_data.config_models import StrictModel, config_identity
 from remedi_data.format import structures_identity
-from remedi_data.runs.results import ArrayResult
+from remedi_data.runs.results import ArrayResult, TableResult
 from remedi_eval.descriptors.embeddings_file import ProducerRecord
 from remedi_eval.protocol import Benchmark, Partition
 
 PREDICTIONS_FORMAT_VERSION = 1
 PREDICTIONS_DIRECTORY = Path("predictions")
 INDEX_FILE_NAME = "index.csv"
+#: Where a run keeps its scores: ``results.csv``, one row per scored target of
+#: a cell, beside the panel's other tables.
+BENCHMARK_DIRECTORY = Path("benchmark")
+RESULTS_FILE_NAME = "results.csv"
 
 
 class PredictedFold(StrEnum):
@@ -58,10 +64,10 @@ class PredictionsError(ValueError):
     """A predictions file that is malformed or does not belong to the benchmark."""
 
 
-class PredictionsMetadata(BaseModel):
+class PredictionsMetadata(StrictModel):
     """What one predictions file was produced from."""
 
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(frozen=True)
 
     format_version: Literal[1] = PREDICTIONS_FORMAT_VERSION
     dataset_id: str
@@ -91,7 +97,7 @@ class PredictionsMetadata(BaseModel):
 
 def learner_identity(learner: BaseModel) -> str:
     """sha256 over a learner config: every parameter that changes its fit."""
-    return hashlib.sha256(learner.model_dump_json().encode()).hexdigest()
+    return config_identity(learner)
 
 
 @dataclass(frozen=True)
@@ -198,6 +204,23 @@ class CellPredictions:
         row["n_test"] = int(np.sum(self.fold == PredictedFold.test.value))
         row["file_name"] = str(self.file_name)
         return row
+
+
+def panel_tables(
+    rows: Sequence[BaseModel], index: Sequence[Mapping[str, Any]]
+) -> list[TableResult]:
+    """A run's ``results.csv`` (the result ``rows``) and ``predictions/index.csv``
+    (the ``index`` rows of its predictions files)."""
+    return [
+        TableResult(
+            file_name=BENCHMARK_DIRECTORY / RESULTS_FILE_NAME,
+            frame=pd.DataFrame([row.model_dump() for row in rows]),
+        ),
+        TableResult(
+            file_name=PREDICTIONS_DIRECTORY / INDEX_FILE_NAME,
+            frame=pd.DataFrame(list(index)),
+        ),
+    ]
 
 
 def read_predictions(path: Path) -> CellPredictions:

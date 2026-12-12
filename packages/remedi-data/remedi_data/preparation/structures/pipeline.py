@@ -16,7 +16,6 @@ in memory.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
 import multiprocessing
@@ -28,9 +27,10 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import Field
 
 from remedi_data.build.write import write_dataset
+from remedi_data.config_models import StrictModel, payload_identity
 from remedi_data.dataset.structures import Structures
 from remedi_data.format import (
     BundleCounts,
@@ -66,19 +66,15 @@ SHARD_DIRECTORY = "shards"
 RAW_HASHES_FILENAME = "raw_sha256.yaml"
 
 
-class StructurePreparationSettings(BaseModel):
+class StructurePreparationSettings(StrictModel):
     """How a source is processed; none of this changes which data is written."""
-
-    model_config = ConfigDict(extra="forbid")
 
     shard_size: int = Field(default=100_000, ge=1)
     workers: int = Field(default_factory=default_workers, ge=1)
 
 
-class ShardSummary(BaseModel):
+class ShardSummary(StrictModel):
     """``shards/<n>.yaml``: what one shard read, kept and dropped."""
-
-    model_config = ConfigDict(extra="forbid")
 
     index: int
     start: int
@@ -89,10 +85,8 @@ class ShardSummary(BaseModel):
     elapsed_seconds: float
 
 
-class PreparationPlan(BaseModel):
+class PreparationPlan(StrictModel):
     """``plan.yaml``: which source, raw files and shard size the shards here belong to."""
-
-    model_config = ConfigDict(extra="forbid")
 
     source_fingerprint: str
     #: file name -> sha256 of every raw file the shards were read from.
@@ -101,10 +95,8 @@ class PreparationPlan(BaseModel):
     record_count: int
 
 
-class PreparationSummary(BaseModel):
+class PreparationSummary(StrictModel):
     """The result of one source, as recorded in the run directory."""
-
-    model_config = ConfigDict(extra="forbid")
 
     dataset_id: str
     dataset_path: Path
@@ -134,7 +126,7 @@ def source_fingerprint(source: StructureSource) -> str:
         **source.model_dump(mode="json"),
     }
     document.pop("description", None)
-    return hashlib.sha256(json.dumps(document, sort_keys=True).encode()).hexdigest()
+    return payload_identity(document)
 
 
 def _shard_stem(work_directory: Path, index: int) -> Path:

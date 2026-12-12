@@ -12,12 +12,13 @@ import numpy as np
 import polars as pl
 from ase.data import chemical_symbols
 from ase.visualize.plot import plot_atoms
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict, Field
 from rdkit import Chem, RDLogger
 from rdkit.Chem import rdMolDescriptors as rdMD
 
 from remedi_data.chemistry.fingerprints import morgan_fingerprints
 from remedi_data.chemistry.splits import murcko_scaffold
+from remedi_data.config_models import StrictModel
 from remedi_data.dataset import Dataset, Structures
 from remedi_data.dataset_analysis.bitbirch import (
     BitBirchSummary,
@@ -77,10 +78,8 @@ log = logging.getLogger(__name__)
 RDLogger.DisableLog("rdApp.*")
 
 
-class _MolDescriptors(BaseModel):
+class _MolDescriptors(StrictModel):
     """RDKit-derived per-molecule descriptors."""
-
-    model_config = ConfigDict(extra="forbid")
 
     mw: float | None = None
     logp: float | None = None
@@ -129,19 +128,15 @@ def _compute_descriptors(smiles: str) -> _MolDescriptors:
 # ---------- Summary stats Pydantic results ----------
 
 
-class TargetColumnStats(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class TargetColumnStats(StrictModel):
     column_index: int
     name: str
     coverage: float
     distribution: DistributionStats
 
 
-class DatasetSummary(BaseModel):
+class DatasetSummary(StrictModel):
     """Top-level analysis summary serialized as a single yaml."""
-
-    model_config = ConfigDict(extra="forbid")
 
     n_structures: int
     n_molecules: int

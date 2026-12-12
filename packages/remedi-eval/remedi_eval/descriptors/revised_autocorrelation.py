@@ -36,16 +36,16 @@ The matrix is cached as an embeddings pair like every other descriptor
 
 from __future__ import annotations
 
-import hashlib
 from pathlib import Path
 from typing import Literal
 
 import numpy as np
 from ase import Atoms
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import Field
 
 from remedi_data.chemistry.bond_graph import BOND_RADIUS_SCALE, covalent_bond_graph
 from remedi_data.chemistry.elements import element_block
+from remedi_data.config_models import StrictModel, config_identity
 from remedi_data.dataset import Dataset
 from remedi_eval.descriptors.embeddings_file import ensure_embeddings, producer_record
 from remedi_eval.descriptors.matrix import DescriptorMatrix
@@ -225,10 +225,8 @@ def revised_autocorrelations(
     )
 
 
-class RevisedAutocorrelationConfig(BaseModel):
+class RevisedAutocorrelationConfig(StrictModel):
     """Revised autocorrelations of single-metal complexes as a descriptor."""
-
-    model_config = ConfigDict(extra="forbid")
 
     kind: Literal["revised_autocorrelation"] = "revised_autocorrelation"
     # The cache filename. Change it with ``depth`` or ``bond_radius_scale`` to
@@ -239,7 +237,7 @@ class RevisedAutocorrelationConfig(BaseModel):
 
     def identity(self) -> str:
         """sha256 over the config: every knob that changes the matrix."""
-        return hashlib.sha256(self.model_dump_json().encode()).hexdigest()
+        return config_identity(self)
 
     def column_names(self) -> list[str]:
         return column_names(self.depth)

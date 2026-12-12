@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -33,6 +34,7 @@ from sklearn.metrics import (
 )
 
 from remedi_data.format import EvalMetric
+from remedi_data.runs.results import TableResult
 
 
 def rmse(y_true: np.ndarray, y_pred: np.ndarray) -> float:
@@ -183,6 +185,19 @@ class MulticlassReport:
     per_class: pd.DataFrame
     confusion_matrix: np.ndarray
     class_names: list[str]
+
+    def tables(self, directory: Path) -> list[TableResult]:
+        """``per_class.csv`` and ``confusion_matrix.csv`` under ``directory``.
+
+        The confusion matrix carries a leading ``true_class`` column and one
+        column per predicted class.
+        """
+        confusion = pd.DataFrame(self.confusion_matrix, columns=self.class_names)
+        confusion.insert(0, "true_class", self.class_names)
+        return [
+            TableResult(file_name=directory / "per_class.csv", frame=self.per_class),
+            TableResult(file_name=directory / "confusion_matrix.csv", frame=confusion),
+        ]
 
 
 def class_display_names(

@@ -42,10 +42,11 @@ from remedi_data.runs.task_runner import MANIFEST_FILENAME
 from remedi_data.yaml_io import read_model, read_yaml, write_model
 from remedi_eval.benchmark.metrics import higher_is_better
 from remedi_eval.framework import EvalManifest
+from remedi_eval.predictions import BENCHMARK_DIRECTORY, RESULTS_FILE_NAME
 
 logger = logging.getLogger(__name__)
 
-RESULTS_PATH = Path("benchmark") / "results.csv"
+RESULTS_PATH = BENCHMARK_DIRECTORY / RESULTS_FILE_NAME
 ANALYSIS_DIRECTORY = Path("descriptor_analysis")
 #: Columns that identify one panel cell across models.
 CELL_COLUMNS = ["dataset_id", "target_col", "learner_name", "metric_name"]

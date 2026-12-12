@@ -6,12 +6,13 @@ import torch.nn as nn
 from e3nn.o3 import Irreps
 from pydantic import ConfigDict, Field, model_validator
 
-from remedi.configuration.config_utils import IrrepType, StrictBaseModel
+from remedi.configuration.config_utils import IrrepType
 from remedi.configuration.mace_config import MaceConfig
 from remedi.model.pooling import AttnPool, MeanPool, PMAAggregator
 from remedi.model.preprocessing.radial_basis_functions import GaussianBasisFunctions
 from remedi.training.data.sample import MoleculeCollator
 from remedi.utils.model_utils import concatenate_irreps, get_invariant_indices
+from remedi_data.config_models import StrictModel
 
 if TYPE_CHECKING:
     from remedi.model.preprocessing.atomic_descriptor_preprocessor import (
@@ -71,7 +72,7 @@ class ModelDimensions:
         return self.descriptor_sequence_length * self.descriptor_dimension
 
 
-class AttentionLayerConfig(StrictBaseModel):
+class AttentionLayerConfig(StrictModel):
     num_heads: int
     dim_feedforward: int
     dropout: float
@@ -80,7 +81,7 @@ class AttentionLayerConfig(StrictBaseModel):
     update_pair: bool = True
 
 
-class EncoderConfig(StrictBaseModel):
+class EncoderConfig(StrictModel):
     N_layers: int
     # Width of the atom stream; the atomic descriptors are projected to it.
     embedding_dimension: int = Field(gt=0)
@@ -94,7 +95,7 @@ class EncoderConfig(StrictBaseModel):
         return TransformerPairEncoder(self, global_aggregator, dimensions)
 
 
-class DecoderConfig(StrictBaseModel):
+class DecoderConfig(StrictModel):
     N_layers: int
     # Width of the decoder's atom stream (independent of the encoder's).
     embedding_dimension: int = Field(gt=0)
@@ -131,7 +132,7 @@ class DecoderConfig(StrictBaseModel):
         return TransformerPairDecoder(self, dimensions)
 
 
-class RegressionHeadConfig(StrictBaseModel):
+class RegressionHeadConfig(StrictModel):
     task_name: str
     activation: ActivationName = "silu"
     hidden_dimensions: list[int] = Field(default_factory=lambda: [256, 128])
@@ -158,7 +159,7 @@ class RegressionHeadConfig(StrictBaseModel):
         return self
 
 
-class PrecomputedInvariantNormalizationConfig(StrictBaseModel):
+class PrecomputedInvariantNormalizationConfig(StrictModel):
     """The only invariant normalisation: statistics estimated once before
     training (``ensure_invariant_statistics``) and saved with the checkpoint.
     They must not move, because they define the denoising target."""
@@ -175,7 +176,7 @@ class PrecomputedInvariantNormalizationConfig(StrictBaseModel):
         )
 
 
-class FrozenPseudoscalarTargetConfig(StrictBaseModel):
+class FrozenPseudoscalarTargetConfig(StrictModel):
     """Adds fixed pseudoscalars of the l=1 channels to the denoising target, so
     that the loss rewards a descriptor that keeps the handedness (see
     ``remedi.model.preprocessing.frozen_pseudoscalars``)."""
@@ -196,14 +197,14 @@ class FrozenPseudoscalarTargetConfig(StrictBaseModel):
         )
 
 
-class LayerNormPseudoscalarsConfig(StrictBaseModel):
+class LayerNormPseudoscalarsConfig(StrictModel):
     """A LayerNorm over each atom's learned pseudoscalars: every atom reaches
     the gate at unit size, whatever the size of its pseudoscalars."""
 
     kind: Literal["layer_norm"] = "layer_norm"
 
 
-class FixedScalePseudoscalarsConfig(StrictBaseModel):
+class FixedScalePseudoscalarsConfig(StrictModel):
     """A fixed per-channel scale of the learned pseudoscalars, estimated once
     before training: the size of an atom's pseudoscalars is kept (see
     ``FixedPseudoscalarScale``)."""
@@ -217,8 +218,8 @@ PseudoscalarNormalizationConfig = Annotated[
 ]
 
 
-class EmbeddingPreprocessConfig(StrictBaseModel):
-    model_config = ConfigDict(extra="forbid", arbitrary_types_allowed=True)
+class EmbeddingPreprocessConfig(StrictModel):
+    model_config = ConfigDict(arbitrary_types_allowed=True)
 
     # Irreps emitted by each MACE message-passing layer (product stack), in
     # order. Filled from the architecture's MaceConfig (and checked against it
@@ -380,7 +381,7 @@ class EmbeddingPreprocessConfig(StrictBaseModel):
         )
 
 
-class MeanAggregatorConfig(StrictBaseModel):
+class MeanAggregatorConfig(StrictModel):
     kind: Literal["mean"] = "mean"
 
     @property
@@ -396,7 +397,7 @@ class MeanAggregatorConfig(StrictBaseModel):
         return MeanPool(d_in=input_dim, d_out=output_dim, output_dropout=output_dropout)
 
 
-class AttentionAggregatorConfig(StrictBaseModel):
+class AttentionAggregatorConfig(StrictModel):
     """Multi-head attention pooling with one learned query per head.
 
     `head_dim` is the per-head key width (as for `PMAAggregatorConfig`); the
@@ -434,7 +435,7 @@ class AttentionAggregatorConfig(StrictBaseModel):
         )
 
 
-class PMAAggregatorConfig(StrictBaseModel):
+class PMAAggregatorConfig(StrictModel):
     """Set Transformer pooling-by-multihead-attention.
 
     `head_dim` is the per-head Q/K dim (PyTorch convention); the total Q/K
@@ -485,7 +486,7 @@ AggUnion = Annotated[
 ]
 
 
-class GlobalAggregatorConfig(StrictBaseModel):
+class GlobalAggregatorConfig(StrictModel):
     aggregator_config: AggUnion
     # Width of one descriptor token. None: the encoder width.
     output_dim: int | None = Field(default=None, gt=0)
@@ -506,7 +507,7 @@ class GlobalAggregatorConfig(StrictBaseModel):
         )
 
 
-class GaussianBasisConfig(StrictBaseModel):
+class GaussianBasisConfig(StrictModel):
     """The only radial basis of the pair geometry: Gaussians spaced over the
     cutoff. ``kind`` stays so the existing yamls keep validating."""
 
@@ -518,7 +519,7 @@ class GaussianBasisConfig(StrictBaseModel):
         return GaussianBasisFunctions(N_radial_basis_functions, distance_cutoff)
 
 
-class RelativeDistancePositionalEncodingConfig(StrictBaseModel):
+class RelativeDistancePositionalEncodingConfig(StrictModel):
     N_radial_basis_functions: int
     distance_cutoff: float
     d_projection: int
@@ -547,7 +548,7 @@ class EncoderDecoderBundle:
     decoder: nn.Module
 
 
-class _BaseArchitectureConfig(StrictBaseModel):
+class _BaseArchitectureConfig(StrictModel):
     # The MACE model the preprocessor runs on the atoms. Every model needs one;
     # None describes the encoder and the decoder alone (their widths and the
     # irreps come from `embedding_preprocess_config.mace_per_layer_irreps`), so

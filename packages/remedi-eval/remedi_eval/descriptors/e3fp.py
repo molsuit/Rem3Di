@@ -27,7 +27,6 @@ The matrix is cached as an embeddings pair like every other descriptor
 
 from __future__ import annotations
 
-import hashlib
 from pathlib import Path
 from typing import Literal
 
@@ -35,11 +34,12 @@ import numpy as np
 from ase import Atoms
 from e3fp.fingerprint.fprinter import Fingerprinter
 from joblib import Parallel, delayed
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import Field
 from rdkit import Chem, rdBase
 from rdkit.Geometry import Point3D
 
 from remedi_data.chemistry.bond_graph import BOND_RADIUS_SCALE, covalent_bond_graph
+from remedi_data.config_models import StrictModel, config_identity
 from remedi_data.dataset import Dataset
 from remedi_eval.descriptors.embeddings_file import ensure_embeddings, producer_record
 from remedi_eval.descriptors.matrix import DescriptorMatrix
@@ -112,10 +112,8 @@ def e3fp_fingerprint(
     return np.asarray(folded.to_vector(sparse=False), dtype=np.float32)
 
 
-class E3fpConfig(BaseModel):
+class E3fpConfig(StrictModel):
     """E3FP of each structure's geometry as a descriptor."""
-
-    model_config = ConfigDict(extra="forbid")
 
     kind: Literal["e3fp"] = "e3fp"
     # The cache filename. Change it with any other field to keep two variants
@@ -134,9 +132,7 @@ class E3fpConfig(BaseModel):
 
     def identity(self) -> str:
         """sha256 over every field that changes the matrix."""
-        return hashlib.sha256(
-            self.model_dump_json(exclude={"workers"}).encode()
-        ).hexdigest()
+        return config_identity(self, exclude={"workers"})
 
     def column_names(self) -> list[str]:
         return [f"e3fp_{position}" for position in range(self.bits)]

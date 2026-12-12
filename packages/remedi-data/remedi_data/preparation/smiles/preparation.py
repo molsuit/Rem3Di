@@ -17,9 +17,10 @@ from pathlib import Path
 from typing import Any
 
 import pandas as pd
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import ConfigDict, Field, model_validator
 
 from remedi_data.chemistry.smiles_filter import SmilesFilterConfig
+from remedi_data.config_models import StrictModel, require_unique
 from remedi_data.format.provenance import (
     BundleCounts,
     BundleProvenance,
@@ -54,20 +55,13 @@ class PreparationError(RuntimeError):
     """Raised when a source cannot be turned into a valid bundle."""
 
 
-def check_unique(values: Sequence[str], what: str) -> None:
-    """Raise ``ValueError`` naming the duplicates if ``values`` repeat (catalog checks)."""
-    duplicates = sorted({value for value in values if values.count(value) > 1})
-    if duplicates:
-        raise ValueError(f"duplicate {what} {duplicates}")
-
-
 # ---------------------------------------------------------------- settings
 
 
-class SourceLabel(BaseModel):
+class SourceLabel(StrictModel):
     """One label column of a bundle and the source column it is read from."""
 
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(frozen=True)
 
     #: The bundle label column.
     name: str = Field(min_length=1)
@@ -85,14 +79,12 @@ class SourceLabel(BaseModel):
         )
 
 
-class PreparerSettings(BaseModel):
+class PreparerSettings(StrictModel):
     """The knobs every SMILES preparer run has; each preparer subclasses it.
 
     A subclass gives ``raw_root`` and ``bundle_root`` their defaults and
     implements :meth:`dataset_ids` (its catalog, in run order).
     """
-
-    model_config = ConfigDict(extra="forbid")
 
     raw_root: Path
     #: Directory that receives one ``<dataset_id>/`` bundle per dataset.
@@ -113,7 +105,7 @@ class PreparerSettings(BaseModel):
 
     @model_validator(mode="after")
     def check_seeds_and_selection(self) -> PreparerSettings:
-        check_unique([str(seed) for seed in self.seeds], "seeds")
+        require_unique("seeds", [str(seed) for seed in self.seeds])
         known = self.dataset_ids()
         unknown = sorted(set(self.only) - set(known))
         if unknown:

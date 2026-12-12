@@ -17,8 +17,9 @@ from typing import Literal
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.figure import Figure
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import Field
 
+from remedi_data.config_models import StrictModel
 from remedi_data.dataset_analysis.config import (
     BitBirchConfig,
     BitBirchUmapConfig,
@@ -29,9 +30,7 @@ from remedi_data.dataset_analysis.statistics import DistributionStats
 log = logging.getLogger(__name__)
 
 
-class BitBirchUmapSummary(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class BitBirchUmapSummary(StrictModel):
     enabled: bool
     n_points: int = 0
     projection: FingerprintUmapConfig | None = None
@@ -40,9 +39,7 @@ class BitBirchUmapSummary(BaseModel):
     notes: str | None = None
 
 
-class BitBirchSummary(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class BitBirchSummary(StrictModel):
     enabled: bool
     n_input_smiles: int = 0
     n_fingerprints: int = 0

@@ -18,9 +18,10 @@ from pathlib import Path
 import numpy as np
 import polars as pl
 import torch
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import Field, model_validator
 
 from remedi_data.chemistry.fingerprints import morgan_fingerprints
+from remedi_data.config_models import StrictModel
 from remedi_data.format import read_table_polars
 from remedi_data.selection import (
     ClusterRecord,
@@ -34,10 +35,8 @@ from remedi_data.selection.config import NAME_PATTERN
 logger = logging.getLogger(__name__)
 
 
-class MoleculeClusteringConfig(BaseModel):
+class MoleculeClusteringConfig(StrictModel):
     """One clustering of one dataset."""
-
-    model_config = ConfigDict(extra="forbid")
 
     dataset: Path
     name: str = Field(pattern=NAME_PATTERN)
@@ -246,10 +245,8 @@ def cluster_molecules(config: MoleculeClusteringConfig) -> ClusterRecord:
     return record
 
 
-class MoleculeClusteringBatchConfig(BaseModel):
+class MoleculeClusteringBatchConfig(StrictModel):
     """The yaml of ``scripts/dataset_creation/cluster_molecules.py``."""
-
-    model_config = ConfigDict(extra="forbid")
 
     clusterings: list[MoleculeClusteringConfig] = Field(min_length=1)
     keep_going: bool = True

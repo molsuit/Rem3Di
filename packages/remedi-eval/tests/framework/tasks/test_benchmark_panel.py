@@ -242,7 +242,7 @@ def test_every_split_column_is_a_cell_with_its_own_seed(tmp_path: Path) -> None:
 
 
 def test_split_columns_must_not_repeat() -> None:
-    with pytest.raises(ValueError, match="repeat"):
+    with pytest.raises(ValueError, match="occur more than once"):
         BenchmarkPanelConfig(
             eval_root=Path("datasets"),
             learners=[LinearLearner()],

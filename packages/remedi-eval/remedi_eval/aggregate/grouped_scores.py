@@ -16,8 +16,9 @@ import numpy as np
 import pandas as pd
 from scipy.stats import spearmanr
 
-from remedi_data.format import read_table
+from remedi_data.format import EvalMetric, read_table
 from remedi_eval.benchmark.grouped_metrics import concordance_within, r2_within
+from remedi_eval.benchmark.metrics import metric_for
 from remedi_eval.predictions import (
     PREDICTIONS_DIRECTORY,
     PredictedFold,
@@ -30,13 +31,13 @@ CELL_COLUMNS = ["descriptor", "conformer_strategy", "learner", "split_family"]
 
 
 def _plain_scores(targets: np.ndarray, predictions: np.ndarray) -> dict[str, float]:
-    residual = float(np.sum((targets - predictions) ** 2))
-    total = float(np.sum((targets - targets.mean()) ** 2))
+    """R2 and RMSE as the panel scores them; Spearman is 0.0 for a constant
+    input, where :func:`remedi_eval.benchmark.metrics.spearman` gives NaN."""
     constant = np.ptp(predictions) == 0 or np.ptp(targets) == 0
     return {
-        "R2": 1.0 - residual / total if total > 0 else float("nan"),
+        "R2": metric_for(EvalMetric.r2)(targets, predictions),
         "Spearman": 0.0 if constant else float(spearmanr(targets, predictions)[0]),
-        "RMSE": float(np.sqrt(residual / len(targets))),
+        "RMSE": metric_for(EvalMetric.rmse)(targets, predictions),
     }
 
 

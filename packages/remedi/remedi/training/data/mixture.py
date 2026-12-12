@@ -36,7 +36,7 @@ from typing import Annotated, Any, Literal
 import numpy as np
 import polars as pl
 from ase.data import atomic_numbers as atomic_number_of_symbol
-from pydantic import BaseModel, ConfigDict, Discriminator, Field, Tag
+from pydantic import Discriminator, Field, Tag
 from torch.utils.data import ConcatDataset, Dataset, Subset
 
 from remedi.training.data.training_dataset import (
@@ -44,6 +44,7 @@ from remedi.training.data.training_dataset import (
     TrainingMoleculeDataset,
 )
 from remedi_data.chemistry.elements import D_BLOCK_ATOMIC_NUMBERS, MACE_OFF_ELEMENTS
+from remedi_data.config_models import StrictModel
 from remedi_data.dataset import StructureFile
 from remedi_data.dataset.structure_file import READ_CHUNK_STRUCTURES
 from remedi_data.format import (
@@ -83,10 +84,8 @@ class MixtureError(ValueError):
     """A mixture cannot be assembled from the data on disk."""
 
 
-class DatasetComponent(BaseModel):
+class DatasetComponent(StrictModel):
     """One dataset, all of it or one of its selections."""
-
-    model_config = ConfigDict(extra="forbid")
 
     kind: Literal["dataset"] = "dataset"
     dataset: Path
@@ -98,14 +97,12 @@ class DatasetComponent(BaseModel):
         return f"{self.dataset.name}{suffix}"
 
 
-class DatasetGroupComponent(BaseModel):
+class DatasetGroupComponent(StrictModel):
     """Every dataset under ``root`` (the benchmark pool), all their structures.
 
     Its datasets are taken in name order; with ``deduplicate_across_components``
     a molecule in several of them is kept in the first only.
     """
-
-    model_config = ConfigDict(extra="forbid")
 
     kind: Literal["dataset_group"]
     root: Path
@@ -128,20 +125,16 @@ MixtureComponent = Annotated[
 ]
 
 
-class MoleculeFractionValidation(BaseModel):
+class MoleculeFractionValidation(StrictModel):
     """A molecule is held out when its fixed random key is below ``fraction``."""
-
-    model_config = ConfigDict(extra="forbid")
 
     kind: Literal["molecule_fraction"] = "molecule_fraction"
     fraction: float = Field(gt=0.0, lt=1.0)
     seed: int = 0
 
 
-class PretrainingDataConfig(BaseModel):
+class PretrainingDataConfig(StrictModel):
     """The ``data`` block of a pretraining config."""
-
-    model_config = ConfigDict(extra="forbid")
 
     domain: Domain
     components: list[MixtureComponent] = Field(min_length=1)
@@ -151,10 +144,8 @@ class PretrainingDataConfig(BaseModel):
     )
 
 
-class PartRecord(BaseModel):
+class PartRecord(StrictModel):
     """What one dataset of a component contributes."""
-
-    model_config = ConfigDict(extra="forbid")
 
     dataset: Path
     dataset_id: str
@@ -172,17 +163,13 @@ class PartRecord(BaseModel):
     validation_molecules: int
 
 
-class ComponentRecord(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class ComponentRecord(StrictModel):
     name: str
     parts: list[PartRecord]
 
 
-class MixtureRecord(BaseModel):
+class MixtureRecord(StrictModel):
     """The realised mixture, written into the run directory."""
-
-    model_config = ConfigDict(extra="forbid")
 
     config: PretrainingDataConfig
     components: list[ComponentRecord]

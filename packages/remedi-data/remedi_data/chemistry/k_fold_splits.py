@@ -21,13 +21,15 @@ frozen in its table.
 from __future__ import annotations
 
 import numpy as np
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict, Field
+
+from remedi_data.config_models import StrictModel
 
 
-class KFoldSettings(BaseModel):
+class KFoldSettings(StrictModel):
     """How many folds and repeats, and how large the valid fold is."""
 
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(frozen=True)
 
     fold_count: int = Field(default=5, ge=2)
     repeats: int = Field(default=3, ge=1)

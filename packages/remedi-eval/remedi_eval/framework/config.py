@@ -11,8 +11,9 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import Field, model_validator
 
+from remedi_data.config_models import StrictModel
 from remedi_eval.descriptors import DescriptorConfig
 from remedi_eval.framework.tasks import BenchmarkPanelConfig
 
@@ -23,10 +24,8 @@ from remedi_eval.framework.tasks import BenchmarkPanelConfig
 TaskConfig = Annotated[BenchmarkPanelConfig, Field(discriminator="kind")]
 
 
-class EvalManifest(BaseModel):
+class EvalManifest(StrictModel):
     """Full evaluation of one model: model x output root x tasks."""
-
-    model_config = ConfigDict(extra="forbid")
 
     model: DescriptorConfig
     output_root: Path

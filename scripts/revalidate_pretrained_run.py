@@ -30,7 +30,7 @@ from typing import Any
 
 import torch
 import yaml
-from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError
+from pydantic import TypeAdapter, ValidationError
 from torch import nn
 
 from remedi.configuration.architecture_config import ArchitectureConfig
@@ -44,6 +44,7 @@ from remedi.training.data.mixture import MixtureRecord, resolve_mixture
 from remedi.training.data.training_dataset import atoms_getitem
 from remedi.training.training_state import TRAINING_STATE_FILENAME
 from remedi.training.validation import ComponentValidation, run_validation
+from remedi_data.config_models import StrictModel
 from remedi_data.yaml_io import read_model, write_model
 
 logger = logging.getLogger("revalidate")
@@ -60,10 +61,8 @@ RETIRED_ARCHITECTURE_KEYS: tuple[tuple[str, ...], ...] = (
 MODULE_NAMES = ("encoder", "decoder", "atomic_preprocessor", "geometric_preprocessor")
 
 
-class ComponentReport(BaseModel):
+class ComponentReport(StrictModel):
     """One component's recomputed numbers, for the result file."""
-
-    model_config = ConfigDict(extra="forbid")
 
     denoising_loss: float
     atom_weighted_denoising_loss: float
@@ -84,10 +83,8 @@ class ComponentReport(BaseModel):
         )
 
 
-class RunReport(BaseModel):
+class RunReport(StrictModel):
     """Everything this script recomputed for one run."""
-
-    model_config = ConfigDict(extra="forbid")
 
     run_directory: Path
     completed_epochs: int
@@ -103,9 +100,7 @@ class RunReport(BaseModel):
     """Molecules in each component's validation split, from the mixture record."""
 
 
-class RevalidationReport(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class RevalidationReport(StrictModel):
     runs: list[RunReport]
 
 
@@ -155,10 +150,8 @@ def read_architecture(directory: Path) -> ArchitectureConfig:
         return TypeAdapter(ArchitectureConfig).validate_python(values)
 
 
-class NoiseAdapter(BaseModel):
+class NoiseAdapter(StrictModel):
     """Validates a bare ``noise`` block against the discriminated union."""
-
-    model_config = ConfigDict(extra="forbid")
 
     noise: NoiseLevelConfig
 

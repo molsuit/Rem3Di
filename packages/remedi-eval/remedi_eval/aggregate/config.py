@@ -10,7 +10,9 @@ from __future__ import annotations
 from enum import StrEnum
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import Field, model_validator
+
+from remedi_data.config_models import StrictModel, require_unique
 
 
 class ResamplingUnit(StrEnum):
@@ -26,10 +28,8 @@ class ResamplingUnit(StrEnum):
     scaffold = "scaffold"
 
 
-class BootstrapConfig(BaseModel):
+class BootstrapConfig(StrictModel):
     """How replicates of a test fold are drawn and summarised."""
-
-    model_config = ConfigDict(extra="forbid")
 
     n_resamples: int = Field(2000, ge=100)
     random_seed: int = 0
@@ -49,7 +49,7 @@ class BootstrapConfig(BaseModel):
         return self.resampling_units.get(dataset_id, self.default_resampling_unit)
 
 
-class ArmConfig(BaseModel):
+class ArmConfig(StrictModel):
     """One arm to compare.
 
     An arm may be spread over several of the comparison's runs (an array job
@@ -57,8 +57,6 @@ class ArmConfig(BaseModel):
     it is needed only to resolve a genuine duplicate, two predictions files for
     one split column of one dataset in different runs.
     """
-
-    model_config = ConfigDict(extra="forbid")
 
     descriptor_name: str
     learner_name: str
@@ -80,10 +78,8 @@ class ArmConfig(BaseModel):
         return " + ".join(parts)
 
 
-class ComparisonConfig(BaseModel):
+class ComparisonConfig(StrictModel):
     """Which runs, arms and datasets to compare, and where to write the result."""
-
-    model_config = ConfigDict(extra="forbid")
 
     #: Panel output roots, each holding ``predictions/index.csv``.
     run_roots: list[Path] = Field(min_length=1)
@@ -113,24 +109,7 @@ class ComparisonConfig(BaseModel):
     keep_going: bool = True
 
     @model_validator(mode="after")
-    def _arm_labels_are_unique(self) -> ComparisonConfig:
-        if self.arms is not None:
-            labels = [arm.display_label for arm in self.arms]
-            repeated = sorted({label for label in labels if labels.count(label) > 1})
-            if repeated:
-                raise ValueError(f"arm labels {repeated} repeat; give each a label")
-        return self
-
-    @model_validator(mode="after")
-    def _split_columns_are_unique(self) -> ComparisonConfig:
-        if self.split_columns is not None:
-            repeated = sorted(
-                {
-                    column
-                    for column in self.split_columns
-                    if self.split_columns.count(column) > 1
-                }
-            )
-            if repeated:
-                raise ValueError(f"split_columns {repeated} repeat")
+    def _arm_labels_and_split_columns_are_unique(self) -> ComparisonConfig:
+        require_unique("arm labels", [arm.display_label for arm in self.arms or []])
+        require_unique("split_columns", self.split_columns or [])
         return self

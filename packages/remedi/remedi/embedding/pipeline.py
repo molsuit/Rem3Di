@@ -16,10 +16,11 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import model_validator
 
 from remedi.embedding.configs import EmbeddingConfig
 from remedi.embedding.writer import EmbeddingReport, embed_datasets
+from remedi_data.config_models import StrictModel
 from remedi_data.runs.task_runner import RunReport
 from remedi_data.yaml_io import write_model
 from remedi_eval.descriptor_analysis import (
@@ -73,11 +74,9 @@ def _embed_into(
     return report
 
 
-class EmbedAndEvaluateConfig(BaseModel):
+class EmbedAndEvaluateConfig(StrictModel):
     """A descriptor (an exported Rem3Di model, or its mean-pooled MACE baseline)
     plus the manifest that evaluates its embeddings."""
-
-    model_config = ConfigDict(extra="forbid")
 
     embedding: EmbeddingConfig
     manifest: EvalManifest
@@ -126,14 +125,12 @@ def embed_and_evaluate(
     return embedding_report, run_manifest(config.manifest)
 
 
-class EmbedAndAnalyseConfig(BaseModel):
+class EmbedAndAnalyseConfig(StrictModel):
     """A descriptor-space analysis, with the embedding that writes its descriptor.
 
     Without ``embedding`` the analysis runs on a descriptor that needs no model
     (ECFP, embeddings written before).
     """
-
-    model_config = ConfigDict(extra="forbid")
 
     embedding: EmbeddingConfig | None = None
     analysis: DescriptorAnalysisConfig

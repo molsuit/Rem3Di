@@ -7,8 +7,9 @@ from typing import Annotated, Any, Literal, cast
 
 import numpy as np
 from matplotlib.lines import Line2D
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict, Field
 
+from remedi_data.config_models import StrictModel
 from remedi_data.format import read_spec, read_table
 from remedi_eval.descriptor_analysis.context import (
     DescriptorAnalysisContext,
@@ -41,8 +42,8 @@ def _metal_center_atomic_numbers(ctx: DescriptorAnalysisContext) -> list[int]:
     return cast("list[int]", atomic_numbers)
 
 
-class _BaseColorProvider(BaseModel):
-    model_config = ConfigDict(arbitrary_types_allowed=True, extra="forbid")
+class _BaseColorProvider(StrictModel):
+    model_config = ConfigDict(arbitrary_types_allowed=True)
 
     label: str | None = None
     """Optional override for the plot title suffix; defaults to a per-provider value."""

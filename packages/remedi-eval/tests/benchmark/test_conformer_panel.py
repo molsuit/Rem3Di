@@ -409,7 +409,7 @@ def test_a_strategy_no_learner_can_fit_is_a_config_error(tmp_path: Path) -> None
             learners=[LightGBMLearner()],
             conformer_strategies=[SingleConformer(), PredictionMean()],
         )
-    with pytest.raises(ValueError, match="used more than once"):
+    with pytest.raises(ValueError, match="occur more than once"):
         BenchmarkPanelConfig(
             eval_root=tmp_path,
             learners=[LinearLearner()],

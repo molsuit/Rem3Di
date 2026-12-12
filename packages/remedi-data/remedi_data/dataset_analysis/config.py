@@ -6,7 +6,9 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 import numpy as np
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import ConfigDict, Field, model_validator
+
+from remedi_data.config_models import StrictModel
 
 #: How the UMAP sample is drawn: ``uniform`` over all fingerprints (the
 #: dataset comparison's default, so the origin plot shows the datasets in
@@ -16,10 +18,10 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 UmapSampling = Literal["uniform", "largest_clusters_first"]
 
 
-class FingerprintUmapConfig(BaseModel):
+class FingerprintUmapConfig(StrictModel):
     """The two-dimensional UMAP of the unpacked fingerprint bits (it is plotted)."""
 
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(frozen=True)
 
     n_neighbors: int = Field(default=50, ge=2)
     min_dist: float = Field(default=0.1, ge=0.0, le=1.0)
@@ -44,10 +46,8 @@ class FingerprintUmapConfig(BaseModel):
         return f"2D {self.metric} UMAP"
 
 
-class BitBirchUmapConfig(BaseModel):
+class BitBirchUmapConfig(StrictModel):
     """UMAP projection of BitBIRCH fingerprints, colored by cluster id."""
-
-    model_config = ConfigDict(extra="forbid")
 
     enabled: bool = True
     sample_size: int | None = 200_000
@@ -61,7 +61,7 @@ class BitBirchUmapConfig(BaseModel):
     matplotlib scatter of the dataset comparison)."""
 
 
-class BitBirchConfig(BaseModel):
+class BitBirchConfig(StrictModel):
     """BitBIRCH clustering configuration.
 
     The fingerprint is the Morgan fingerprint of
@@ -69,8 +69,6 @@ class BitBirchConfig(BaseModel):
     2 is ECFP4); it is also the one the dataset comparison scores
     nearest-neighbour Tanimoto on, with either backend.
     """
-
-    model_config = ConfigDict(extra="forbid")
 
     enabled: bool = True
     radius: int = Field(2, ge=0)
@@ -92,13 +90,11 @@ class BitBirchConfig(BaseModel):
     umap: BitBirchUmapConfig = Field(default_factory=BitBirchUmapConfig)
 
 
-class MoleculeDatasetAnalysisConfig(BaseModel):
+class MoleculeDatasetAnalysisConfig(StrictModel):
     """Knobs for `MoleculeDatasetAnalysis`.
 
     Defaults are tuned for datasets up to ~10M structures on a single workstation.
     """
-
-    model_config = ConfigDict(extra="forbid")
 
     rdkit_subsample: int | None = 200_000
     """Subsample size for expensive per-molecule RDKit operations.
@@ -125,10 +121,8 @@ class MoleculeDatasetAnalysisConfig(BaseModel):
     )
 
 
-class DatasetEntry(BaseModel):
+class DatasetEntry(StrictModel):
     """One named on-disk dataset, tagged by role for the comparison."""
-
-    model_config = ConfigDict(extra="forbid")
 
     name: str
     """Human-readable id used in plots and the contingency table."""
@@ -151,22 +145,18 @@ class DatasetEntry(BaseModel):
     None = use all unique SMILES."""
 
 
-class CpuNnTanimotoBackend(BaseModel):
+class CpuNnTanimotoBackend(StrictModel):
     """bblean's packed Tanimoto kernel, one query at a time against the reference."""
-
-    model_config = ConfigDict(extra="forbid")
 
     kind: Literal["cpu"] = "cpu"
 
 
-class NvmolkitNnTanimotoBackend(BaseModel):
+class NvmolkitNnTanimotoBackend(StrictModel):
     """``nvmolkit.similarity.crossTanimotoSimilarity`` on the GPU.
 
     Requires nvMolKit and a CUDA PyTorch, and a ``bitbirch.fingerprint_size``
     that is a multiple of 32 (nvMolKit takes 32-bit words).
     """
-
-    model_config = ConfigDict(extra="forbid")
 
     kind: Literal["nvmolkit"] = "nvmolkit"
     chunk_size: int = Field(2048, ge=1)
@@ -179,39 +169,33 @@ NnTanimotoBackend = Annotated[
 ]
 
 
-class NnTanimotoConfig(BaseModel):
+class NnTanimotoConfig(StrictModel):
     """Eval -> pretrain nearest-neighbor Tanimoto search.
 
     Both backends score the ``bitbirch`` fingerprint (kind and size), so the
     numbers do not depend on the backend.
     """
 
-    model_config = ConfigDict(extra="forbid")
-
     enabled: bool = True
     backend: NnTanimotoBackend = Field(default_factory=CpuNnTanimotoBackend)
 
 
-class ScaffoldOverlapConfig(BaseModel):
+class ScaffoldOverlapConfig(StrictModel):
     """Bemis-Murcko scaffold set overlap configuration.
 
     Runs on the comparison's ``rdkit_n_workers`` processes.
     """
-
-    model_config = ConfigDict(extra="forbid")
 
     enabled: bool = True
     include_generic: bool = True
     """Also compute the framework-only (atom-types stripped) scaffold."""
 
 
-class DatasetComparisonConfig(BaseModel):
+class DatasetComparisonConfig(StrictModel):
     """Top-level config for ``DatasetComparison``.
 
     Mirrors the BitBIRCH-side knobs in ``MoleculeDatasetAnalysisConfig`` so a
     user can reuse the same fingerprint settings."""
-
-    model_config = ConfigDict(extra="forbid")
 
     output_dir: Path
     datasets: list[DatasetEntry] = Field(min_length=2)
