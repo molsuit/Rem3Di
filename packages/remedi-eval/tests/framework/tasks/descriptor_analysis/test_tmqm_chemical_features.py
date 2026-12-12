@@ -23,7 +23,6 @@ from remedi_eval.framework.tasks.descriptor_analysis.analysis_tasks import (
     DescriptorStructureBenchmarkTask,
     HDBSCANClusterTask,
     _fingerprint_cluster,
-    _suggest_label,
     compute_hdbscan_labels,
 )
 from remedi_eval.framework.tasks.descriptor_analysis.context import (
@@ -145,58 +144,36 @@ def _mef(**kw) -> MetalEnvironmentFeatures:
     return MetalEnvironmentFeatures(**base)
 
 
-@pytest.mark.parametrize(
-    ("kw", "expected"),
-    [
-        ({"is_carborane": True, "n_B": 10}, "carborane / borane-cage"),
-        (
-            {
-                "is_sandwich": True,
-                "n_pi_groups": 2,
-                "hapticity_max": 5,
-                "donor_set": "C10",
-            },
-            "sandwich (bis-π)",
-        ),
-        (
-            {"donor_set": "P4", "coordination_number": 4},
-            "phosphine / P-donor [P4 100%]",
-        ),
-        ({"donor_set": "O6"}, "oxygen-donor [O6 100%]"),
-        ({"donor_set": "N6"}, "N-donor octahedral (diimine?) [N6 100%]"),
-    ],
-)
-def test_suggest_label_rules(kw, expected):
-    members = [_mef(**kw) for _ in range(4)]
-    fp = _fingerprint_cluster(0, members, top_k=5)
-    assert fp.suggested_label == expected
-    # Pure cluster ⇒ modal fraction 1.0 and zero donor-set entropy.
-    if fp.modal_donor_set:
-        assert fp.modal_donor_set_frac == 1.0
-        assert fp.donor_set_entropy_bits == 0.0
-    assert (
-        _suggest_label(
-            fp.modal_donor_set,
-            fp.modal_donor_set_frac,
-            members[0].coordination_number,
-            fp.frac_sandwich,
-            fp.frac_carborane,
-            fp.mean_hapticity_max,
-        )
-        == expected
-    )
+def test_trait_reference_describes_a_group_by_what_it_shares_beyond_the_dataset():
+    from remedi_eval.framework.tasks.descriptor_analysis.traits import TraitReference
+
+    oxygen = [_mef(donor_set="O6", donor_counts={"O": 6}) for _ in range(4)]
+    phosphine = [
+        _mef(donor_set="P4", donor_counts={"P": 4}, n_donor_P=4, coordination_number=4)
+        for _ in range(4)
+    ]
+    reference = TraitReference(oxygen + phosphine)
+    described = {item.name: item for item in reference.enriched([4, 5, 6, 7])}
+    assert described["donor_set"].value == "P4"
+    assert described["donor_set"].share == 1.0
+    assert described["donor_set"].lift == 2.0
+    assert described["phosphine"].describe() == "phosphine (100%, 2x)"
+    # Every complex is iron: shared by the group, but not more than by the dataset.
+    assert "metal_element" not in described
+    # Half oxygen, half phosphine: nothing is shared by 80 % of the group.
+    assert reference.enriched([0, 1, 4, 5]) == []
+    with pytest.raises(ValueError, match="empty group"):
+        reference.enriched([])
 
 
-def test_mixed_cluster_is_not_mislabeled():
-    # Heterogeneous donor sets ⇒ no dominant motif ⇒ flagged as a mixture,
-    # not collapsed to the most-frequent element (the old bug).
+def test_fingerprint_keeps_the_donor_set_statistics():
     members = (
         [_mef(donor_set="O6")] * 2
         + [_mef(donor_set="P4")] * 2
         + [_mef(donor_set="N4")] * 2
     )
-    fp = _fingerprint_cluster(0, members, top_k=5)
-    assert fp.suggested_label.startswith("mixed (")
+    fp = _fingerprint_cluster(0, members, top_k=5, suggested_label="mixed")
+    assert fp.suggested_label == "mixed"
     assert fp.modal_donor_set_frac < 0.5
     assert fp.donor_set_entropy_bits > 1.0
 
@@ -292,8 +269,8 @@ def test_cluster_fingerprint_task_outputs_labels(monkeypatch):
     assert report.mean_donor_set_purity == 1.0
     assert report.mean_donor_set_entropy_bits == 0.0
     by_id = {c.cluster_id: c for c in report.clusters}
-    assert by_id[0].suggested_label.startswith("oxygen-donor [O6")
-    assert by_id[1].suggested_label.startswith("phosphine / P-donor [P4")
+    assert "dominant_donor_element=O (100%, 2x)" in by_id[0].suggested_label
+    assert "dominant_donor_element=P (100%, 2x)" in by_id[1].suggested_label
 
 
 def test_granularity_sweep_recommends_highest_purity(monkeypatch):
@@ -416,6 +393,59 @@ def test_tetrahedral_phosphine_geometry():
     assert f.geometry_class == "tetrahedral"
     assert f.n_donor_P == 4
     assert f.n_carbonyl == 0
+
+
+def _complex(
+    metal_number: int, donor_number: int, directions: list[list[float]]
+) -> Atoms:
+    """A metal at the origin with one donor 2.0 Angstrom along each direction."""
+    unit = np.asarray(directions, dtype=float)
+    unit /= np.linalg.norm(unit, axis=1, keepdims=True)
+    return Atoms(
+        numbers=[metal_number] + [donor_number] * len(unit),
+        positions=np.vstack([[0.0, 0.0, 0.0], 2.0 * unit]),
+    )
+
+
+@pytest.mark.parametrize(
+    ("directions", "expected"),
+    [
+        ([[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0]], "square_planar"),
+        ([[1, 1, 1], [1, -1, -1], [-1, 1, -1], [-1, -1, 1]], "tetrahedral"),
+        # Seesaw: two axial donors and two equatorial ones 120 degrees apart.
+        ([[0, 0, 1], [0, 0, -1], [1, 0, 0], [-0.5, 0.866, 0]], "distorted_4"),
+        ([[1, 0, 0], [-1, 0, 0], [0, 1, 0]], "T-shape"),
+        ([[1, 0, 0], [-0.5, 0.866, 0], [-0.5, -0.866, 0]], "trigonal_planar"),
+        (
+            [[1, 0, -0.7], [-0.5, 0.866, -0.7], [-0.5, -0.866, -0.7]],
+            "trigonal_pyramidal",
+        ),
+    ],
+)
+def test_geometry_classes_with_equal_mean_angles_are_told_apart(directions, expected):
+    """A square plane and a T average 120 degrees, like a tetrahedron and a trigonal plane."""
+    (features,) = compute_metal_environment_features([_complex(46, 7, directions)])
+    assert features.geometry_class == expected
+
+
+def test_long_bonds_stay_in_the_coordination_sphere_next_to_a_short_one():
+    """A hydride at 1.6 Angstrom must not hide the phosphines and chlorides at 2.3-2.4."""
+    atoms = Atoms(
+        numbers=[77, 1, 15, 15, 17, 17, 6],
+        positions=[
+            [0, 0, 0],
+            [1.6, 0, 0],
+            [0, 2.3, 0],
+            [0, -2.3, 0],
+            [0, 0, 2.4],
+            [0, 0, -2.4],
+            [-3.4, 0, 0],  # too far to be bonded
+        ],
+    )
+    (features,) = compute_metal_environment_features([atoms])
+    assert features.coordination_number == 5
+    assert features.donor_set == "Cl2H1P2"
+    assert features.n_donor_H == 1
 
 
 def _hexacarbonyl_metal(metal_z: int = 24) -> Atoms:
@@ -652,3 +682,67 @@ def test_chemiscope_projection_uses_the_structures_argument():
     (result,) = ChemiscopeProjectionTask().run(_make_ctx(mols))
     assert isinstance(result, ChemiscopeResult)
     assert len(result.data["structures"]) == 2
+
+
+def test_ligands_are_the_pieces_left_without_the_metal():
+    """Cr(CO)6 is six monodentate CO ligands on a group 6 metal."""
+    from remedi_eval.framework.tasks.descriptor_analysis.traits import (
+        MOTIFS,
+        TRAITS,
+        ligand_identity,
+        trait_values,
+    )
+
+    chromium, tungsten = compute_metal_environment_features(
+        [_hexacarbonyl_metal(24), _hexacarbonyl_metal(74)]
+    )
+    assert chromium.ligand_formulas == ["CO"] * 6
+    assert chromium.ligand_denticities == [1] * 6
+    values = trait_values([chromium, tungsten])
+    assert set(values) == set(TRAITS)
+    assert values["denticity_pattern"] == ["1-1-1-1-1-1"] * 2
+    assert values["periodic_group"] == ["group 6", "group 6"]
+    assert values["metal_element"] == ["Cr", "W"]
+    assert values["total_charge"] == ["+0", "+0"]
+    assert ligand_identity(chromium) == ligand_identity(tungsten)
+    assert MOTIFS["carbonyl"].present(chromium)
+    assert not MOTIFS["phosphine"].present(chromium)
+    with pytest.raises(KeyError, match="unknown traits"):
+        trait_values([chromium], ["no_such_trait"])
+
+
+def test_bipyridine_like_chelate_is_a_diimine_and_a_diamine_is_not():
+    """N=C-C=N with three-coordinate carbons, against N-CH2-CH2-N."""
+    from remedi_eval.framework.tasks.descriptor_analysis.traits import MOTIFS
+
+    def chelate(hydrogens_per_carbon: int) -> Atoms:
+        numbers = [28, 7, 7, 6, 6, 17, 17]
+        positions = [
+            [0.0, 0.0, 0.0],
+            [1.3, 1.4, 0.0],
+            [-1.3, 1.4, 0.0],
+            [0.72, 2.6, 0.0],
+            [-0.72, 2.6, 0.0],
+            [1.55, -1.55, 0.0],
+            [-1.55, -1.55, 0.0],
+        ]
+        for carbon in (3, 4):
+            x, y, _ = positions[carbon]
+            if hydrogens_per_carbon == 1:
+                offsets = [[0.5 if x > 0 else -0.5, 0.95, 0.0]]
+            else:
+                offsets = [
+                    [0.3 if x > 0 else -0.3, 0.6, 0.85],
+                    [0.3 if x > 0 else -0.3, 0.6, -0.85],
+                ]
+            for offset in offsets:
+                numbers.append(1)
+                positions.append([x + offset[0], y + offset[1], offset[2]])
+        return Atoms(numbers=numbers, positions=positions)
+
+    diimine, diamine = compute_metal_environment_features([chelate(1), chelate(2)])
+    assert diimine.geometry_class == "square_planar"
+    assert diimine.has_diimine_chelate
+    assert MOTIFS["diimine_square_planar"].present(diimine)
+    assert not diamine.has_diimine_chelate
+    assert diimine.ligand_denticities[0] == 2

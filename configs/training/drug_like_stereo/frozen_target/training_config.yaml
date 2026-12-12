@@ -1,0 +1,58 @@
+# Stereo experiment 22, arm B (frozen target): arm A plus fixed pseudoscalars of the vector
+# channels in the denoising target.
+# Data and every training setting are those of drug_like_ensembles (the baseline
+# arm, run 2-2026_12_05_19_49_51-weight_05): the retrieval ensembles hold up to
+# four stereoisomers per molecule. Only the architecture config differs.
+# Snapshot, then submit from the develop worktree:
+#   uv run python scripts/submit_job.py configs/training/drug_like_stereo/frozen_target/training_config.yaml --no-submit
+#   sbatch --chdir=$PWD --job-name=pretrain_stereo_frozen_target --time=<limit> scripts/pretrain.slurm <snapshot>
+compile:
+  dynamo_cache_size_limit: 16
+  enabled: true
+  pad_multiple: 1
+dataloader:
+  batch_sampling:
+    kind: bucket_batch
+    max_atoms_per_batch: 5250
+    max_batch_size: null
+  num_workers: 12
+  persistent_workers: true
+  pin_memory: true
+  prefetch_factor: 4
+data:
+  domain: drug_like
+  components:
+  - dataset: /dais/fs/scratch/wedigs/remedi/pretraining/pcqm4mv2
+    selection: diverse_1m
+  - dataset: /dais/fs/scratch/wedigs/remedi/pretraining/geom_drugs
+    selection: top1
+  - dataset: /dais/fs/scratch/wedigs/remedi/pretraining/retrieval_ensembles_valid
+    selection: weight_05
+  validation:
+    kind: molecule_fraction
+    fraction: 0.02
+    seed: 0
+  deduplicate_across_components: nonisomeric_smiles
+epochs: 15
+learning_rate: 0.0003
+learning_rate_schedule:
+  kind: warm_up_cosine
+  warm_up_fraction: 0.05
+  final_learning_rate_fraction: 0.01
+max_grad_norm: 1.0
+model_config_path: /dais/u/wedigs/descriptors/Rem3Di/configs/training/drug_like_stereo/frozen_target/architecture_config.yaml
+noise:
+  kind: log_normal
+  median: 2.0
+  log_standard_deviation: 1.2
+normalization_batches: 200
+output_base: /dais/fs/scratch/wedigs/remedi/training_runs/drug_like_stereo
+run_group: drug_like_stereo
+training_name: frozen_target
+training_directory: null
+# No WANDB_API_KEY on DAIS yet (no .env); losses go to training_losses.yaml.
+wandb_active: false
+weight_decay: 0.001
+probe:
+  enabled: true
+  every_n_steps: 500

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import math
-import re
 from abc import abstractmethod
 from collections import Counter
 from pathlib import Path
@@ -30,6 +29,12 @@ from remedi_eval.framework.tasks.descriptor_analysis.context import (
 )
 from remedi_eval.framework.tasks.descriptor_analysis.optional_dependencies import (
     missing_extra_error,
+)
+from remedi_eval.framework.tasks.descriptor_analysis.traits import (
+    CHEMISTRY_TRAITS,
+    TRAITS,
+    TraitReference,
+    trait_values,
 )
 from remedi_eval.projection import ProjectionConfig, UmapConfig
 from remedi_eval.results import FigureResult
@@ -661,19 +666,23 @@ class ChemiscopeClusterTask(_ClusterTaskBase):
 
 
 class ClusterChemicalFingerprintTask(_ClusterTaskBase):
-    """Per-cluster chemical summary that proposes a human label.
+    """Per-cluster chemical summary with a label from the trait library.
 
     Aggregates the metal-environment features within each HDBSCAN cluster
-    (modal donor set, dominant metal block, CN, π / carborane fractions) and
-    applies a rule heuristic to suggest a chemist-readable label
-    (oxygen-donor, phosphine, sandwich, N-donor octahedral, carborane, …).
-    Use it to triage which clusters to open in the chemiscope viewer.
+    (modal donor set, dominant metal block, CN, π / carborane fractions). The
+    ``suggested_label`` lists the traits and motifs of ``traits.py`` that most of
+    the cluster shares and that are rarer in the dataset, most enriched first
+    (:meth:`TraitReference.enriched`); the HDBSCAN noise is described the same way.
     """
 
     kind: Literal["cluster_chemical_fingerprint"] = "cluster_chemical_fingerprint"
 
     min_cluster_size: int = 200
     top_k: int = 5
+    minimum_share: float = Field(default=0.8, gt=0.0, le=1.0)
+    """A trait or motif labels a cluster when at least this share of it has it ..."""
+    minimum_lift: float = Field(default=2.0, gt=0.0)
+    """... and that share is at least this many times its share of the dataset."""
     summary_file_name: str = "cluster_chemical_fingerprint.yaml"
 
     def run(self, ctx: DescriptorAnalysisContext) -> list[EvalResult]:
@@ -684,14 +693,26 @@ class ClusterChemicalFingerprintTask(_ClusterTaskBase):
             np.unique(labels).tolist(),
             key=lambda cid: (cid == -1, -int(np.sum(labels == cid))),
         )
-        fingerprints = [
-            _fingerprint_cluster(
-                int(cid),
-                [feats[i] for i in np.flatnonzero(labels == cid).tolist()],
-                self.top_k,
+        reference = ctx.cache.get("trait_reference")
+        if reference is None:
+            reference = TraitReference(feats)
+            ctx.cache["trait_reference"] = reference
+        reference = cast("TraitReference", reference)
+        fingerprints = []
+        for cid in order:
+            members = np.flatnonzero(labels == cid)
+            enriched = reference.enriched(
+                members, self.minimum_share, self.minimum_lift
             )
-            for cid in order
-        ]
+            fingerprints.append(
+                _fingerprint_cluster(
+                    int(cid),
+                    [feats[i] for i in members.tolist()],
+                    self.top_k,
+                    "; ".join(item.describe() for item in enriched[: self.top_k])
+                    or MIXED_CLUSTER_LABEL,
+                )
+            )
 
         mean_purity, mean_entropy, n_clusters, _ = _purity_for_labels(labels, feats)
         report = _ClusterFingerprintReport(
@@ -794,8 +815,8 @@ class ClusterAxisAnalysisTask(_ClusterTaskBase):
         )
 
         rows: list[_ClusterAxisRow] = []
-        axis_size_purity: dict[str, float] = {a: 0.0 for a in _AXES}
-        axis_wins: dict[str, int] = dict.fromkeys(_AXES, 0)
+        axis_size_purity: dict[str, float] = dict.fromkeys(TRAITS, 0.0)
+        axis_wins: dict[str, int] = dict.fromkeys(TRAITS, 0)
         total_size = 0
 
         for cid in cluster_ids:
@@ -805,8 +826,8 @@ class ClusterAxisAnalysisTask(_ClusterTaskBase):
 
             per_axis_purity: dict[str, float] = {}
             per_axis_modal: dict[str, str] = {}
-            for axis_name, extractor in _AXES.items():
-                modal, frac = _axis_modal_purity(members, extractor)
+            for axis_name in TRAITS:
+                modal, frac = _axis_modal_purity(members, axis_name)
                 per_axis_purity[axis_name] = frac
                 per_axis_modal[axis_name] = modal
                 axis_size_purity[axis_name] += size * frac
@@ -835,7 +856,7 @@ class ClusterAxisAnalysisTask(_ClusterTaskBase):
                     ),
                     n_clusters_won=axis_wins[name],
                 )
-                for name in _AXES
+                for name in TRAITS
             ),
             key=lambda s: -s.weighted_mean_purity,
         )
@@ -882,12 +903,7 @@ class DescriptorStructureBenchmarkTask(_ClusterTaskBase):
 
     canonical_min_cluster_size: int = 25
     sweep_min_cluster_sizes: list[int] = [25, 50, 100]
-    chemistry_axes: list[str] = [
-        "donor_set",
-        "ligand_motif",
-        "geometry_class",
-        "dominant_donor_element",
-    ]
+    chemistry_axes: list[str] = list(CHEMISTRY_TRAITS)
     pure_island_min_size: int = 50
     pure_island_min_purity: float = 0.9
     summary_file_name: str = "descriptor_structure_benchmark.yaml"
@@ -898,9 +914,7 @@ class DescriptorStructureBenchmarkTask(_ClusterTaskBase):
         feats = ctx.metal_environment_features
         # Per-axis category vector covering every structure (axis values are
         # constant in the descriptor, so we compute them once and reuse).
-        axis_values = {
-            name: [extractor(f) for f in feats] for name, extractor in _AXES.items()
-        }
+        axis_values = trait_values(feats)
 
         mcs_values = sorted(
             {*self.sweep_min_cluster_sizes, self.canonical_min_cluster_size}
@@ -954,7 +968,7 @@ class DescriptorStructureBenchmarkTask(_ClusterTaskBase):
 
         # Pure-island tally at the canonical mcs: clusters big enough and pure
         # enough on at least one axis to be a recognisable chemical family.
-        islands_by_axis: dict[str, int] = dict.fromkeys(_AXES, 0)
+        islands_by_axis: dict[str, int] = dict.fromkeys(TRAITS, 0)
         total_islands = 0
         for cid in np.unique(canonical_labels[canonical_labels >= 0]).tolist():
             members = [
@@ -964,8 +978,8 @@ class DescriptorStructureBenchmarkTask(_ClusterTaskBase):
                 continue
             best_axis: str | None = None
             best_purity = 0.0
-            for axis_name, extractor in _AXES.items():
-                _, frac = _axis_modal_purity(members, extractor)
+            for axis_name in TRAITS:
+                _, frac = _axis_modal_purity(members, axis_name)
                 if frac > best_purity:
                     best_purity = frac
                     best_axis = axis_name
@@ -1002,6 +1016,10 @@ class DescriptorStructureBenchmarkTask(_ClusterTaskBase):
         ]
 
 
+#: The label of a cluster no trait or motif describes at the task's thresholds.
+MIXED_CLUSTER_LABEL = "mixed"
+
+
 DescriptorAnalysisTask = Annotated[
     CapacityDiagnosticTask
     | DescriptorDistributionTask
@@ -1021,72 +1039,15 @@ DescriptorAnalysisTask = Annotated[
 # Bump this when the protocol (axes, mcs, normalization, …) changes so that
 # old scorecards aren't silently compared against new ones.
 # 2.0: AMI over the non-noise points only (1.0 counted the noise as a cluster).
-_BENCHMARK_PROTOCOL_VERSION = "2.0"
+# 3.0: first coordination sphere from covalent radii (2.0: relative to the nearest
+#      neighbour); four- and three-coordinate geometry classes from the largest angles.
+# 3.1: three more traits scored (periodic_group, total_charge, denticity_pattern);
+#      the headline (chemistry_axes) is unchanged.
+_BENCHMARK_PROTOCOL_VERSION = "3.1"
 
 
-def _dominant_donor_element(feat: Any) -> str:
-    counts = {k: v for k, v in feat.donor_counts.items() if k != "C"}
-    if not counts:
-        return "C" if feat.donor_counts.get("C", 0) > 0 else "unresolved"
-    return max(counts, key=counts.__getitem__)
-
-
-def _ligand_motif(feat: Any) -> str:
-    """Coarse single-token ligand-family label per structure.
-
-    Rules are evaluated in order; the first match wins. The ordering is
-    deliberate: the more *specific* / structural motifs (carborane cage,
-    sandwich/Cp/arene) outrank the simpler donor-element heuristics so a
-    sandwich complex with halide co-ligands is still labeled "sandwich".
-    """
-    rules = (
-        (feat.is_carborane, "carborane"),
-        (feat.is_sandwich, "sandwich"),
-        (feat.hapticity_max == 6, "arene-like"),
-        (feat.hapticity_max == 5, "Cp-like"),
-        (feat.n_carbonyl >= 3, "carbonyl-rich"),
-        (feat.n_donor_H >= 1, "hydride-bearing"),
-        (feat.n_donor_halogen >= 2, "halide-rich"),
-        (feat.n_donor_P >= 2, "phosphine-rich"),
-        (feat.n_chelate_rings >= 2, "chelate-multidentate"),
-        (feat.n_chelate_rings == 1, "chelate-bidentate"),
-    )
-    for predicate, label in rules:
-        if predicate:
-            return label
-    return "other"
-
-
-def _size_band(feat: Any) -> str:
-    n = feat.n_atoms
-    if n < 25:
-        return "small"
-    if n < 60:
-        return "medium"
-    return "large"
-
-
-def _cn_bucket(feat: Any) -> str:
-    return f"CN{feat.coordination_number}" if feat.coordination_number >= 0 else "?"
-
-
-# Candidate chemical axes the cluster partition might be explaining. Ordered so
-# the per-cluster best-axis tie-breaking falls back on the simplest description
-# (coarser categories first).
-_AXES: dict[str, Any] = {
-    "metal_block": lambda f: f.metal_block,
-    "size_band": _size_band,
-    "ligand_motif": _ligand_motif,
-    "geometry_class": lambda f: f.geometry_class,
-    "coordination_number": _cn_bucket,
-    "dominant_donor_element": _dominant_donor_element,
-    "metal_element": lambda f: f.metal_symbol,
-    "donor_set": lambda f: f.donor_set or "unresolved",
-}
-
-
-def _axis_modal_purity(members: list[Any], extractor: Any) -> tuple[str, float]:
-    values = [extractor(m) for m in members]
+def _axis_modal_purity(members: list[Any], trait_name: str) -> tuple[str, float]:
+    values = [TRAITS[trait_name].value(m) for m in members]
     counter = Counter(values)
     modal, n = counter.most_common(1)[0]
     return str(modal), n / len(values)
@@ -1094,13 +1055,6 @@ def _axis_modal_purity(members: list[Any], extractor: Any) -> tuple[str, float]:
 
 def _top_counts(items: list[Any], k: int) -> dict[str, int]:
     return {str(key): int(c) for key, c in Counter(items).most_common(k)}
-
-
-_DONOR_TOKEN = re.compile(r"([A-Z][a-z]?)(\d+)")
-
-
-def _parse_donor_set(label: str) -> dict[str, int]:
-    return {el: int(n) for el, n in _DONOR_TOKEN.findall(label)}
 
 
 def _modal_purity_entropy(members: list[Any]) -> tuple[str, float, float]:
@@ -1145,7 +1099,7 @@ def _purity_for_labels(
 
 
 def _fingerprint_cluster(
-    cluster_id: int, members: list[Any], top_k: int
+    cluster_id: int, members: list[Any], top_k: int, suggested_label: str
 ) -> _ClusterFingerprint:
     size = len(members)
     resolved_cn = [m.coordination_number for m in members if m.coordination_number >= 0]
@@ -1160,14 +1114,7 @@ def _fingerprint_cluster(
     return _ClusterFingerprint(
         cluster_id=cluster_id,
         size=size,
-        suggested_label=_suggest_label(
-            modal_set,
-            modal_frac,
-            int(modal_cn),
-            frac_sandwich,
-            frac_carborane,
-            mean_hapticity,
-        ),
+        suggested_label=suggested_label,
         modal_donor_set=modal_set,
         modal_donor_set_frac=modal_frac,
         donor_set_entropy_bits=donor_entropy,
@@ -1186,51 +1133,6 @@ def _fingerprint_cluster(
         mean_n_N=float(np.mean([m.n_N for m in members])) if size else 0.0,
         mean_n_B=float(np.mean([m.n_B for m in members])) if size else 0.0,
     )
-
-
-_DONOR_LABELS = {
-    "P": "phosphine / P-donor",
-    "O": "oxygen-donor",
-    "S": "thiolate / S-donor",
-    "F": "halide",
-    "Cl": "halide",
-    "Br": "halide",
-    "I": "halide",
-}
-
-# A cluster only gets a chemical label if a strict majority of its members
-# share one donor signature; otherwise it is reported as a mixture rather than
-# mislabeled from the most-frequent element (the old summed-counts bug).
-_PURE_LABEL_MIN_FRAC = 0.50
-
-
-def _suggest_label(
-    modal_set: str,
-    modal_frac: float,
-    modal_cn: int,
-    frac_sandwich: float,
-    frac_carborane: float,
-    mean_hapticity: float,
-) -> str:
-    if frac_carborane >= 0.5:
-        return "carborane / borane-cage"
-    if frac_sandwich >= 0.5:
-        return "sandwich (bis-π)"
-    if mean_hapticity >= 4.5:
-        return "η5/η6 (Cp / arene)"
-    if not modal_set or modal_frac < _PURE_LABEL_MIN_FRAC:
-        return f"mixed (modal {modal_set or 'unresolved'} {modal_frac:.0%})"
-    non_c = _parse_donor_set(modal_set)
-    non_c.pop("C", None)
-    if not non_c:
-        base = "sigma-carbon / carbonyl-like"
-    else:
-        dominant = max(non_c, key=non_c.__getitem__)
-        if dominant == "N":
-            base = "N-donor octahedral (diimine?)" if modal_cn == 6 else "N-donor"
-        else:
-            base = _DONOR_LABELS.get(dominant, f"{dominant}-donor")
-    return f"{base} [{modal_set} {modal_frac:.0%}]"
 
 
 class _ClusterFingerprint(BaseModel):

@@ -260,6 +260,10 @@ class PretrainingConfig(TrainingRunConfig):
 
     data: PretrainingDataConfig
     noise: NoiseLevelConfig = LogNormalNoiseLevelConfig()
+    # Weight of one frozen pseudoscalar target channel in the denoising loss,
+    # relative to one invariant channel. Only matters for an architecture with
+    # a frozen_pseudoscalar_target_config.
+    pseudoscalar_loss_weight: float = Field(default=1.0, gt=0.0)
     probe: ProbeConfig = ProbeConfig()
 
 

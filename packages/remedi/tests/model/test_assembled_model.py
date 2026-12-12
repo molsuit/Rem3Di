@@ -191,6 +191,37 @@ def test_mirror_image_flips_the_chiral_embedding(model):
     )
 
 
+def test_mirror_image_negates_the_frozen_pseudoscalar_target(mace_off_medium):
+    """On real MACE features: the frozen target is non-zero for a stereocentre,
+    negated for the enantiomer and (numerically) absent in a planar molecule."""
+    data = _architecture(mace_off_medium, dtype="float64").model_dump(mode="json")
+    data["embedding_preprocess_config"]["frozen_pseudoscalar_target_config"] = {
+        "kind": "frozen_triple_product",
+        "dimension": 16,
+    }
+    built = _build_with_statistics(
+        EncoderOnlyArchitectureConfig.model_validate(data)
+    ).eval()
+    collate = built.preprocessor.molecule_collator()
+
+    def target(sample: Sample) -> torch.Tensor:
+        with torch.no_grad():
+            pseudoscalars = built.preprocessor(collate([sample])).frozen_pseudoscalars
+        assert pseudoscalars is not None
+        return pseudoscalars[0]
+
+    positions = CHIRAL_MOLECULE.get_positions()
+    mirrored = positions * np.array([1.0, 1.0, -1.0])
+    original = target(_sample(CHIRAL_MOLECULE))
+    assert original.shape == (5, 16)
+    assert original.abs().max() > 1e-2
+    torch.testing.assert_close(
+        target(_sample(CHIRAL_MOLECULE, mirrored)), -original, atol=1e-5, rtol=1e-4
+    )
+    planar = target(_sample(molecule("C6H6")))
+    assert planar.abs().max() < 1e-4 * original.abs().max()
+
+
 def _chiral_embedding_in(atomic_preprocessor, features, padding_mask, dtype):
     """The chiral embedding with the whole chiral path (normalisation, RMS norm,
     tensor products, LayerNorm, gate, projection) in ``dtype``."""

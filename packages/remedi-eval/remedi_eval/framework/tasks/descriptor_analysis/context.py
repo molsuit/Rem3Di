@@ -115,7 +115,7 @@ class DescriptorAnalysisContext:
 
     @cached_property
     def metal_environment_features(self) -> list[MetalEnvironmentFeatures]:
-        """Per-structure metal-environment chemistry (one pymatgen pass)."""
+        """Per-structure metal-environment chemistry (one pass)."""
         from remedi_eval.framework.tasks.descriptor_analysis.tmqm_chemical_features import (
             compute_metal_environment_features,
         )

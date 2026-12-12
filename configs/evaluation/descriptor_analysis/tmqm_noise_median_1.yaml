@@ -1,0 +1,59 @@
+# Descriptor: the TMC pretraining run noise_median_1.
+# Its descriptor space on tmQM (108,305 complexes): capacity, the 2D cosine UMAP
+# coloured by size, metal and coordination, and which chemistry the HDBSCAN clusters
+# (on a 15-D cosine UMAP) line up with. descriptor_structure_benchmark is the
+# scorecard to compare descriptors by (adjusted mutual information per chemical
+# axis, protocol 3.0); the chemiscope file is for opening single clusters.
+#   sbatch --job-name=analysis_tmqm_noise_median_1 --time=01:00:00 \
+#       /dais/u/wedigs/descriptors/jobs/embed_and_evaluate_develop.slurm \
+#       configs/evaluation/descriptor_analysis/tmqm_noise_median_1.yaml
+embedding:
+  kind: remedi
+  name: tmc_noise_median_1
+  model_directory: /dais/fs/scratch/wedigs/remedi/training_runs/tmc/1-2026_12_10_17_09_13-noise_median_1/exported_model
+manifest:
+  model:
+    kind: precomputed
+    name: tmc_noise_median_1
+    embeddings_root: /dais/fs/scratch/wedigs/remedi/eval_runs/embeddings
+  output_root: /dais/fs/scratch/wedigs/remedi/eval_runs/descriptor_analysis/tmqm_noise_median_1
+  tasks:
+  - kind: descriptor_analysis
+    dataset_path: /dais/fs/scratch/wedigs/remedi/pretraining/tmqm
+    normalization:
+      z_score: false
+      l2_normalize: true
+    projection:
+      kind: umap
+    tasks:
+    - kind: capacity_diagnostic
+    - kind: projection_plot
+      file_name: number_of_atoms.png
+      color_provider: {kind: num_atoms}
+    - kind: projection_plot
+      file_name: metal_center_element.png
+      color_provider: {kind: metal_center_element}
+    - kind: projection_plot
+      file_name: metal_center_atomic_number.png
+      color_provider: {kind: metal_center_atomic_number}
+    - kind: projection_plot
+      file_name: metal_center_block.png
+      color_provider: {kind: d_block}
+    - kind: projection_plot
+      file_name: coordination_number.png
+      color_provider: {kind: coordination_number}
+    - kind: projection_plot
+      file_name: homo_lumo_gap.png
+      color_provider: {kind: regression_target, target_name: HL_Gap}
+    - kind: hdbscan_cluster
+      min_cluster_size: 50
+    - kind: descriptor_structure_benchmark
+    - kind: cluster_granularity_sweep
+    - kind: cluster_chemical_fingerprint
+      min_cluster_size: 50
+    - kind: cluster_axis_analysis
+      min_cluster_size: 50
+    - kind: chemiscope_cluster
+      min_cluster_sizes: [25, 50, 100]
+      default_color_mcs: 50
+  seed: 0

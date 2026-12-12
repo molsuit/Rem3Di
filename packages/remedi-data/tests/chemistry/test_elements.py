@@ -66,3 +66,12 @@ def test_the_metal_sets_are_groups_3_to_12_and_the_f_block() -> None:
         [*range(21, 31), *range(39, 49), 57, *range(72, 81), 89, *range(104, 113)]
     )
     assert F_BLOCK_ATOMIC_NUMBERS == frozenset([*range(58, 72), *range(90, 104)])
+
+
+def test_transition_metal_group_counts_from_three_to_twelve():
+    from remedi_data.chemistry.elements import transition_metal_group
+
+    groups = {21: 3, 30: 12, 39: 3, 47: 11, 57: 3, 72: 4, 77: 9, 80: 12, 89: 3, 104: 4}
+    assert {z: transition_metal_group(z) for z in groups} == groups
+    # Main-group elements and the lanthanides have no d-block group.
+    assert [transition_metal_group(z) for z in (6, 20, 31, 58, 71, 81)] == [None] * 6

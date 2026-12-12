@@ -5,6 +5,7 @@ from remedi.configuration.architecture_config import EmbeddingPreprocessConfig
 from remedi.model.preprocessing.chiral_embedding_model import (
     ChiralEmbeddingModel,
 )
+from remedi.model.preprocessing.frozen_pseudoscalars import FrozenPseudoscalars
 from remedi.training.data.sample import PreprocessedSample
 from remedi.utils.model_utils import (
     get_equivariant_irreps,
@@ -182,6 +183,10 @@ class AtomicDescriptorPreprocessor(nn.Module):
     The normalized invariants have no learnable parameters in their path: they
     are the fixed target of the denoising pretraining. Learned projections to
     the model width live in the encoder and the decoder.
+
+    With a ``frozen_pseudoscalar_target_config`` the fixed pseudoscalars of the
+    l=1 channels are returned as well: a second, parameter-free part of the
+    denoising target, which the encoder does not read.
     """
 
     invariant_channel_index: torch.Tensor
@@ -260,6 +265,18 @@ class AtomicDescriptorPreprocessor(nn.Module):
                 dtype=torch.float32,
             )
 
+        self.frozen_pseudoscalars: FrozenPseudoscalars | None = None
+        target_config = self.config.frozen_pseudoscalar_target_config
+        if target_config is not None:
+            if any(degree != 1 for degree in self.equivariant_irreps.ls):
+                raise ValueError(
+                    "The frozen pseudoscalar target supports l=1 equivariant "
+                    f"irreps only, got {self.equivariant_irreps}."
+                )
+            self.frozen_pseudoscalars = target_config.build(
+                vector_channel_count=self.equivariant_irreps.num_irreps
+            )
+
     def _select_layers(self, embeddings: torch.Tensor) -> torch.Tensor:
         if self.selected_channel_indices is None:
             return embeddings
@@ -280,6 +297,20 @@ class AtomicDescriptorPreprocessor(nn.Module):
         return self._select_layers(embeddings).index_select(
             -1, self.invariant_channel_index
         )
+
+    def unscaled_frozen_pseudoscalars(self, embeddings: torch.Tensor) -> torch.Tensor:
+        """The frozen pseudoscalars before their per-channel scale, from MACE
+        node features ``(..., C)``: what their statistics are estimated from.
+
+        Raises:
+            ValueError: if no frozen pseudoscalar target is configured.
+        """
+        if self.frozen_pseudoscalars is None:
+            raise ValueError("no frozen pseudoscalar target is configured")
+        equivariants = self._select_layers(embeddings).index_select(
+            -1, self.equivariant_channel_index
+        )
+        return self.frozen_pseudoscalars.unscaled(equivariants.to(torch.float32))
 
     def forward(
         self, embeddings: torch.Tensor, padding_mask: torch.Tensor | None = None
@@ -311,6 +342,14 @@ class AtomicDescriptorPreprocessor(nn.Module):
                 padding_mask[..., None], 0.0
             )
 
+        frozen_pseudoscalars = None
+        if self.frozen_pseudoscalars is not None:
+            # A target only: no gradient is ever needed through it.
+            with torch.no_grad():
+                frozen_pseudoscalars = self.frozen_pseudoscalars(
+                    equivariants, padding_mask
+                )
+
         if chiral_embedding is not None:
             return PreprocessedSample(
                 preprocessed_atomic_embeddings=torch.cat(
@@ -318,9 +357,11 @@ class AtomicDescriptorPreprocessor(nn.Module):
                 ),
                 normalized_invariants=normalized_invariants,
                 chiral_embeddings=chiral_embedding,
+                frozen_pseudoscalars=frozen_pseudoscalars,
             )
 
         return PreprocessedSample(
             preprocessed_atomic_embeddings=normalized_invariants,
             normalized_invariants=normalized_invariants,
+            frozen_pseudoscalars=frozen_pseudoscalars,
         )

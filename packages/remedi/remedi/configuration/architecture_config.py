@@ -18,6 +18,7 @@ if TYPE_CHECKING:
         AtomicDescriptorPreprocessor,
         PrecomputedInvariantNormalization,
     )
+    from remedi.model.preprocessing.frozen_pseudoscalars import FrozenPseudoscalars
     from remedi.model.preprocessing.geometric_preprocessor import (
         PairDistanceMatrixGeometricPreprocessor,
     )
@@ -58,7 +59,7 @@ class ModelDimensions:
     """
 
     atomic_descriptor_dimension: int  # preprocessed atomic descriptor width
-    target_dimension: int  # denoising target width (the normalised invariants)
+    target_dimension: int  # denoising target width (invariants + frozen pseudoscalars)
     embedding_dimension: int  # encoder width
     pair_dimension: int  # pair representation width (d_projection)
     radial_basis_dimension: int  # number of radial basis functions
@@ -174,6 +175,27 @@ class PrecomputedInvariantNormalizationConfig(StrictBaseModel):
         )
 
 
+class FrozenPseudoscalarTargetConfig(StrictBaseModel):
+    """Adds fixed pseudoscalars of the l=1 channels to the denoising target, so
+    that the loss rewards a descriptor that keeps the handedness (see
+    ``remedi.model.preprocessing.frozen_pseudoscalars``)."""
+
+    kind: Literal["frozen_triple_product"] = "frozen_triple_product"
+    # Number of pseudoscalar target channels per atom.
+    dimension: int = Field(gt=0)
+    # Seed of the fixed random mixtures of the vector channels.
+    seed: int = 0
+
+    def build(self, vector_channel_count: int) -> "FrozenPseudoscalars":
+        from remedi.model.preprocessing.frozen_pseudoscalars import FrozenPseudoscalars
+
+        return FrozenPseudoscalars(
+            vector_channel_count=vector_channel_count,
+            dimension=self.dimension,
+            seed=self.seed,
+        )
+
+
 class EmbeddingPreprocessConfig(StrictBaseModel):
     model_config = ConfigDict(extra="forbid", arbitrary_types_allowed=True)
 
@@ -191,6 +213,9 @@ class EmbeddingPreprocessConfig(StrictBaseModel):
     # Chiral (pseudoscalar) embedding of the equivariant features, preceded by
     # an RMS norm of the l=1 blocks. Off: only the invariants are used.
     pseudoscalars: bool = True
+    # Fixed pseudoscalars appended to the denoising target. None: the target is
+    # the normalised invariants alone, which are blind to handedness.
+    frozen_pseudoscalar_target_config: FrozenPseudoscalarTargetConfig | None = None
     invariant_normalization_config: PrecomputedInvariantNormalizationConfig = (
         PrecomputedInvariantNormalizationConfig()
     )
@@ -266,6 +291,17 @@ class EmbeddingPreprocessConfig(StrictBaseModel):
     @property
     def selected_invariant_dimension(self) -> int:
         return self.selected_invariant_irreps.dim
+
+    @property
+    def denoising_target_dimension(self) -> int:
+        """Width of the denoising target: the normalised invariants, then the
+        frozen pseudoscalars if configured."""
+        if self.frozen_pseudoscalar_target_config is None:
+            return self.selected_invariant_dimension
+        return (
+            self.selected_invariant_dimension
+            + self.frozen_pseudoscalar_target_config.dimension
+        )
 
     @property
     def selected_channel_indices(self) -> list[int] | None:
@@ -536,7 +572,7 @@ class _BaseArchitectureConfig(StrictBaseModel):
                 self.embedding_preprocess_config.output_irreps_dim
             ),
             target_dimension=(
-                self.embedding_preprocess_config.selected_invariant_dimension
+                self.embedding_preprocess_config.denoising_target_dimension
             ),
             embedding_dimension=embedding_dimension,
             pair_dimension=self.positional_encoding_config.d_projection,

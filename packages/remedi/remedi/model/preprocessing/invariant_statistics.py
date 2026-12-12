@@ -29,6 +29,9 @@ class InvariantStatistics:
     """Per-channel deviation, ``(D,)`` float64; 1 for a constant channel."""
     atom_count: int
     constant_channel_count: int
+    pseudoscalar_root_mean_square: torch.Tensor | None = None
+    """Per-channel root mean square of the unscaled frozen pseudoscalars,
+    ``(K,)`` float64; None without a frozen pseudoscalar target."""
 
 
 def estimate_invariant_statistics(
@@ -36,7 +39,9 @@ def estimate_invariant_statistics(
     batches: Iterable[Sample],
     device: torch.device | str,
 ) -> InvariantStatistics:
-    """Mean and deviation of every raw invariant channel over the atoms of ``batches``.
+    """Mean and deviation of every raw invariant channel over the atoms of
+    ``batches``, and the root mean square of the frozen pseudoscalars if the
+    preprocessor has that target.
 
     Raises:
         ValueError: if ``batches`` is empty, holds fewer than two atoms, or a
@@ -44,11 +49,28 @@ def estimate_invariant_statistics(
     """
     total: torch.Tensor | None = None
     total_of_squares: torch.Tensor | None = None
+    pseudoscalar_total_of_squares: torch.Tensor | None = None
     atom_count = 0
     target_device = torch.device(device)
+    atomic_preprocessor = preprocessor.atomic_preprocessor
+    with_pseudoscalars = atomic_preprocessor.frozen_pseudoscalars is not None
     for batch in batches:
         batch.to_(target_device)
-        invariants = preprocessor.raw_invariants(batch).to(torch.float64)
+        if with_pseudoscalars:
+            # One MACE pass for both parts of the target.
+            features = preprocessor.atom_features(batch)
+            invariants = atomic_preprocessor.select_invariants(features)
+            pseudoscalars = atomic_preprocessor.unscaled_frozen_pseudoscalars(
+                features
+            ).to(torch.float64)
+            if pseudoscalar_total_of_squares is None:
+                pseudoscalar_total_of_squares = pseudoscalars.new_zeros(
+                    pseudoscalars.shape[-1]
+                )
+            pseudoscalar_total_of_squares += pseudoscalars.square().sum(dim=0)
+        else:
+            invariants = preprocessor.raw_invariants(batch)
+        invariants = invariants.to(torch.float64)
         if total is None or total_of_squares is None:
             total = invariants.new_zeros(invariants.shape[-1])
             total_of_squares = invariants.new_zeros(invariants.shape[-1])
@@ -69,11 +91,21 @@ def estimate_invariant_statistics(
     standard_deviation = torch.where(
         constant, torch.ones_like(standard_deviation), standard_deviation
     )
+    pseudoscalar_root_mean_square = None
+    if pseudoscalar_total_of_squares is not None:
+        pseudoscalar_root_mean_square = (
+            pseudoscalar_total_of_squares / atom_count
+        ).sqrt()
+        if not torch.isfinite(pseudoscalar_root_mean_square).all():
+            raise ValueError(
+                "The frozen pseudoscalars are not finite; no statistics estimated."
+            )
     return InvariantStatistics(
         mean=mean,
         standard_deviation=standard_deviation,
         atom_count=atom_count,
         constant_channel_count=int(constant.sum().item()),
+        pseudoscalar_root_mean_square=pseudoscalar_root_mean_square,
     )
 
 
@@ -100,4 +132,10 @@ def ensure_invariant_statistics(
         preprocessor, islice(batches, max_batches), device
     )
     normalization.set_stats(statistics.mean, statistics.standard_deviation)
+    frozen_pseudoscalars = preprocessor.atomic_preprocessor.frozen_pseudoscalars
+    if (
+        frozen_pseudoscalars is not None
+        and statistics.pseudoscalar_root_mean_square is not None
+    ):
+        frozen_pseudoscalars.set_statistics(statistics.pseudoscalar_root_mean_square)
     return statistics

@@ -155,6 +155,22 @@ def test_the_chiral_embedding_is_encoder_input_but_not_denoising_target():
     assert dimensions.target_dimension == 128
 
 
+def test_the_frozen_pseudoscalars_widen_the_denoising_target_only():
+    data = _build_minimal_encoder_decoder_config().model_dump(mode="json")
+    data["embedding_preprocess_config"]["mace_layer_indices"] = [0]
+    data["embedding_preprocess_config"]["frozen_pseudoscalar_target_config"] = {
+        "kind": "frozen_triple_product",
+        "dimension": 24,
+    }
+    config = EncoderDecoderArchitectureConfig.model_validate(data)
+    assert config.dimensions.atomic_descriptor_dimension == 128
+    assert config.dimensions.target_dimension == 128 + 24
+    reloaded = EncoderDecoderArchitectureConfig.model_validate(
+        yaml.safe_load(yaml_text(config.model_dump(mode="json")))
+    )
+    assert reloaded == config
+
+
 def test_the_encoder_and_decoder_have_their_own_widths():
     bundle_config = _build_minimal_encoder_decoder_config()
     decoder = bundle_config.decoder_config.build(bundle_config.dimensions)

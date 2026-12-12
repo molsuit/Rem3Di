@@ -53,7 +53,9 @@ _TRAINING_ONLY_KEYS = ("decoder_config", "regression_head_config")
 #: Small organic molecules of elements every supported MACE model knows.
 _REFERENCE_MOLECULES = ("H2O", "NH3", "CH3CH2OH", "CH3CHO", "C6H6", "CH3CONH2")
 _RELATIVE_TOLERANCE = 1e-5
-_ABSOLUTE_TOLERANCE = 1e-6
+# Two GPU passes of one model differ by up to 3e-6 in float32 (MACE features
+# are not reproducible between passes; experiment 22), so 1e-6 failed on noise.
+_ABSOLUTE_TOLERANCE = 1e-5
 
 
 class ExportMismatchError(RuntimeError):

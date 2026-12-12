@@ -185,3 +185,68 @@ def test_a_non_finite_validation_loss_is_an_error() -> None:
             device="cpu",
             seed=0,
         )
+
+
+class _PseudoscalarPreprocessor(_Preprocessor):
+    """Appends one frozen pseudoscalar channel that differs between molecules."""
+
+    def forward(self, sample: Sample) -> PreprocessedSample:
+        preprocessed = super().forward(sample)
+        assert preprocessed.normalized_invariants is not None
+        preprocessed.frozen_pseudoscalars = (
+            preprocessed.normalized_invariants[..., :1] - 0.5
+        )
+        return preprocessed
+
+
+class _PseudoscalarDecoder(nn.Module):
+    def __init__(self) -> None:
+        super().__init__()
+        self.linear = nn.Linear(TARGET_DIMENSION + 1, TARGET_DIMENSION + 1)
+        self.from_descriptor = nn.Linear(TARGET_DIMENSION, TARGET_DIMENSION + 1)
+
+    def forward(
+        self,
+        sample: PreprocessedSample,
+        descriptor: MolecularDescriptor,
+        noise_level: torch.Tensor,
+    ) -> torch.Tensor:
+        assert sample.preprocessed_atomic_embeddings is not None
+        return self.linear(
+            sample.preprocessed_atomic_embeddings
+        ) + 10.0 * self.from_descriptor(descriptor.tokens)
+
+
+def test_the_pseudoscalar_part_is_reported_when_the_target_has_one() -> None:
+    torch.manual_seed(0)
+    result = run_validation(
+        validation_loaders={"first": [_batch(3), _batch(4)]},
+        preprocessor=_PseudoscalarPreprocessor(),
+        encoder=_Encoder(),
+        decoder=_PseudoscalarDecoder(),
+        noise=LogNormalNoiseLevelConfig(),
+        device="cpu",
+        seed=0,
+    )
+    metrics = result.metrics()
+    assert result.invariant_denoising_loss is not None
+    assert result.pseudoscalar_denoising_loss is not None
+    assert result.pseudoscalar_descriptor_gap is not None
+    assert result.pseudoscalar_descriptor_gap != 0.0
+    combined = (
+        TARGET_DIMENSION * result.invariant_denoising_loss
+        + result.pseudoscalar_denoising_loss
+    ) / (TARGET_DIMENSION + 1)
+    assert combined == pytest.approx(result.denoising_loss, rel=1e-5)
+    for name in (
+        "invariant_denoising_val_loss",
+        "pseudoscalar_denoising_val_loss",
+        "pseudoscalar_descriptor_gap",
+    ):
+        assert name in metrics
+
+
+def test_no_pseudoscalar_metrics_without_the_target() -> None:
+    result = _validate({"first": [_batch(3)]})
+    assert result.pseudoscalar_denoising_loss is None
+    assert "pseudoscalar_descriptor_gap" not in result.metrics()
