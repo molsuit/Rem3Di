@@ -298,6 +298,34 @@ def test_learner_names_must_be_unique_across_the_panel(tmp_path: Path) -> None:
         )
 
 
+# ------------------------------------------------------------- the tables
+
+
+def test_the_tables_are_written_once_per_benchmark_not_per_cell(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Rewriting ``results.csv`` after every cell is quadratic in the cells."""
+    from remedi_data.runs.results import TableResult
+
+    build_dataset(tmp_path, "toy_a")
+    build_dataset(tmp_path, "toy_b")
+    original = TableResult.serialize_to
+    written: list[tuple[str, int]] = []
+
+    def recording(self: TableResult, directory: Path) -> dict[str, object]:
+        written.append((str(self.file_name), len(self.frame)))
+        return original(self, directory)
+
+    monkeypatch.setattr(TableResult, "serialize_to", recording)
+    rows = run_panel(
+        tmp_path, learners=[LinearLearner(name="first"), LinearLearner(name="second")]
+    )
+
+    assert len(rows) == 4
+    assert [rows for name, rows in written if name.endswith("results.csv")] == [2, 4]
+    assert [rows for name, rows in written if name.endswith("index.csv")] == [2, 4]
+
+
 # ----------------------------------------------------- failures, incrementally
 
 

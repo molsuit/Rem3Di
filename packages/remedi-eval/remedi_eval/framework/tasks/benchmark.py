@@ -21,14 +21,15 @@ opened, a descriptor matrix that cannot be loaded for one benchmark, and one
 (descriptor x learner) cell that raises are each recorded in ``failures.yaml``
 and the panel continues with everything else (with the manifest's
 ``keep_going: false`` the first failure is recorded and re-raised instead).
-``results.csv`` is yielded (and so rewritten once) after every cell and
-``failures.yaml`` after every failure, so a job killed by its wall-clock limit
-keeps what it did.
+``failures.yaml`` is yielded after every failure, and ``results.csv``,
+``predictions/index.csv`` and ``conformer_statistics.csv`` once per benchmark
+(each written atomically), so a job killed by its wall-clock limit keeps every
+benchmark it finished.
 
-Every cell also writes its validation and test predictions
-(:mod:`remedi_eval.predictions`) to ``predictions/<cell>.npz`` and rewrites
-``predictions/index.csv``, so any metric and any statistic over test molecules
-can be computed later without refitting.
+Every cell writes its validation and test predictions
+(:mod:`remedi_eval.predictions`) to ``predictions/<cell>.npz`` as soon as it is
+scored, so any metric and any statistic over test molecules can be computed
+later without refitting.
 
 A multiclass cell also carries a :class:`MulticlassReport`; this task is what
 serialises it, under
@@ -52,6 +53,7 @@ from pydantic import BaseModel, Field, model_validator
 from remedi_data.config_models import require_unique
 from remedi_data.format import DatasetSpec, structures_identity
 from remedi_data.runs.results import (
+    ArrayResult,
     EvalResult,
     PydanticResult,
     TableResult,
@@ -145,7 +147,7 @@ class BenchmarkPanelConfig(BaseModel):
     cell_workers: int = Field(default=1, ge=1)
     # Restrict the panel to these dataset ids; ``None`` scores every benchmark
     # under ``eval_root``. An id with no dataset under ``eval_root`` is an error.
-    dataset_ids: list[str] | None = None
+    dataset_ids: list[str] | None = Field(default=None, min_length=1)
 
     @model_validator(mode="after")
     def _names_are_unique_and_strategies_fitted(self) -> BenchmarkPanelConfig:
@@ -180,9 +182,12 @@ class BenchmarkPanelConfig(BaseModel):
         """The ``(dataset_path, spec)`` pairs this panel scores, in discovery order.
 
         Raises:
-            ValueError: if a requested dataset id is not under ``eval_root``.
+            ValueError: if ``eval_root`` holds no benchmark, or a requested
+                dataset id is not under it.
         """
         discovered = list(discover_benchmarks(self.eval_root))
+        if not discovered:
+            raise ValueError(f"{self.eval_root} holds no benchmark")
         if self.dataset_ids is None:
             return discovered
         available = {spec.dataset_id for _, spec in discovered}
@@ -198,63 +203,74 @@ class BenchmarkPanelConfig(BaseModel):
         record = _PanelRecord(keep_going=ctx.keep_going)
         descriptors = [ctx.model, *self.baseline_descriptors]
         producer = producer_record("remedi-eval")
-
         for dataset_path, spec in self.selected_benchmarks():
             logger.info("--- %s @ %s ---", spec.dataset_id, dataset_path)
+            yield from self._score_benchmark(
+                ctx, record, descriptors, producer, dataset_path, spec
+            )
+            yield from record.tables()
+
+    def _score_benchmark(
+        self,
+        ctx: EvalContext,
+        record: _PanelRecord,
+        descriptors: list[DescriptorConfig],
+        producer: ProducerRecord,
+        dataset_path: Path,
+        spec: DatasetSpec,
+    ) -> Iterator[EvalResult]:
+        """Every cell of one benchmark into ``record``, yielding each cell's
+        predictions file and multiclass tables, and every failure."""
+        try:
+            opened = self._open_benchmark(ctx, dataset_path, spec)
+        except Exception as error:
+            yield from record.fail(
+                BenchmarkFailure(dataset_id=spec.dataset_id, error=repr(error)),
+                error,
+            )
+            return
+        for descriptor in descriptors:
             try:
-                opened = self._open_benchmark(ctx, dataset_path, spec)
+                features = ctx.descriptor_matrix(
+                    descriptor,
+                    opened.benchmark.dataset,
+                    opened.benchmark.dataset_id,
+                )
+                prepared = self._prepare_strategies(opened, features)
             except Exception as error:
                 yield from record.fail(
-                    BenchmarkFailure(dataset_id=spec.dataset_id, error=repr(error)),
+                    BenchmarkFailure(
+                        dataset_id=spec.dataset_id,
+                        descriptor_name=descriptor.name,
+                        error=repr(error),
+                    ),
                     error,
                 )
                 continue
-            for descriptor in descriptors:
-                try:
-                    features = ctx.descriptor_matrix(
-                        descriptor,
-                        opened.benchmark.dataset,
-                        opened.benchmark.dataset_id,
-                    )
-                    prepared = self._prepare_strategies(opened, features)
-                except Exception as error:
+            record.statistics.extend(strategy.statistics for strategy in prepared)
+            context = _CellContext.of(opened, features, producer)
+            cells = [
+                _Cell(strategy=strategy, learner=learner, split=split)
+                for strategy in prepared
+                for learner in strategy.learners
+                for split in opened.splits
+            ]
+            for cell, outcome in _evaluate_cells(context, cells, self.cell_workers):
+                if isinstance(outcome, Exception):
                     yield from record.fail(
                         BenchmarkFailure(
                             dataset_id=spec.dataset_id,
                             descriptor_name=descriptor.name,
-                            error=repr(error),
+                            conformer_strategy=cell.strategy.name,
+                            learner_name=cell.learner.name,
+                            error=repr(outcome),
                         ),
-                        error,
+                        outcome,
                     )
                     continue
-                yield record.add_statistics(
-                    [strategy.statistics for strategy in prepared]
-                )
-                context = _CellContext.of(opened, features, producer)
-                cells = [
-                    _Cell(strategy=strategy, learner=learner, split=split)
-                    for strategy in prepared
-                    for learner in strategy.learners
-                    for split in opened.splits
-                ]
-                for cell, outcome in _evaluate_cells(context, cells, self.cell_workers):
-                    if isinstance(outcome, Exception):
-                        yield from record.fail(
-                            BenchmarkFailure(
-                                dataset_id=spec.dataset_id,
-                                descriptor_name=descriptor.name,
-                                conformer_strategy=cell.strategy.name,
-                                learner_name=cell.learner.name,
-                                error=repr(outcome),
-                            ),
-                            outcome,
-                        )
-                        continue
-                    rows, predictions, results = outcome
-                    yield from record.add(rows, predictions)
-                    yield from results
-        if not record.rows:
-            yield from record.tables()
+                rows, predictions, results = outcome
+                yield record.add(rows, predictions)
+                yield from results
 
     def _prepare_strategies(
         self, opened: _OpenedBenchmark, descriptor: DescriptorMatrix
@@ -375,11 +391,12 @@ class _PreparedStrategy:
 
 @dataclass
 class _PanelRecord:
-    """The rows and failures so far.
+    """The rows, statistics and failures so far.
 
-    Every change comes back as the artifacts to yield, so the runner rewrites
-    ``results.csv`` and the predictions index, or ``failures.yaml``, once per
-    new cell or failure.
+    A cell's predictions file is written as soon as the cell is scored; the
+    tables (:meth:`tables`) once per benchmark, so a panel rewrites them as
+    often as it has benchmarks, not cells. A predictions file is always
+    written before the index that names it.
     """
 
     keep_going: bool
@@ -389,33 +406,27 @@ class _PanelRecord:
     failures: list[BenchmarkFailure] = field(default_factory=list)
 
     def tables(self) -> list[TableResult]:
-        """``results.csv`` and the predictions index of every cell so far."""
-        return panel_tables(self.rows, self.prediction_index)
+        """``results.csv``, the predictions index and
+        ``conformer_statistics.csv`` of everything so far."""
+        return [
+            *panel_tables(self.rows, self.prediction_index),
+            TableResult(
+                file_name=BENCHMARK_DIRECTORY / CONFORMER_STATISTICS_FILE_NAME,
+                frame=pd.DataFrame([row.model_dump() for row in self.statistics]),
+            ),
+        ]
 
     def add(
         self, rows: list[BenchmarkResultRow], predictions: CellPredictions
-    ) -> Iterator[EvalResult]:
-        """One cell's predictions file, then ``results.csv`` and the index.
-
-        The predictions file is yielded before the index that names it, so an
-        index row always points at a file that was written.
-        """
+    ) -> ArrayResult:
+        """Record one cell; returns its predictions file."""
         self.rows.extend(rows)
         self.prediction_index.append(predictions.index_row())
-        yield predictions.to_result()
-        yield from self.tables()
-
-    def add_statistics(self, statistics: list[ConformerStatistics]) -> TableResult:
-        """``conformer_statistics.csv`` with one descriptor's strategies added."""
-        self.statistics.extend(statistics)
-        return TableResult(
-            file_name=BENCHMARK_DIRECTORY / CONFORMER_STATISTICS_FILE_NAME,
-            frame=pd.DataFrame([row.model_dump() for row in self.statistics]),
-        )
+        return predictions.to_result()
 
     def fail(self, failure: BenchmarkFailure, error: Exception) -> Iterator[EvalResult]:
-        """Record ``failure`` and yield ``failures.yaml``; then re-raise
-        ``error`` unless the run keeps going."""
+        """Record ``failure`` and yield ``failures.yaml``. Unless the run keeps
+        going, the tables follow and ``error`` is re-raised."""
         logger.error(
             "benchmark %s (descriptor %s, strategy %s, learner %s) failed; recording",
             failure.dataset_id,
@@ -430,6 +441,7 @@ class _PanelRecord:
             obj=_FailureBundle(failures=self.failures),
         )
         if not self.keep_going:
+            yield from self.tables()
             raise error
 
 

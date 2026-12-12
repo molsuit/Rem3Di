@@ -9,12 +9,13 @@ so a reader never sees half a file and concurrent writers do not collide.
 
 from __future__ import annotations
 
-import uuid
 from pathlib import Path
 from typing import Any, overload
 
 import yaml
 from pydantic import BaseModel, TypeAdapter
+
+from remedi_data.atomic_write import write_atomically
 
 
 class YamlFileError(ValueError):
@@ -65,14 +66,10 @@ def yaml_text(content: Any) -> str:
 
 def write_yaml(path: Path | str, content: Any) -> None:
     """Write plain data to ``path`` atomically, creating its directory."""
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
-    try:
-        temporary.write_text(yaml_text(content), encoding="utf-8")
-        temporary.replace(path)
-    finally:
-        temporary.unlink(missing_ok=True)
+    text = yaml_text(content)
+    write_atomically(
+        Path(path), lambda temporary: temporary.write_text(text, encoding="utf-8")
+    )
 
 
 def write_model(

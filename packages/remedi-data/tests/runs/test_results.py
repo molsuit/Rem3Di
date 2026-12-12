@@ -71,3 +71,49 @@ def test_a_pydantic_result_writes_its_model_as_yaml(tmp_path: Path) -> None:
     report = _Report(name="verify", value=1.5)
     PydanticResult(file_name=Path("report.yaml"), obj=report).serialize_to(tmp_path)
     assert read_model(tmp_path / "report.yaml", _Report) == report
+
+
+def _partial_writer(path: Path, *_: object, **__: object) -> None:
+    """Writes half a file, then dies, as a job killed mid-write does; the other
+    arguments of the writer it stands in for are ignored."""
+    Path(path).write_text("half a fi")
+    raise RuntimeError("killed mid-write")
+
+
+def _assert_only(directory: Path, name: str) -> None:
+    """``name`` is the directory's only file: no temporary file is left over."""
+    assert [path.name for path in directory.iterdir()] == [name]
+
+
+def test_a_table_result_that_fails_mid_write_keeps_the_previous_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    previous = pd.DataFrame({"dataset_id": ["a"], "mae": [0.5]})
+    TableResult(file_name=Path("results.csv"), frame=previous).serialize_to(tmp_path)
+    monkeypatch.setattr(
+        pd.DataFrame, "to_csv", lambda _, path, **__: _partial_writer(path)
+    )
+    with pytest.raises(RuntimeError, match="killed mid-write"):
+        TableResult(
+            file_name=Path("results.csv"), frame=pd.concat([previous] * 2)
+        ).serialize_to(tmp_path)
+    monkeypatch.undo()
+    pd.testing.assert_frame_equal(TableResult.load(tmp_path / "results.csv"), previous)
+    _assert_only(tmp_path, "results.csv")
+
+
+def test_an_array_result_that_fails_mid_write_keeps_the_previous_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    previous = {"values": np.arange(3.0)}
+    ArrayResult(file_name=Path("cell.npz"), arrays=previous).serialize_to(tmp_path)
+    monkeypatch.setattr(np, "savez_compressed", _partial_writer)
+    with pytest.raises(RuntimeError, match="killed mid-write"):
+        ArrayResult(
+            file_name=Path("cell.npz"), arrays={"values": np.zeros(5)}
+        ).serialize_to(tmp_path)
+    monkeypatch.undo()
+    np.testing.assert_array_equal(
+        ArrayResult.load(tmp_path / "cell.npz")["values"], previous["values"]
+    )
+    _assert_only(tmp_path, "cell.npz")

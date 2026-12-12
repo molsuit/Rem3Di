@@ -13,6 +13,7 @@ import matplotlib.pyplot as plt
 from matplotlib.figure import Figure
 from pydantic import Field
 
+from remedi_data.atomic_write import write_atomically
 from remedi_data.runs.results import EvalResult
 
 
@@ -22,8 +23,11 @@ class FigureResult(EvalResult):
     save_kwargs: dict[str, Any] = Field(default_factory=dict)
 
     def serialize_to(self, directory: Path) -> dict[str, Any]:
-        output_path = directory / self.file_name
-        output_path.parent.mkdir(parents=True, exist_ok=True)
-        self.figure.savefig(output_path, **self.save_kwargs)
-        plt.close(self.figure)
+        try:
+            write_atomically(
+                directory / self.file_name,
+                lambda path: self.figure.savefig(path, **self.save_kwargs),
+            )
+        finally:
+            plt.close(self.figure)
         return self._manifest_entry()
