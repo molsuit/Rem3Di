@@ -50,8 +50,13 @@ class BootstrapConfig(BaseModel):
 
 
 class ArmConfig(BaseModel):
-    """One arm to compare. ``run_root`` is needed only when the arm's
-    predictions exist in more than one of the comparison's runs."""
+    """One arm to compare.
+
+    An arm may be spread over several of the comparison's runs (an array job
+    writes one run root per task). ``run_root`` restricts the arm to one run;
+    it is needed only to resolve a genuine duplicate, two predictions files for
+    one split column of one dataset in different runs.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
@@ -93,6 +98,12 @@ class ComparisonConfig(BaseModel):
     arms: list[ArmConfig] | None = None
     #: Restrict to these datasets; every dataset with predictions by default.
     dataset_ids: list[str] | None = None
+    #: Compare every arm on exactly these split columns: extra columns of an
+    #: arm are ignored, and an arm lacking one fails that dataset. By default
+    #: every arm of a dataset must have the same split columns, whichever they
+    #: are. Pinning makes a comparison independent of what else is on disk;
+    #: it never shrinks to the columns the arms happen to share.
+    split_columns: list[str] | None = Field(None, min_length=1)
     bootstrap: BootstrapConfig = Field(default_factory=BootstrapConfig)
     #: Benjamini-Hochberg level over the datasets of one arm pair.
     false_discovery_rate: float = Field(0.05, gt=0.0, lt=1.0)
@@ -108,4 +119,18 @@ class ComparisonConfig(BaseModel):
             repeated = sorted({label for label in labels if labels.count(label) > 1})
             if repeated:
                 raise ValueError(f"arm labels {repeated} repeat; give each a label")
+        return self
+
+    @model_validator(mode="after")
+    def _split_columns_are_unique(self) -> ComparisonConfig:
+        if self.split_columns is not None:
+            repeated = sorted(
+                {
+                    column
+                    for column in self.split_columns
+                    if self.split_columns.count(column) > 1
+                }
+            )
+            if repeated:
+                raise ValueError(f"split_columns {repeated} repeat")
         return self

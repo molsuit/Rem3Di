@@ -5,7 +5,8 @@ Pins: two equally good arms are called different at about the nominal rate
 replicates are paired, stratified and scaffold-grouped as configured; dropped
 replicates follow the labels; Benjamini-Hochberg and the Wilcoxon summary are
 the textbook ones; and the end-to-end comparison of a panel run reproduces its
-results and refuses ambiguous arms.
+results, collects an arm spread over several runs, refuses two files for
+one split column, and honours pinned split columns.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
+from pydantic import ValidationError
 from scipy.stats import false_discovery_control
 
 from remedi_data.format import EvalMetric, LabelColumn, TaskType
@@ -27,6 +29,7 @@ from remedi_eval.aggregate import (
     ComparisonConfig,
     DatasetBootstrap,
     ResamplingUnit,
+    collect_predictions,
     compare_arms,
     run_comparison,
 )
@@ -458,35 +461,90 @@ def test_a_panel_run_is_compared_end_to_end(tmp_path: Path) -> None:
         assert (config.output_root / name).exists()
 
 
-def test_an_arm_in_two_runs_must_be_pinned_to_one(tmp_path: Path) -> None:
+def _keep_index_rows(run_root: Path, keep: pd.Series | None = None, **equal) -> None:
+    """Rewrite a run's predictions index to the rows matching ``equal``
+    (column -> value) or, with ``keep``, to the rows ``keep`` selects."""
+    index_path = run_root / "predictions" / "index.csv"
+    index = pd.read_csv(index_path)
+    if keep is None:
+        keep = pd.Series(True, index=index.index)
+        for column, value in equal.items():
+            keep &= index[column] == value
+    index[keep].to_csv(index_path, index=False)
+
+
+def _comparison_config(tmp_path: Path, run_roots: list[Path], **update):
+    return ComparisonConfig(
+        run_roots=run_roots,
+        eval_root=tmp_path / "datasets",
+        output_root=tmp_path / "comparison",
+        bootstrap=BootstrapConfig(n_resamples=100),
+    ).model_copy(update=update)
+
+
+def test_an_arm_spread_over_two_runs_is_collected_from_both(tmp_path: Path) -> None:
+    # An array job writes one run root per task, here one per dataset.
     _datasets(tmp_path)
     first_run = _panel_run(tmp_path, "first")
     second_run = _panel_run(tmp_path, "second")
+    _keep_index_rows(first_run, dataset_id="toy_a")
+    _keep_index_rows(second_run, dataset_id="toy_b")
+    config = _comparison_config(tmp_path, [first_run, second_run])
 
-    def config(arms: list[ArmConfig] | None) -> ComparisonConfig:
-        return ComparisonConfig(
-            run_roots=[first_run, second_run],
-            eval_root=tmp_path / "datasets",
-            output_root=tmp_path / "comparison",
-            bootstrap=BootstrapConfig(n_resamples=100),
-            arms=arms,
-        )
+    collected = collect_predictions(config)
 
-    with pytest.raises(ValueError, match="several runs"):
-        run_comparison(config(None))
+    assert len(collected.arms) == 4
+    run_of_dataset = {"toy_a": first_run.resolve(), "toy_b": second_run.resolve()}
+    for dataset_id, arm_predictions in collected.by_dataset.items():
+        assert len(arm_predictions) == 4
+        for predictions in arm_predictions:
+            assert set(predictions.files) == {"split__seed1", "split__seed2"}
+            for path in predictions.files.values():
+                assert path.parent.parent == run_of_dataset[dataset_id]
+    result = run_comparison(config)
+    assert result.failures == []
+    assert set(result.across_datasets["n_datasets"]) == {2}
 
+
+def test_one_split_column_in_two_runs_must_be_pinned_to_one(tmp_path: Path) -> None:
+    _datasets(tmp_path)
+    first_run = _panel_run(tmp_path, "first")
+    second_run = _panel_run(tmp_path, "second")
+    # Only one split column of one dataset is in both runs.
+    _keep_index_rows(first_run, dataset_id="toy_a")
+    _keep_index_rows(second_run, dataset_id="toy_b")
+    first_index = pd.read_csv(first_run / "predictions" / "index.csv")
+    duplicate = first_index[first_index["split_column"] == "split__seed1"]
+    pd.concat(
+        [pd.read_csv(second_run / "predictions" / "index.csv"), duplicate]
+    ).to_csv(second_run / "predictions" / "index.csv", index=False)
+    for file_name in duplicate["file_name"]:
+        (second_run / file_name).write_bytes((first_run / file_name).read_bytes())
+
+    with pytest.raises(ValueError, match="two predictions files") as raised:
+        collect_predictions(_comparison_config(tmp_path, [first_run, second_run]))
+    message = str(raised.value)
+    assert "split__seed1" in message and "split__seed2" not in message
+    assert str(first_run.resolve()) in message
+    assert str(second_run.resolve()) in message
+
+    # The full layout: every cell in both runs, each arm pinned to one run.
+    full_first = _panel_run(tmp_path, "full_first")
+    full_second = _panel_run(tmp_path, "full_second")
     pinned = run_comparison(
-        config(
-            [
+        _comparison_config(
+            tmp_path,
+            [full_first, full_second],
+            arms=[
                 ArmConfig(
                     descriptor_name="ecfp_128",
                     learner_name="linear",
-                    run_root=first_run,
+                    run_root=full_first,
                 ),
                 ArmConfig(
                     descriptor_name="ecfp_128",
                     learner_name="linear",
-                    run_root=second_run,
+                    run_root=full_second,
                     label="ecfp_128 + linear (second run)",
                 ),
             ],
@@ -558,3 +616,104 @@ def test_the_compared_runs_arms_and_datasets_are_the_configured_ones(
     (tmp_path / "not_a_panel_run").mkdir()
     with pytest.raises(FileNotFoundError, match=r"index\.csv"):
         run_comparison(config(run_roots=[run_root, tmp_path / "not_a_panel_run"]))
+
+
+def _drop_null_baseline_second_split_of_toy_b(run_root: Path) -> None:
+    """Leave the null baseline's ``toy_b`` with one split column (a killed job)."""
+    index = pd.read_csv(run_root / "predictions" / "index.csv")
+    _keep_index_rows(
+        run_root,
+        keep=~(
+            (index["dataset_id"] == "toy_b")
+            & (index["learner_name"] == "null_baseline")
+            & (index["split_column"] == "split__seed2")
+        ),
+    )
+
+
+def test_pinned_split_columns_restrict_every_arm(tmp_path: Path) -> None:
+    _datasets(tmp_path)
+    run_root = _panel_run(tmp_path, "run")
+
+    pinned = run_comparison(
+        _comparison_config(tmp_path, [run_root], split_columns=["split__seed1"])
+    )
+
+    assert pinned.failures == []
+    assert all(
+        bootstrap.split_columns == ["split__seed1"] for bootstrap in pinned.bootstraps
+    )
+    assert set(pinned.arm_scores["n_splits"]) == {1}
+    results = pd.read_csv(run_root / "benchmark" / "results.csv")
+    first_split = results[results["split_column"] == "split__seed1"].set_index(
+        ["dataset_id", "descriptor_name", "learner_name"]
+    )["metric_value"]
+    for row in pinned.arm_scores.to_dict("records"):
+        assert row["score"] == pytest.approx(
+            first_split[(row["dataset_id"], row["descriptor"], row["learner"])],
+            rel=1e-12,
+        )
+
+
+def test_pinning_every_split_column_changes_nothing(tmp_path: Path) -> None:
+    _datasets(tmp_path)
+    run_root = _panel_run(tmp_path, "run")
+
+    unpinned = run_comparison(_comparison_config(tmp_path, [run_root]))
+    # In another order than on disk: the columns are scored sorted.
+    pinned = run_comparison(
+        _comparison_config(
+            tmp_path, [run_root], split_columns=["split__seed2", "split__seed1"]
+        )
+    )
+
+    for unpinned_bootstrap, pinned_bootstrap in zip(
+        unpinned.bootstraps, pinned.bootstraps, strict=True
+    ):
+        assert pinned_bootstrap.split_columns == ["split__seed1", "split__seed2"]
+        np.testing.assert_array_equal(
+            pinned_bootstrap.replicate_scores, unpinned_bootstrap.replicate_scores
+        )
+
+
+def test_an_arm_lacking_a_pinned_split_column_fails_only_that_dataset(
+    tmp_path: Path,
+) -> None:
+    _datasets(tmp_path)
+    run_root = _panel_run(tmp_path, "run")
+    _drop_null_baseline_second_split_of_toy_b(run_root)
+
+    result = run_comparison(
+        _comparison_config(
+            tmp_path, [run_root], split_columns=["split__seed1", "split__seed2"]
+        )
+    )
+
+    assert [bootstrap.dataset_id for bootstrap in result.bootstraps] == ["toy_a"]
+    (failure,) = result.failures
+    assert failure.dataset_id == "toy_b"
+    assert "ecfp_128 + null_baseline" in failure.error
+    assert "['split__seed2']" in failure.error
+
+    # Pinned to the column every arm has, the partial arm fails nothing.
+    first_only = run_comparison(
+        _comparison_config(tmp_path, [run_root], split_columns=["split__seed1"])
+    )
+    assert first_only.failures == []
+    assert len(first_only.bootstraps) == 2
+
+
+@pytest.mark.parametrize(
+    ("split_columns", "message"),
+    [([], "at least 1 item"), (["split__seed1", "split__seed1"], "repeat")],
+)
+def test_pinned_split_columns_are_non_empty_and_unique(
+    split_columns: list[str], message: str
+) -> None:
+    with pytest.raises(ValidationError, match=message):
+        ComparisonConfig(
+            run_roots=[Path("unused")],
+            eval_root=Path("unused"),
+            output_root=Path("unused"),
+            split_columns=split_columns,
+        )

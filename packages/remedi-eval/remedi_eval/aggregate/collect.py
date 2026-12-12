@@ -2,8 +2,9 @@
 
 Each panel run keeps ``predictions/index.csv`` (one row per cell). An arm is a
 (descriptor, conformer strategy, learner) triple; for every dataset it has one predictions file per
-split column. An arm whose predictions exist in two runs is ambiguous and must
-be pinned to one run in the config.
+split column. An arm may be spread over several runs (an array job writes one
+run root per task); only two files for one split column of one dataset are
+ambiguous, and such an arm must be pinned to one run in the config.
 """
 
 from __future__ import annotations
@@ -27,10 +28,10 @@ class Arm:
 
 @dataclass(frozen=True)
 class ArmPredictions:
-    """One arm's predictions files on one dataset, by split column."""
+    """One arm's predictions files on one dataset, by split column; the files
+    may come from different runs."""
 
     arm: Arm
-    run_root: Path
     files: dict[str, Path]
 
 
@@ -77,13 +78,28 @@ def _rows_of(index: pd.DataFrame, arm: ArmConfig) -> pd.DataFrame:
         raise ValueError(
             f"arm {arm.display_label} has no predictions in the comparison's runs"
         )
-    runs = sorted({str(run) for run in rows["run_root"]})
-    if len(runs) > 1:
-        raise ValueError(
-            f"arm {arm.display_label} has predictions in several runs ({runs}); "
-            "list it under arms with the run_root to use"
-        )
     return rows
+
+
+def _check_one_file_per_split_column(
+    arm_label: str, dataset_id: str, dataset_rows: pd.DataFrame
+) -> None:
+    """Raise if the arm has two files for one split column of the dataset.
+
+    Raises:
+        ValueError: naming the split columns and the runs the files are in.
+    """
+    duplicated = dataset_rows[dataset_rows["split_column"].duplicated(keep=False)]
+    if duplicated.empty:
+        return
+    collisions = "; ".join(
+        f"{split_column} in {sorted({str(run) for run in rows['run_root']})}"
+        for split_column, rows in duplicated.groupby("split_column", sort=True)
+    )
+    raise ValueError(
+        f"arm {arm_label} has two predictions files for one split column of "
+        f"{dataset_id} ({collisions}); list it under arms with the run_root to use"
+    )
 
 
 def collect_predictions(config: ComparisonConfig) -> CollectedPredictions:
@@ -91,8 +107,8 @@ def collect_predictions(config: ComparisonConfig) -> CollectedPredictions:
 
     Raises:
         FileNotFoundError: if a run has no predictions index.
-        ValueError: if an arm is not found, is ambiguous between runs, or has
-            two files for one split column of a dataset.
+        ValueError: if an arm is not found or has two files for one split
+            column of a dataset.
     """
     index = pd.concat(
         [read_index(run_root) for run_root in config.run_roots], ignore_index=True
@@ -128,16 +144,11 @@ def collect_predictions(config: ComparisonConfig) -> CollectedPredictions:
         arms.append(arm)
         rows = _rows_of(index, arm_config)
         for dataset_id, dataset_rows in rows.groupby("dataset_id", sort=True):
+            _check_one_file_per_split_column(arm.label, str(dataset_id), dataset_rows)
             split_columns = dataset_rows["split_column"].tolist()
-            if len(set(split_columns)) != len(split_columns):
-                raise ValueError(
-                    f"arm {arm.label} has two predictions files for one split column "
-                    f"of {dataset_id}"
-                )
             by_dataset.setdefault(str(dataset_id), []).append(
                 ArmPredictions(
                     arm=arm,
-                    run_root=Path(dataset_rows["run_root"].iloc[0]),
                     files=dict(
                         zip(split_columns, dataset_rows["path"].tolist(), strict=True)
                     ),

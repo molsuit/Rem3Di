@@ -269,6 +269,39 @@ def _test_predictions(
     return test_ids, predictions_per_split
 
 
+def shared_split_columns(
+    dataset_id: str,
+    arm_predictions: list[ArmPredictions],
+    pinned_split_columns: list[str] | None,
+) -> list[str]:
+    """The split columns, sorted, every arm of the dataset is scored on.
+
+    Pinned, they are exactly ``pinned_split_columns`` and an arm's other
+    columns are ignored; otherwise every arm must have the same ones. Never an
+    intersection: a comparison rests on the split columns it was asked for.
+
+    Raises:
+        ValueError: if an arm lacks a pinned split column, or, unpinned, if the
+            arms were scored on different split columns.
+    """
+    if pinned_split_columns is not None:
+        for arm in arm_predictions:
+            missing = sorted(set(pinned_split_columns) - set(arm.files))
+            if missing:
+                raise ValueError(
+                    f"{dataset_id}: arm {arm.arm.label} has no predictions for the "
+                    f"pinned split columns {missing} (it has {sorted(arm.files)})"
+                )
+        return sorted(pinned_split_columns)
+    split_sets = {tuple(sorted(arm.files)) for arm in arm_predictions}
+    if len(split_sets) != 1:
+        raise ValueError(
+            f"{dataset_id}: the arms were scored on different split columns "
+            f"{sorted(split_sets)}"
+        )
+    return list(next(iter(split_sets)))
+
+
 def bootstrap_dataset(
     dataset_id: str,
     arm_predictions: list[ArmPredictions],
@@ -276,16 +309,19 @@ def bootstrap_dataset(
     config: BootstrapConfig,
     *,
     same_structures: bool = True,
+    split_columns: list[str] | None = None,
 ) -> DatasetBootstrap:
     """Score every arm of one dataset on the shared replicates.
 
     ``same_structures=False`` also takes arms whose predictions were made on
     other structures of the dataset's rows (see :func:`check_predictions`).
+    ``split_columns`` pins the split columns every arm is scored on (see
+    :func:`shared_split_columns`).
 
     Raises:
         ValueError: for the pairwise ranking task (it needs a bootstrap over
-            enantiomer pairs), if the arms were scored on different split
-            columns, or if the split columns do not share one test fold.
+            enantiomer pairs), if the arms do not have the split columns
+            required, or if the split columns do not share one test fold.
         PredictionsError: if a predictions file does not belong to the dataset.
     """
     benchmark = load_benchmark(dataset_dir)
@@ -295,13 +331,7 @@ def bootstrap_dataset(
             f"{dataset_id}: the pairwise ranking task is not bootstrapped (it needs "
             "resampling over enantiomer pairs)"
         )
-    split_sets = {tuple(sorted(arm.files)) for arm in arm_predictions}
-    if len(split_sets) != 1:
-        raise ValueError(
-            f"{dataset_id}: the arms were scored on different split columns "
-            f"{sorted(split_sets)}"
-        )
-    split_columns = list(next(iter(split_sets)))
+    split_columns = shared_split_columns(dataset_id, arm_predictions, split_columns)
 
     test_ids = None
     arm_split_predictions = []
