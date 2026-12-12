@@ -66,13 +66,13 @@ def test_a_descriptor_analysis_writes_its_artifacts_and_records_the_run(
 
     report = run_descriptor_analysis(config)
 
-    assert (report.n_tasks, report.n_failed) == (1, 0)
+    assert (report.n_tasks, report.n_failed_tasks) == (1, 0)
     assert (config.output_root / "capacity_diagnostic.yaml").is_file()
     assert (
         read_model(config.output_root / MANIFEST_FILENAME, DescriptorAnalysisConfig)
         == config
     )
-    assert read_yaml(config.output_root / STATUS_FILENAME)["n_failed"] == 0
+    assert read_yaml(config.output_root / STATUS_FILENAME)["n_failed_tasks"] == 0
     assert config.descriptor_cache() == tmp_path / "analysis" / "descriptor_cache"
     assert any(config.descriptor_cache().iterdir())
 
@@ -145,7 +145,7 @@ def test_max_structures_cuts_every_per_structure_analysis(
     )
     report = run_descriptor_analysis(config)
 
-    assert report.n_failed == 0
+    assert report.succeeded
     assert reads == [6]
     assert plotted == {"atoms.png": (6, 6), "target.png": (6, 6)}
     with gzip.open(config.output_root / "chemiscope_clusters.json.gz") as handle:
@@ -168,8 +168,8 @@ def test_a_failed_analysis_does_not_lose_the_others(tmp_path: Path) -> None:
 
     report = run_descriptor_analysis(config)
 
-    assert (report.n_tasks, report.n_failed) == (2, 1)
-    (failed,) = [status for status in report.statuses if not status.ok]
+    assert (report.n_tasks, report.n_failed_tasks) == (2, 1)
+    (failed,) = [status for status in report.statuses if status.state == "failed"]
     assert failed.kind == "projection_plot"
     assert "requires a cached 2D projection" in (failed.error or "")
     assert (config.output_root / "capacity_diagnostic.yaml").is_file()

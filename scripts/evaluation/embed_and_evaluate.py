@@ -55,14 +55,17 @@ def main() -> None:
         len(embedding_report.written),
         len(embedding_report.skipped),
         len(embedding_report.failed),
-        run_report.n_tasks - run_report.n_failed,
+        run_report.n_tasks - run_report.n_failed_tasks,
         run_report.n_tasks,
         config.manifest.output_root,
     )
-    if embedding_report.failed or run_report.n_failed:
+    if embedding_report.failed:
         raise SystemExit(
-            "some datasets or tasks failed; see embedding_status.yaml and status.yaml"
+            f"{len(embedding_report.failed)} dataset(s) could not be embedded (see "
+            f"embedding_status.yaml); {run_report.failure_summary()}"
         )
+    if not run_report.succeeded:
+        raise SystemExit(run_report.failure_summary())
 
 
 if __name__ == "__main__":

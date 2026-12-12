@@ -490,7 +490,7 @@ def test_tmqm_source_through_the_config(tmp_path: Path) -> None:
     write_tmqm_directory(tmp_path / "raw")
     config = write_tmqm_config(tmp_path, workers=1)
     report = prepare_structure_datasets(config)
-    assert report.n_failed == 0, report.statuses[0].traceback
+    assert report.succeeded, report.statuses[0].traceback
     output = tmp_path / "datasets" / "tmqm"
     bundle = read_bundle(output)
     table = bundle.table
@@ -520,7 +520,7 @@ def test_a_process_pool_writes_the_dataset_one_process_writes(tmp_path: Path) ->
         root = tmp_path / f"workers_{workers}"
         write_tmqm_directory(root / "raw")
         report = prepare_structure_datasets(write_tmqm_config(root, workers=workers))
-        assert report.n_failed == 0, report.statuses[0].traceback
+        assert report.succeeded, report.statuses[0].traceback
         datasets.append(read_bundle(root / "datasets" / "tmqm"))
     single, pooled = datasets
     pd.testing.assert_frame_equal(pooled.table, single.table)

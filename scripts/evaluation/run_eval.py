@@ -2,8 +2,9 @@
 
 One manifest describes one model's full evaluation — currently the benchmark
 panel. Tasks share descriptor matrices through the run's context; artifacts
-are written incrementally and a failing task is recorded in ``status.yaml``
-rather than sinking the run.
+are written incrementally and a failing task, like a failing benchmark cell,
+is recorded in ``status.yaml`` rather than sinking the run. The script exits
+non-zero when any task or cell failed.
 
 This is the single eval entrypoint.
 
@@ -35,12 +36,12 @@ def main() -> None:
     report = run_manifest(manifest)
     logger.info(
         "eval done: %d/%d task(s) ok -> %s",
-        report.n_tasks - report.n_failed,
+        report.n_tasks - report.n_failed_tasks,
         report.n_tasks,
         manifest.output_root,
     )
-    if report.n_failed:
-        raise SystemExit(f"{report.n_failed} task(s) failed; see status.yaml")
+    if not report.succeeded:
+        raise SystemExit(report.failure_summary())
 
 
 if __name__ == "__main__":

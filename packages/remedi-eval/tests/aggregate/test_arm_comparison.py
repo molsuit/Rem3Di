@@ -408,7 +408,7 @@ def _panel_run(tmp_path: Path, name: str) -> Path:
             ],
         )
     )
-    assert summary.n_failed == 0
+    assert summary.succeeded
     return output_root
 
 

@@ -119,7 +119,8 @@ def embed_and_evaluate(
     embedding_report = embed(config)
     if embedding_report.failed:
         logger.warning(
-            "%d dataset(s) could not be embedded; the panel records them as failures",
+            "%d dataset(s) could not be embedded; the panel records them as failures "
+            "in status.yaml",
             len(embedding_report.failed),
         )
     return embedding_report, run_manifest(config.manifest)

@@ -18,13 +18,14 @@ strategy) also adds a row to ``conformer_statistics.csv``.
 
 Failures are isolated as narrowly as they happen: a benchmark that cannot be
 opened, a descriptor matrix that cannot be loaded for one benchmark, and one
-(descriptor x learner) cell that raises are each recorded in ``failures.yaml``
-and the panel continues with everything else (with the manifest's
-``keep_going: false`` the first failure is recorded and re-raised instead).
-``failures.yaml`` is yielded after every failure, and ``results.csv``,
-``predictions/index.csv`` and ``conformer_statistics.csv`` once per benchmark
-(each written atomically), so a job killed by its wall-clock limit keeps every
-benchmark it finished.
+cell that raises are each yielded as a :class:`BenchmarkFailure`, which the
+runner records in the task's ``status.yaml`` entry at once, and the panel
+continues with everything else (with the manifest's ``keep_going: false`` the
+first failure is recorded and re-raised instead). A run with a recorded failure
+does not succeed: ``run_eval.py`` exits non-zero. ``results.csv``,
+``predictions/index.csv`` and ``conformer_statistics.csv`` are written once per
+benchmark (each atomically), so a job killed by its wall-clock limit keeps every
+benchmark it finished and every failure.
 
 Every cell writes its validation and test predictions
 (:mod:`remedi_eval.predictions`) to ``predictions/<cell>.npz`` as soon as it is
@@ -52,12 +53,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from remedi_data.config_models import require_unique
 from remedi_data.format import DatasetSpec, structures_identity
-from remedi_data.runs.results import (
-    ArrayResult,
-    EvalResult,
-    PydanticResult,
-    TableResult,
-)
+from remedi_data.runs.results import ArrayResult, EvalResult, TableResult
 from remedi_eval.benchmark.cells import (
     BenchmarkCell,
     BenchmarkFailure,
@@ -103,11 +99,6 @@ from remedi_eval.protocol import (
 logger = logging.getLogger(__name__)
 
 CONFORMER_STATISTICS_FILE_NAME = "conformer_statistics.csv"
-FAILURES_FILE_NAME = "failures.yaml"
-
-
-class _FailureBundle(BaseModel):
-    failures: list[BenchmarkFailure]
 
 
 def _lowest_conformer_only() -> list[ConformerStrategy]:
@@ -199,7 +190,7 @@ class BenchmarkPanelConfig(BaseModel):
         wanted = set(self.dataset_ids)
         return [(path, spec) for path, spec in discovered if spec.dataset_id in wanted]
 
-    def run(self, ctx: EvalContext) -> Iterator[EvalResult]:
+    def run(self, ctx: EvalContext) -> Iterator[EvalResult | BenchmarkFailure]:
         record = _PanelRecord(keep_going=ctx.keep_going)
         descriptors = [ctx.model, *self.baseline_descriptors]
         producer = producer_record("remedi-eval")
@@ -218,7 +209,7 @@ class BenchmarkPanelConfig(BaseModel):
         producer: ProducerRecord,
         dataset_path: Path,
         spec: DatasetSpec,
-    ) -> Iterator[EvalResult]:
+    ) -> Iterator[EvalResult | BenchmarkFailure]:
         """Every cell of one benchmark into ``record``, yielding each cell's
         predictions file and multiclass tables, and every failure."""
         try:
@@ -263,6 +254,8 @@ class BenchmarkPanelConfig(BaseModel):
                             descriptor_name=descriptor.name,
                             conformer_strategy=cell.strategy.name,
                             learner_name=cell.learner.name,
+                            split_column=cell.split.cell.split_column,
+                            seed=cell.split.cell.seed,
                             error=repr(outcome),
                         ),
                         outcome,
@@ -391,7 +384,7 @@ class _PreparedStrategy:
 
 @dataclass
 class _PanelRecord:
-    """The rows, statistics and failures so far.
+    """The rows and statistics so far.
 
     A cell's predictions file is written as soon as the cell is scored; the
     tables (:meth:`tables`) once per benchmark, so a panel rewrites them as
@@ -403,7 +396,6 @@ class _PanelRecord:
     rows: list[BenchmarkResultRow] = field(default_factory=list)
     prediction_index: list[dict[str, object]] = field(default_factory=list)
     statistics: list[ConformerStatistics] = field(default_factory=list)
-    failures: list[BenchmarkFailure] = field(default_factory=list)
 
     def tables(self) -> list[TableResult]:
         """``results.csv``, the predictions index and
@@ -424,22 +416,22 @@ class _PanelRecord:
         self.prediction_index.append(predictions.index_row())
         return predictions.to_result()
 
-    def fail(self, failure: BenchmarkFailure, error: Exception) -> Iterator[EvalResult]:
-        """Record ``failure`` and yield ``failures.yaml``. Unless the run keeps
+    def fail(
+        self, failure: BenchmarkFailure, error: Exception
+    ) -> Iterator[EvalResult | BenchmarkFailure]:
+        """Yield ``failure`` for the runner to record. Unless the run keeps
         going, the tables follow and ``error`` is re-raised."""
         logger.error(
-            "benchmark %s (descriptor %s, strategy %s, learner %s) failed; recording",
+            "benchmark %s (descriptor %s, strategy %s, learner %s, split %s) "
+            "failed; recording",
             failure.dataset_id,
             failure.descriptor_name,
             failure.conformer_strategy,
             failure.learner_name,
+            failure.split_column,
             exc_info=error,
         )
-        self.failures.append(failure)
-        yield PydanticResult(
-            file_name=BENCHMARK_DIRECTORY / FAILURES_FILE_NAME,
-            obj=_FailureBundle(failures=self.failures),
-        )
+        yield failure
         if not self.keep_going:
             yield from self.tables()
             raise error

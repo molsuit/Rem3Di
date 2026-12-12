@@ -75,7 +75,7 @@ def test_keep_going_records_failed_task_but_finishes(tmp_path: Path) -> None:
     report = run_manifest(manifest)  # must not raise
     out = manifest.output_root
 
-    assert report.n_failed == 1
+    assert report.n_failed_tasks == 1
     # The healthy task's artifacts still landed, next to the manifest.
     assert (out / "manifest.yaml").exists()
     csv = pd.read_csv(out / "benchmark" / "results.csv")
@@ -85,9 +85,9 @@ def test_keep_going_records_failed_task_but_finishes(tmp_path: Path) -> None:
     # artifact and the broken one with its error.
     status = read_model(out / "status.yaml", RunReport)
     healthy, broken = status.statuses
-    assert healthy.ok and healthy.kind == "benchmark_panel"
+    assert healthy.state == "finished" and healthy.kind == "benchmark_panel"
     assert any("results.csv" in a["file_name"] for a in healthy.artifacts)
-    assert not broken.ok
+    assert broken.state == "failed"
     assert broken.error and broken.traceback
 
 

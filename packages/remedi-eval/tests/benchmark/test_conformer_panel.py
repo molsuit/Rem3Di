@@ -157,7 +157,7 @@ def _run(roots: dict[str, Path], name: str, panel: BenchmarkPanelConfig) -> Path
             keep_going=False,
         )
     )
-    assert report.n_failed == 0
+    assert report.succeeded
     return output_root
 
 
@@ -195,7 +195,6 @@ def test_every_learner_runs_the_strategies_it_supports(ensemble_run: Path) -> No
         ("ensemble_loss", "mlp"),
     }
     assert cells == expected
-    assert not (ensemble_run / "benchmark" / "failures.yaml").exists()
     # Molecules are counted, not conformers, whatever the strategy.
     assert results[
         ["n_train", "n_val", "n_test"]
@@ -359,7 +358,7 @@ def test_a_panel_without_strategies_scores_the_one_structure_of_a_molecule(
             keep_going=False,
         )
     )
-    assert report.n_failed == 0
+    assert report.succeeded
     results = pd.read_csv(output_root / "benchmark" / "results.csv")
     assert results["conformer_strategy"].tolist() == ["single"]
     (file_name,) = pd.read_csv(output_root / "predictions" / "index.csv")["file_name"]

@@ -32,7 +32,7 @@ def main(argv: list[str] | None = None) -> int:
     setup_logging()
     config = read_model(arguments.config, StructurePreparationConfig)
     report = prepare_structure_datasets(config, only=arguments.only)
-    return 1 if report.n_failed else 0
+    return 0 if report.succeeded else 1
 
 
 if __name__ == "__main__":

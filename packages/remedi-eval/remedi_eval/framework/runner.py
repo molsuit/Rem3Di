@@ -3,8 +3,8 @@
 Builds the run's :class:`EvalContext` and hands the manifest's tasks to the
 shared :func:`remedi_data.runs.task_runner.run_and_record`, which writes
 ``manifest.yaml`` (resolved config) first and ``status.yaml`` (the
-:class:`RunReport`) after every task, so the run is self-describing even on
-failure.
+:class:`RunReport`) as every task starts, records a failure and finishes, so
+the run is self-describing even on failure.
 """
 
 from __future__ import annotations

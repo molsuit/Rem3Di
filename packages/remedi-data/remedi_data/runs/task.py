@@ -1,8 +1,9 @@
 """The runnable-task protocol + per-task status record.
 
 A task is any object with a ``kind`` string and a ``run(ctx)`` that yields (or
-returns a list of) :class:`EvalResult` artifacts. Concrete tasks are pydantic
-config models (so a manifest stays declarative yaml) that also implement ``run``.
+returns a list of) :class:`EvalResult` artifacts and :class:`TaskFailure`
+records. Concrete tasks are pydantic config models (so a manifest stays
+declarative yaml) that also implement ``run``.
 
 The protocol is deliberately **context-agnostic**: an eval task is handed an
 ``EvalContext``, a descriptor analysis a ``DescriptorAnalysisContext``, a
@@ -15,11 +16,26 @@ stay a dependency-light leaf that both sides import.
 from __future__ import annotations
 
 from collections.abc import Iterable
+from enum import StrEnum
 from typing import Any, Protocol, runtime_checkable
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 
+from remedi_data.config_models import StrictModel
 from remedi_data.runs.results import EvalResult
+
+
+class TaskFailure(StrictModel):
+    """One part of a task that raised and was recorded; the task carries on.
+
+    A task yields it among its artifacts. The runner appends it to the task's
+    entry in ``status.yaml`` and rewrites ``status.yaml`` at once, so a job
+    killed later keeps the record; the run report counts it, so a run with a
+    recorded failure does not succeed. A task narrows it with the fields that
+    say which part failed.
+    """
+
+    error: str
 
 
 @runtime_checkable
@@ -30,7 +46,7 @@ class RunnableTask(Protocol):
     @property
     def kind(self) -> str: ...
 
-    def run(self, ctx: Any) -> Iterable[EvalResult]: ...
+    def run(self, ctx: Any) -> Iterable[EvalResult | TaskFailure]: ...
 
 
 def task_status_name(task: Any, index: int) -> str:
@@ -45,13 +61,28 @@ def task_status_name(task: Any, index: int) -> str:
     return f"{index}_{task.kind}_{label}" if label else f"{index}_{task.kind}"
 
 
-class TaskStatus(BaseModel):
-    """One task's outcome, recorded in the run ``status.yaml``."""
+class TaskState(StrEnum):
+    """Where a task is. A task still ``running`` in a finished job's
+    ``status.yaml`` was running when the job was killed."""
+
+    running = "running"
+    finished = "finished"
+    failed = "failed"
+
+
+class TaskStatus(StrictModel):
+    """One task's outcome, recorded in the run ``status.yaml``.
+
+    ``artifacts`` are the files the task wrote, ``failures`` the
+    :class:`TaskFailure` records it yielded; a ``finished`` task may carry
+    failures, a ``failed`` one raised and carries ``error`` and ``traceback``.
+    """
 
     name: str
     kind: str
-    ok: bool
+    state: TaskState
     duration_s: float
     artifacts: list[dict[str, Any]] = Field(default_factory=list)
+    failures: list[dict[str, Any]] = Field(default_factory=list)
     error: str | None = None
     traceback: str | None = None

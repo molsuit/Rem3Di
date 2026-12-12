@@ -43,12 +43,12 @@ def main() -> None:
         )
     logger.info(
         "%d/%d analyses ok -> %s",
-        run_report.n_tasks - run_report.n_failed,
+        run_report.n_tasks - run_report.n_failed_tasks,
         run_report.n_tasks,
         config.analysis.output_root,
     )
-    if run_report.n_failed:
-        raise SystemExit("some analyses failed; see status.yaml")
+    if not run_report.succeeded:
+        raise SystemExit(run_report.failure_summary())
 
 
 if __name__ == "__main__":

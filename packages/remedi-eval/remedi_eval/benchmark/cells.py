@@ -26,6 +26,7 @@ import pandas as pd
 from pydantic import BaseModel
 
 from remedi_data.format import DatasetSpec, EvalMetric, TaskType, discover_datasets
+from remedi_data.runs.task import TaskFailure
 from remedi_eval.benchmark.conformers import MoleculeRows
 from remedi_eval.benchmark.learners import ConformerObjective, Fold, Learner
 from remedi_eval.benchmark.metrics import (
@@ -180,20 +181,22 @@ class CellEvaluation:
     report: MulticlassReport | None = None
 
 
-class BenchmarkFailure(BaseModel):
-    """One part of the panel that raised (recorded, not fatal).
+class BenchmarkFailure(TaskFailure):
+    """One part of the panel that raised (recorded in ``status.yaml``, not fatal).
 
-    The scope is as narrow as what failed: ``descriptor_name`` and
-    ``learner_name`` are both ``None`` when the benchmark itself could not be
-    opened, ``learner_name`` alone is ``None`` when the descriptor matrix could
-    not be loaded, and both are set for one failed (descriptor x learner) cell.
+    The scope is as narrow as what failed: ``descriptor_name`` and the cell
+    fields are ``None`` when the benchmark itself could not be opened, the cell
+    fields alone when the descriptor matrix could not be loaded, and all are
+    set for one failed cell (descriptor x strategy x learner x split column),
+    which ``split_column`` and ``seed`` make re-runnable on its own.
     """
 
     dataset_id: str
     descriptor_name: str | None = None
     conformer_strategy: str | None = None
     learner_name: str | None = None
-    error: str
+    split_column: str | None = None
+    seed: int | None = None
 
 
 @dataclass(frozen=True)

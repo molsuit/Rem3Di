@@ -605,8 +605,10 @@ def test_build_datasets_builds_and_verifies_every_bundle(tmp_path: Path) -> None
 
     report = build_datasets(config)
 
-    assert report.n_failed == 0
-    assert [(status.name, status.ok) for status in report.statuses] == [
+    assert report.succeeded
+    assert [
+        (status.name, status.state == "finished") for status in report.statuses
+    ] == [
         ("0_build_dataset_second", True),
         ("1_build_dataset_synthetic6", True),
         ("2_verify_dataset_second", True),
@@ -614,7 +616,7 @@ def test_build_datasets_builds_and_verifies_every_bundle(tmp_path: Path) -> None
     ]
     dataset_root = tmp_path / "datasets"
     status = yaml.safe_load((dataset_root / "status.yaml").read_text())
-    assert status["n_tasks"] == 4 and status["n_failed"] == 0
+    assert status["n_tasks"] == 4 and status["n_failed_tasks"] == 0
     assert (
         DatasetBuildConfig.model_validate(
             yaml.safe_load((dataset_root / "manifest.yaml").read_text())
@@ -672,7 +674,7 @@ def built_once(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """A bundle root and the dataset root built from it; copy before changing."""
     root = tmp_path_factory.mktemp("built_once")
     write_smiles_bundle(root / "bundles", dataset_id=DATASET_ID)
-    assert build_datasets(build_config(root)).n_failed == 0
+    assert build_datasets(build_config(root)).succeeded
     return root
 
 
@@ -719,7 +721,7 @@ def test_a_rerun_rebuilds_only_when_something_changed(
         )
     config = build_config(tmp_path, **overrides)
 
-    assert build_datasets(config).n_failed == 0
+    assert build_datasets(config).succeeded
 
     summary = read_summary(config, DATASET_ID)
     if rows is None:
@@ -748,7 +750,7 @@ def test_dataset_ids_select_nested_bundles_by_their_relative_path(
 
     report = build_datasets(config)
 
-    assert report.n_failed == 0
+    assert report.succeeded
     assert [status.name for status in report.statuses] == ["0_build_dataset_tdc__AMES"]
     assert read_bundle(tmp_path / "datasets" / "tdc" / "AMES").spec.dataset_id == "AMES"
     assert not (tmp_path / "datasets" / "ignored").exists()
@@ -766,10 +768,10 @@ def test_a_failing_bundle_and_keep_going(tmp_path: Path, keep_going: bool) -> No
 
     if keep_going:
         report = build_datasets(config)
-        assert report.n_failed == 1
+        assert report.n_failed_tasks == 1
         failed, built, verified = report.statuses
-        assert not failed.ok and "smiles: false" in (failed.error or "")
-        assert built.ok and verified.ok
+        assert failed.state == "failed" and "smiles: false" in (failed.error or "")
+        assert built.state == verified.state == "finished"
         assert verified.name.endswith(DATASET_ID)
     else:
         with pytest.raises(ValueError, match="smiles: false"):
@@ -777,7 +779,7 @@ def test_a_failing_bundle_and_keep_going(tmp_path: Path, keep_going: bool) -> No
     assert (tmp_path / "datasets" / DATASET_ID).exists() == keep_going
     assert not (tmp_path / "datasets" / "a_without_smiles").exists()
     status = yaml.safe_load((tmp_path / "datasets" / "status.yaml").read_text())
-    assert status["n_failed"] == 1
+    assert status["n_failed_tasks"] == 1
 
 
 @pytest.mark.parametrize("tampered", [False, True])
@@ -797,7 +799,7 @@ def test_verify_covers_datasets_a_preparer_wrote_directly(
 
     report = build_datasets(build_config(tmp_path))
 
-    assert report.n_failed == int(tampered)
+    assert report.n_failed_tasks == int(tampered)
     (status,) = report.statuses
     assert status.name == "0_verify_dataset_direct"
     assert ("structures_sha256" in (status.error or "")) == tampered
@@ -824,7 +826,7 @@ def test_a_stereo_mismatch_after_embedding_is_dropped_and_counted(
     write_smiles_bundle(tmp_path / "bundles", dataset_id=DATASET_ID)
     config = build_config(tmp_path)
 
-    assert build_datasets(config).n_failed == 0
+    assert build_datasets(config).succeeded
 
     dataset = read_bundle(tmp_path / "datasets" / DATASET_ID)
     assert len(dataset.table) == 5
@@ -861,7 +863,7 @@ def test_one_raising_molecule_does_not_sink_the_dataset(
     )
     write_smiles_bundle(tmp_path / "bundles", dataset_id=DATASET_ID)
 
-    assert build_datasets(build_config(tmp_path)).n_failed == 0
+    assert build_datasets(build_config(tmp_path)).succeeded
 
     directory = tmp_path / "datasets" / DATASET_ID
     dataset = read_bundle(directory)
@@ -896,7 +898,7 @@ def test_a_frame_mmff_could_not_relax_is_dropped_and_counted(
     write_smiles_bundle(tmp_path / "bundles", dataset_id=DATASET_ID)
     config = build_config(tmp_path)
 
-    assert build_datasets(config).n_failed == 0
+    assert build_datasets(config).succeeded
 
     directory = tmp_path / "datasets" / DATASET_ID
     dataset = read_bundle(directory)
@@ -949,13 +951,13 @@ def test_the_build_checks_with_its_workers_and_reuses_the_bundle_hash(
     bundle_directory = write_smiles_bundle(tmp_path / "bundles", dataset_id=DATASET_ID)
     config = build_config(tmp_path, n_workers=3)
 
-    assert build_datasets(config).n_failed == 0
+    assert build_datasets(config).succeeded
 
     assert workers_seen == [3, 3]
     bundle = read_bundle(bundle_directory)
     summary = read_summary(config, DATASET_ID)
     assert summary.bundle_content_sha256 == content_hash_of_table(bundle.table)
-    assert build_datasets(config).n_failed == 0
+    assert build_datasets(config).succeeded
     assert read_summary(config, DATASET_ID).skipped
 
 

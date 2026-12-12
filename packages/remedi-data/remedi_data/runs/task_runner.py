@@ -26,9 +26,12 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from remedi_data.config_models import StrictModel
 from remedi_data.format import git_head_sha
 from remedi_data.runs.task import (
     RunnableTask,
+    TaskFailure,
+    TaskState,
     TaskStatus,
     task_status_name,
 )
@@ -37,13 +40,30 @@ from remedi_data.yaml_io import write_model
 logger = logging.getLogger(__name__)
 
 
-class RunReport(BaseModel):
+class RunReport(StrictModel):
     """What a whole manifest run did — serialised as ``status.yaml``."""
 
     git_sha: str | None
     n_tasks: int
-    n_failed: int
+    #: Tasks that raised.
+    n_failed_tasks: int
+    #: :class:`TaskFailure` records of every task: the parts that raised while
+    #: their task carried on.
+    n_recorded_failures: int
     statuses: list[TaskStatus]
+
+    @property
+    def succeeded(self) -> bool:
+        """No task raised and none recorded a failure: what an entry script
+        turns into its exit code."""
+        return self.n_failed_tasks == 0 and self.n_recorded_failures == 0
+
+    def failure_summary(self) -> str:
+        """How many tasks failed and how many failures were recorded."""
+        return (
+            f"{self.n_failed_tasks} of {self.n_tasks} task(s) failed, "
+            f"{self.n_recorded_failures} failure(s) recorded; see status.yaml"
+        )
 
 
 def run_tasks(
@@ -59,16 +79,19 @@ def run_tasks(
 
     Every task is wrapped: a failure is recorded (with traceback) in the
     returned :class:`TaskStatus` list rather than aborting the run, unless
-    ``keep_going`` is False. ``flush`` — when given — is called with the
-    statuses so far after *every* task, so a wall-clock timeout mid-run still
-    leaves an inspectable ``status.yaml``.
+    ``keep_going`` is False. A :class:`TaskFailure` a task yields is appended
+    to its status. ``flush`` — when given — is called with the statuses so far
+    when a task starts (its status ``running``), after every recorded failure
+    and after the task, so a job killed by its wall-clock limit still leaves an
+    inspectable ``status.yaml`` that names the task it was running and every
+    failure recorded so far.
 
     Args:
         tasks: the expanded task list; each needs ``kind`` and ``run(ctx)``.
         ctx: the per-run context handed to every task, unexamined here.
         out: the run's output root; artifacts serialise relative to it.
         keep_going: False re-raises the first failure after recording it.
-        flush: called with the statuses so far after each task.
+        flush: called with the statuses so far, as above.
         first_index: the number the first task's ``status.yaml`` name counts
             from. A prepare run calls this once per manifest task, expanding
             each into its per-dataset tasks only when that group is about to
@@ -78,46 +101,48 @@ def run_tasks(
     Returns:
         One :class:`TaskStatus` per task that was started, in order.
     """
+
+    def write_statuses() -> None:
+        if flush is not None:
+            flush(statuses)
+
     statuses: list[TaskStatus] = []
     for offset, task in enumerate(tasks):
         name = task_status_name(task, first_index + offset)
         logger.info("=== task %s ===", name)
+        status = TaskStatus(
+            name=name, kind=task.kind, state=TaskState.running, duration_s=0.0
+        )
+        statuses.append(status)
+        write_statuses()
         started = time.monotonic()
         try:
             # A task may rewrite one artifact as it goes (a results table after
-            # every cell); it is listed once, in the place it first appeared.
+            # every benchmark); it is listed once, in the place it first appeared.
             artifacts_by_file: dict[str, dict[str, Any]] = {}
-            for artifact in task.run(ctx):
-                entry = artifact.serialize_to(out)
+            for output in task.run(ctx):
+                if isinstance(output, TaskFailure):
+                    status.failures.append(output.model_dump(mode="json"))
+                    status.duration_s = time.monotonic() - started
+                    write_statuses()
+                    continue
+                entry = output.serialize_to(out)
                 artifacts_by_file[str(entry.get("file_name"))] = entry
-            artifacts = list(artifacts_by_file.values())
-            statuses.append(
-                TaskStatus(
-                    name=name,
-                    kind=task.kind,
-                    ok=True,
-                    duration_s=time.monotonic() - started,
-                    artifacts=artifacts,
-                )
-            )
+                status.artifacts = list(artifacts_by_file.values())
+            status.state = TaskState.finished
         except Exception as exception:  # one task must not sink the run
             logger.exception("task %s failed", name)
-            statuses.append(
-                TaskStatus(
-                    name=name,
-                    kind=task.kind,
-                    ok=False,
-                    duration_s=time.monotonic() - started,
-                    error=repr(exception),
-                    traceback=traceback.format_exc(),
-                )
-            )
+            status.state = TaskState.failed
+            status.error = repr(exception)
+            status.traceback = traceback.format_exc()
             if not keep_going:
                 raise
         finally:
-            # Flush after every task so partial runs are inspectable.
-            if flush is not None:
-                flush(statuses)
+            status.duration_s = time.monotonic() - started
+            logger.info(
+                "task %s %s after %.1f s", name, status.state, status.duration_s
+            )
+            write_statuses()
     return statuses
 
 
@@ -125,7 +150,7 @@ def run_tasks(
 def repository_git_sha() -> str | None:
     """The git sha of the checkout this package is imported from, resolved once.
 
-    ``status.yaml`` is rewritten after every task, so git runs once per process,
+    ``status.yaml`` is rewritten many times per task, so git runs once per process,
     not once per write; and it names the code that ran, not whatever repository
     the working directory happens to be in.
     """
@@ -137,14 +162,16 @@ def make_run_report(n_tasks: int, statuses: list[TaskStatus]) -> RunReport:
     return RunReport(
         git_sha=repository_git_sha(),
         n_tasks=n_tasks,
-        n_failed=sum(not status.ok for status in statuses),
+        n_failed_tasks=sum(status.state is TaskState.failed for status in statuses),
+        n_recorded_failures=sum(len(status.failures) for status in statuses),
         statuses=statuses,
     )
 
 
 #: Written once, before the first task: the resolved config of the run.
 MANIFEST_FILENAME = "manifest.yaml"
-#: Rewritten after every task and once at the end: the :class:`RunReport`.
+#: Rewritten when a task starts, after every recorded failure, after every
+#: task and once at the end: the :class:`RunReport`.
 STATUS_FILENAME = "status.yaml"
 
 
@@ -159,8 +186,9 @@ def run_and_record(
     """Run task groups in order and keep the run self-describing on disk.
 
     ``manifest.yaml`` (``manifest``) is written once, before the first task;
-    ``status.yaml`` after every task and once more at the end, also when a task
-    fails with ``keep_going`` False or a group cannot be built. A group is only
+    ``status.yaml`` when a task starts, after every failure a task records,
+    after every task and once more at the end, also when a task fails with
+    ``keep_going`` False or a group cannot be built. A group is only
     taken from ``task_groups`` when the previous one has finished, so a
     generator can build its next group from what the previous one wrote (the
     dataset build verifies the datasets it has just built).
@@ -204,6 +232,6 @@ def run_and_record(
     finally:
         record()
     report = make_run_report(planned, finished)
-    if report.n_failed:
-        logger.warning("%d/%d task(s) failed", report.n_failed, planned)
+    if not report.succeeded:
+        logger.warning(report.failure_summary())
     return report

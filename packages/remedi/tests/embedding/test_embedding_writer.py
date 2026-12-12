@@ -185,7 +185,7 @@ def test_embed_and_evaluate_scores_the_written_embeddings(
     embedding_report, run_report = embed_and_evaluate(config)
 
     assert embedding_report.written == ["toy_a", "toy_b"]
-    assert run_report.n_failed == 0
+    assert run_report.succeeded
     results = pd.read_csv(tmp_path / "eval_out" / "benchmark" / "results.csv")
     assert set(results.dataset_id) == {"toy_a", "toy_b"}
     assert set(results.descriptor_name) == {"remedi_test"}
@@ -250,7 +250,7 @@ def test_embed_and_analyse_runs_descriptor_analyses_on_the_embeddings(
     assert embedding_report is not None
     assert embedding_report.written == ["corpus"]
     assert stub_encoder == ["corpus"]
-    assert run_report.n_failed == 0
+    assert run_report.succeeded
     output = tmp_path / "analysis_out"
     assert (output / "capacity_diagnostic.yaml").is_file()
     assert (output / "embedding_status.yaml").is_file()
