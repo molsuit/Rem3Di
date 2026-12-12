@@ -85,8 +85,16 @@ class StructureSourceBase(BaseModel):
     def molecule_key_column(self) -> str:
         """For a source without SMILES, the column whose value names the molecule:
         structures that share it (conformers of one complex) get one
-        ``molecule_id`` and ``stereoisomer_id``. ``source_key`` or an extra column."""
+        ``molecule_id``. ``source_key`` or an extra column."""
         return "source_key"
+
+    def stereoisomer_key_column(self) -> str:
+        """For a source without SMILES, the column whose value names the
+        stereoisomer: structures that share it get one ``stereoisomer_id``.
+        The molecule key by default; a source whose molecules come as several
+        stereoisomers names a finer column, constant within no more than one
+        molecule key."""
+        return self.molecule_key_column()
 
     def raw_files(self) -> list[Path]:
         """The files whose sha256 goes into ``provenance.yaml``."""

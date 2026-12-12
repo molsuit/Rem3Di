@@ -430,10 +430,13 @@ def assemble_table(
             table[column] = identity[column].to_numpy()
         table["enantiomer_of"] = identity["enantiomer_of"].array
     else:
-        molecule_keys = combined[source.molecule_key_column()].astype(str)
-        identifier = pd.factorize(molecule_keys)[0].astype(np.int64)
-        table["stereoisomer_id"] = identifier
-        table["molecule_id"] = identifier
+        for id_column, key_column in (
+            ("stereoisomer_id", source.stereoisomer_key_column()),
+            ("molecule_id", source.molecule_key_column()),
+        ):
+            table[id_column] = pd.factorize(combined[key_column].astype(str))[0].astype(
+                np.int64
+            )
         table["enantiomer_of"] = pd.array([pd.NA] * len(combined), dtype="Int64")
     for column in spec.expected_columns():
         if column not in table.columns:

@@ -1,11 +1,14 @@
 """Repeated k-fold splits, materialised as split columns.
 
-Two methods, each run ``repeats`` times with ``fold_count`` rotating test folds:
+Three methods, each run ``repeats`` times with ``fold_count`` rotating test folds:
 
 - :func:`group_k_fold_split_columns` holds out whole groups (an unseen ligand
   family): no group has rows in both the test fold and the rest.
 - :func:`stratified_k_fold_split_columns` spreads every stratum over the folds
   (the next member of a known family).
+- :func:`stratified_group_k_fold_split_columns` does both: whole groups are
+  held out, and the groups of every stratum are spread over the folds (rare
+  classes whose molecules must not straddle a fold).
 
 The valid fold is carved from the training folds the same way as the test fold
 (whole groups, or a stratified share), so early stopping never sees a test
@@ -191,4 +194,136 @@ def stratified_k_fold_split_columns(
             ] = True
             valid_masks.append(valid)
         columns.update(_columns_from_folds(family, repeat, test_fold, valid_masks))
+    return columns
+
+
+def _stratum_of_group(group_code: np.ndarray, stratum_code: np.ndarray) -> np.ndarray:
+    """One stratum per group: the rarest stratum (by rows) among the group's rows."""
+    stratum_sizes = np.bincount(stratum_code)
+    # Rank 0 is the rarest stratum; ties by stratum code.
+    rank_of_stratum = np.empty(len(stratum_sizes), dtype=np.int64)
+    rank_of_stratum[np.lexsort((np.arange(len(stratum_sizes)), stratum_sizes))] = (
+        np.arange(len(stratum_sizes))
+    )
+    rank_of_group = np.full(int(group_code.max()) + 1, len(stratum_sizes))
+    np.minimum.at(rank_of_group, group_code, rank_of_stratum[stratum_code])
+    return rank_of_group
+
+
+def _stratified_group_folds(
+    groups_of_stratum: list[np.ndarray],
+    group_sizes: np.ndarray,
+    fold_count: int,
+    generator: np.random.Generator,
+) -> np.ndarray:
+    """A fold per group: within a stratum the largest group first, each into the
+    fold with the fewest rows of the stratum so far (ties: the fold with the
+    fewest rows overall, then at random)."""
+    fold_of_group = np.empty(len(group_sizes), dtype=np.int64)
+    fold_rows = np.zeros(fold_count, dtype=np.int64)
+    for stratum in generator.permutation(len(groups_of_stratum)):
+        members = generator.permutation(groups_of_stratum[stratum])
+        members = members[np.argsort(-group_sizes[members], kind="stable")]
+        stratum_fold_rows = np.zeros(fold_count, dtype=np.int64)
+        for group in members:
+            fold = int(
+                np.lexsort(
+                    (generator.random(fold_count), fold_rows, stratum_fold_rows)
+                )[0]
+            )
+            fold_of_group[group] = fold
+            stratum_fold_rows[fold] += group_sizes[group]
+            fold_rows[fold] += group_sizes[group]
+    return fold_of_group
+
+
+def _leading_groups(
+    ordered_groups: np.ndarray, group_sizes: np.ndarray, fraction: float
+) -> np.ndarray:
+    """The first groups of ``ordered_groups`` whose rows come closest to
+    ``fraction`` of all its rows: at least one, and never every group."""
+    if len(ordered_groups) < 2:
+        return ordered_groups[:0]
+    cumulative = np.cumsum(group_sizes[ordered_groups])
+    taken = min(
+        int(np.argmin(np.abs(cumulative - fraction * cumulative[-1]))) + 1,
+        len(ordered_groups) - 1,
+    )
+    return ordered_groups[:taken]
+
+
+def stratified_group_k_fold_split_columns(
+    groups: np.ndarray, strata: np.ndarray, family: str, settings: KFoldSettings
+) -> dict[str, np.ndarray]:
+    """Split columns that hold out whole groups and spread every stratum over the folds.
+
+    A group whose rows lie in several strata counts for the rarest of them.
+    Within a stratum the groups are dealt largest first, each into the fold
+    that holds the fewest rows of the stratum so far (ties: the fold with the
+    fewest rows overall, then at random). The valid fold of a column is, for
+    every stratum, whole groups drawn at random from the training folds, as
+    many as come closest to ``valid_fraction`` of the stratum's training rows.
+
+    Raises:
+        ValueError: if ``groups`` and ``strata`` differ in length, or a stratum
+            has fewer than ``fold_count + 1`` groups or leaves fewer than two
+            of them outside a test fold (the valid and the train groups).
+    """
+    if len(groups) != len(strata):
+        raise ValueError(
+            f"groups has {len(groups)} rows and strata {len(strata)}; "
+            "they must name the same rows"
+        )
+    if len(groups) == 0:
+        raise ValueError("stratified group k-fold needs at least one row")
+    group_code = np.unique(np.asarray(groups).astype(str), return_inverse=True)[1]
+    stratum_names, stratum_code = np.unique(
+        np.asarray(strata).astype(str), return_inverse=True
+    )
+    stratum_sizes = np.bincount(stratum_code)
+    name_of_rank = stratum_names[
+        np.lexsort((np.arange(len(stratum_sizes)), stratum_sizes))
+    ]
+    stratum_of_group = _stratum_of_group(group_code, stratum_code)
+    group_sizes = np.bincount(group_code)
+    groups_of_stratum = [
+        np.flatnonzero(stratum_of_group == stratum)
+        for stratum in range(len(stratum_names))
+    ]
+    for stratum, members in enumerate(groups_of_stratum):
+        if 0 < len(members) < settings.fold_count + 1:
+            raise ValueError(
+                f"stratified group k-fold with {settings.fold_count} folds needs at "
+                f"least {settings.fold_count + 1} groups per stratum, but stratum "
+                f"{str(name_of_rank[stratum])!r} has {len(members)}"
+            )
+    columns: dict[str, np.ndarray] = {}
+    for repeat in range(settings.repeats):
+        generator = np.random.default_rng([settings.seed, repeat])
+        fold_of_group = _stratified_group_folds(
+            groups_of_stratum, group_sizes, settings.fold_count, generator
+        )
+        valid_masks = []
+        for fold in range(settings.fold_count):
+            valid_groups = []
+            for stratum, members in enumerate(groups_of_stratum):
+                training_groups = generator.permutation(
+                    members[fold_of_group[members] != fold]
+                )
+                if len(members) and len(training_groups) < 2:
+                    raise ValueError(
+                        f"fold {fold} of repeat {repeat} leaves "
+                        f"{len(training_groups)} group of stratum "
+                        f"{str(name_of_rank[stratum])!r} outside its test fold; a "
+                        "valid and a train group are needed"
+                    )
+                valid_groups.append(
+                    _leading_groups(
+                        training_groups, group_sizes, settings.valid_fraction
+                    )
+                )
+            valid_masks.append(np.isin(group_code, np.concatenate(valid_groups)))
+        columns.update(
+            _columns_from_folds(family, repeat, fold_of_group[group_code], valid_masks)
+        )
     return columns

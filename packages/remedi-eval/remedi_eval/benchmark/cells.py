@@ -293,8 +293,8 @@ def _score_test_fold(
 ) -> list[_Score]:
     """The headline metric of a cell's test predictions, one entry per scored target.
 
-    Regression and binary score each target column; multilabel and multiclass
-    score once. The pairwise ranking task pools conformers per stereoisomer and
+    Regression and binary score each target column; multiclass scores its one
+    column; multilabel scores once over all columns (no target column). The pairwise ranking task pools conformers per stereoisomer and
     ranks each enantiomer pair of the test fold.
     """
     n_test = len(Y_test)
@@ -311,7 +311,9 @@ def _score_test_fold(
     if kind == "multilabel":
         return [_Score(None, _score(Y_test, test_predictions, metric), n_test)]
     if kind == "multiclass":
-        return [_Score(None, _score(Y_test[:, 0], test_predictions, metric), n_test)]
+        return [
+            _Score(col_names[0], _score(Y_test[:, 0], test_predictions, metric), n_test)
+        ]
     return [
         _Score(
             name,

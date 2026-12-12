@@ -4,6 +4,7 @@ from typing import Annotated
 
 from pydantic import Field
 
+from remedi_data.preparation.structures.sources.chiralcat import ChiralcatSource
 from remedi_data.preparation.structures.sources.geom_drugs import GeomDrugsSource
 from remedi_data.preparation.structures.sources.ir_luminescence import (
     IrLuminescenceSource,
@@ -20,7 +21,8 @@ from remedi_data.preparation.structures.sources.tmc_polymerization import (
 from remedi_data.preparation.structures.sources.tmqm import TmqmSource
 
 StructureSource = Annotated[
-    GeomDrugsSource
+    ChiralcatSource
+    | GeomDrugsSource
     | IrLuminescenceSource
     | Pcqm4mv2Source
     | Qm9orSource
@@ -32,6 +34,7 @@ StructureSource = Annotated[
 ]
 
 __all__ = [
+    "ChiralcatSource",
     "GeomDrugsSource",
     "IrLuminescenceSource",
     "Pcqm4mv2Source",

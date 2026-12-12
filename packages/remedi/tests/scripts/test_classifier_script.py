@@ -1,7 +1,7 @@
 """The classifier script end to end, on the CPU with MACE-OFF23 medium (exported).
 
-Runs ``scripts/train_chiral_classifier.py`` on a twelve molecule benchmark with
-two binary labels: it trains one model per split column on the named label,
+Runs ``scripts/train_classifier.py`` on a twelve molecule benchmark with
+two binary labels (or one three-class label): it trains one model per split column on the named label,
 leaves the structure without that label out of the fit, checkpoints the best
 epoch and writes its predictions and results in the benchmark panel's format.
 """
@@ -33,7 +33,7 @@ from testing import write_small_dataset
 # Each launch builds the MACE featurizer: tens of seconds on the CPU.
 pytestmark = pytest.mark.slow
 
-SCRIPT_NAME = "train_chiral_classifier"
+SCRIPT_NAME = "train_classifier"
 SMILES = [
     "CCO",
     "c1ccccc1",
@@ -54,21 +54,47 @@ OTHER_SPLIT = ["test"] * 3 + ["valid"] * 3 + ["train"] * 6
 UNLABELLED_STRUCTURE = 7
 
 
+CLASS_NAMES = ["short", "medium", "long"]
+
+
 def _write_configs(
-    tmp_path: Path, featurizer_directory: Path, *, n_classes: int = 2
+    tmp_path: Path,
+    featurizer_directory: Path,
+    *,
+    n_classes: int = 2,
+    multiclass: bool = False,
 ) -> Path:
-    targets = np.column_stack(
-        [np.arange(len(SMILES)) % 2, np.arange(len(SMILES)) % 2]
-    ).astype(float)
-    targets[UNLABELLED_STRUCTURE, 1] = np.nan
+    """The training yaml of a run on ``long_chain``: one of two binary labels,
+    or with ``multiclass`` the only label, with three classes and a class-balanced
+    focal loss."""
+    if multiclass:
+        targets = (np.arange(len(SMILES)) % 3).astype(float)[:, None]
+        labels = [
+            LabelColumn(
+                name="long_chain",
+                task_type=TaskType.multiclass,
+                n_classes=3,
+                class_names=CLASS_NAMES,
+            )
+        ]
+        metrics = [EvalMetric.balanced_accuracy]
+        classification = {"focal_gamma": 2.0, "class_balanced_alpha": True}
+    else:
+        targets = np.column_stack(
+            [np.arange(len(SMILES)) % 2, np.arange(len(SMILES)) % 2]
+        ).astype(float)
+        labels = [
+            LabelColumn(name="odd", task_type=TaskType.classification),
+            LabelColumn(name="long_chain", task_type=TaskType.classification),
+        ]
+        metrics = [EvalMetric.accuracy]
+        classification = {"focal_gamma": 0.0, "class_balanced_alpha": False}
+    targets[UNLABELLED_STRUCTURE, -1] = np.nan
     dataset = write_small_dataset(
         tmp_path,
         dataset_id="benchmark",
-        labels=[
-            LabelColumn(name="odd", task_type=TaskType.classification),
-            LabelColumn(name="long_chain", task_type=TaskType.classification),
-        ],
-        metrics=[EvalMetric.accuracy],
+        labels=labels,
+        metrics=metrics,
         targets=targets,
         smiles=SMILES,
         splits={"split": SPLIT, "split__other": OTHER_SPLIT},
@@ -144,7 +170,7 @@ def _write_configs(
                 "dataset_path": str(dataset),
                 "label_column": "long_chain",
                 "split_columns": ["split", "split__other"],
-                "classification": {"focal_gamma": 0.0, "class_balanced_alpha": False},
+                "classification": classification,
             }
         )
     )
@@ -226,6 +252,46 @@ def test_the_script_trains_one_model_per_split_and_scores_like_the_panel(
     written = checkpoint.stat().st_mtime_ns
     _run_script(load_script, training_config, monkeypatch)
     assert checkpoint.stat().st_mtime_ns == written
+
+
+def test_a_multiclass_label_is_trained_with_one_probability_per_class(
+    tmp_path: Path, monkeypatch, load_script, mace_off_featurizer_directory: Path
+) -> None:
+    run_directory = tmp_path / "runs" / "smoke"
+    training_config = _write_configs(
+        tmp_path, mace_off_featurizer_directory, n_classes=3, multiclass=True
+    )
+
+    _run_script(load_script, training_config, monkeypatch)
+
+    results = pd.read_csv(run_directory / "benchmark" / "results.csv").set_index(
+        "split_column"
+    )
+    assert results["target_col"].tolist() == ["long_chain"] * 2
+    assert results["metric_name"].tolist() == ["balanced-accuracy"] * 2
+    benchmark = load_benchmark(tmp_path / "benchmark")
+    index = pd.read_csv(run_directory / "predictions" / "index.csv")
+    for file_name, split_column in zip(
+        index["file_name"], index["split_column"], strict=True
+    ):
+        predictions = read_predictions(run_directory / file_name)
+        check_predictions(predictions, benchmark)
+        assert predictions.metadata.prediction_columns == CLASS_NAMES
+        assert predictions.y_pred.shape == (6, 3)
+        np.testing.assert_allclose(predictions.y_pred.sum(axis=1), 1.0, rtol=1e-5)
+        (row,) = score_predictions(predictions, benchmark)
+        assert row.metric_value == pytest.approx(
+            results.loc[split_column, "metric_value"]
+        )
+        # The per-class report covers the labelled structures of the test fold.
+        report_directory = run_directory / "benchmark" / split_column
+        per_class = pd.read_csv(report_directory / "per_class.csv")
+        assert per_class["class_name"].tolist() == CLASS_NAMES
+        assert per_class["support"].sum() == 3
+        assert per_class["recall"].mean() == pytest.approx(row.metric_value)
+        confusion = pd.read_csv(report_directory / "confusion_matrix.csv")
+        assert confusion.columns.tolist() == ["true_class", *CLASS_NAMES]
+        assert confusion[CLASS_NAMES].to_numpy().sum() == 3
 
 
 def test_the_head_must_have_the_classes_of_the_label(

@@ -1,0 +1,42 @@
+# ChiralCat label chirality_type (five classes), Rem3Di trained from scratch
+# (no pretraining): MACE features on the fly; chiral embedding, encoder and head trained end to end with
+# the focal loss (gamma 2) and inverse-frequency class weights.
+# One model per fold of the first repeat of the stratified molecule folds; every
+# molecule is in the test fold of exactly one of them.
+#   uv run python scripts/submit_job.py --kind classifier --group chiralcat \
+#       configs/training/chiralcat/focal/classifier_config.yaml --time <limit>
+training_name: chiral_embedding_focal
+run_group: chiralcat_from_scratch
+dataset_path: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/datasets/chiralcat
+label_column: chirality_type
+split_columns:
+- split__stratified_molecule__r0f0
+- split__stratified_molecule__r0f1
+- split__stratified_molecule__r0f2
+- split__stratified_molecule__r0f3
+- split__stratified_molecule__r0f4
+classification:
+  focal_gamma: 2.0
+  class_balanced_alpha: true
+dataloader:
+  batch_sampling:
+    kind: bucket_batch
+    max_atoms_per_batch: 5250
+    max_batch_size: null
+  num_workers: 12
+  persistent_workers: true
+  pin_memory: true
+  prefetch_factor: 4
+epochs: 40
+learning_rate: 0.0003
+learning_rate_schedule:
+  kind: warm_up_cosine
+  warm_up_fraction: 0.05
+  final_learning_rate_fraction: 0.01
+max_grad_norm: 1.0
+model_config_path: configs/training/chiralcat/architecture_config.yaml
+normalization_batches: 200
+output_base: /dais/fs/scratch/wedigs/remedi/training_runs/chiralcat_from_scratch/chiral_embedding_focal
+seed: 0
+wandb_active: false
+weight_decay: 0.001

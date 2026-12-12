@@ -250,9 +250,15 @@ def extract(config: PipelineConfig) -> ExtractionOutput:
                 reject(out_smiles, class_name, source.path, "dummy_atom", BROKEN)
                 continue
 
+            # A bare atom or ion (the achiral source lists a few, such as
+            # ``[Ca+]``) has no geometry and is not a molecule.
+            if len(symbols) < 2:
+                reject(out_smiles, class_name, source.path, "single_atom", FILTERED)
+                continue
+
             # An atom pinned at the exact origin signals an unrecoverable
             # coordinate failure (real coordinates are never exactly zero).
-            if len(coords) > 1 and any(
+            if any(
                 abs(x) < 1e-6 and abs(y) < 1e-6 and abs(z) < 1e-6 for x, y, z in coords
             ):
                 reject(out_smiles, class_name, source.path, "bad_geometry", BROKEN)

@@ -7,7 +7,7 @@ and one ``state_dict`` file per trained part::
     encoder.pth                              the transformer encoder
     atomic_preprocessor.pth                  the atomic (MACE feature) preprocessor
     geometric_preprocessor.pth               the pair-geometry preprocessor
-    classification_head.pth                  only for a model with heads (chiral classifier)
+    classification_head.pth                  only for a model with heads (a classifier)
 
 The frozen MACE foundation model is not saved; the architecture yaml names it.
 A checkpoint is what training resumes from; descriptors are computed from the

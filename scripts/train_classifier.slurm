@@ -37,5 +37,5 @@ export TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1
 
 nvidia-smi --query-gpu=name,driver_version --format=csv,noheader
 git -C "$PWD" log --oneline -1
-uv run --no-sync python scripts/train_chiral_classifier.py \
+uv run --no-sync python scripts/train_classifier.py \
     --training_config "${CONFIG}" "$@"

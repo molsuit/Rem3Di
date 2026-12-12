@@ -206,7 +206,7 @@ def task_kind(spec: DatasetSpec) -> TaskKind:
         return "binary" if independent else "multilabel"
     if types == {TaskType.multiclass}:
         # Single-label multi-class: exactly one column carrying integer class
-        # indices (e.g. chiral_cat's 5 chirality types).
+        # indices (e.g. ChiralCat's 5 chirality types).
         if len(columns) != 1:
             raise ValueError(
                 f"multiclass benchmark must have one column, got {len(columns)}"

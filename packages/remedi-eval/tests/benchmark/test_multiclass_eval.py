@@ -185,7 +185,7 @@ def test_panel_task_scores_multiclass_and_writes_the_per_class_report(
     results = pd.read_csv(benchmark_dir / "results.csv")
     assert len(results) == 1
     row = results.iloc[0]
-    assert pd.isna(row["target_col"])
+    assert row["target_col"] == "chirality_type"
     assert row["metric_name"] == EvalMetric.balanced_accuracy.value
     assert 0.0 <= row["metric_value"] <= 1.0
 

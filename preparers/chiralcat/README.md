@@ -67,8 +67,8 @@ logs to keep in sync.
 - **`broken`** — erroneous and not fixable: no parseable SMILES, no conformer,
   a dummy atom, an atom pinned at the origin, or a geometry still clashing after
   every repair strategy was tried.
-- **`filtered`** — deliberately excluded: a duplicate, a `drop_types` class, or a
-  `delete` entry in `corrections.yaml`.
+- **`filtered`** — deliberately excluded: a duplicate, a `drop_types` class, a
+  `delete` entry in `corrections.yaml`, or a bare atom or ion (`single_atom`).
 
 Most rejections happen precisely because a molecule had no usable geometry, so
 `rejected.extxyz` holds only the subset that still has coordinates (the
@@ -197,12 +197,13 @@ The pickles named in `pipeline.yaml` and the frozen rebuilds are the pipeline's
 only inputs; they are gitignored and published separately. Two extra CSVs were
 recovered from the model repo's LMDB files before those were removed:
 
-- `paper_splits.csv` (committed beside this README) — the paper's
-  train/valid/test assignment, 9,394 rows of
-  `subset, split, smiles, label, class_name, curated_index`. `subset` is
-  `classifier` (the 1,631-molecule fine-tune set) or `pretrain`.
-  `curated_index` joins to `index` in the curated `dataset.csv`, or is `-1` where this
-  pipeline filtered the molecule out.
+- `paper_splits.csv` (in the raw directory) — the paper's train/valid/test
+  assignment, 9,394 rows of `subset, split, smiles, label, class_name,
+  curated_index`. `subset` is `classifier` (the 1,631-molecule fine-tune set) or
+  `pretrain`. It is a record only and no benchmark split: the paper's split
+  cannot be reproduced on the curated set, because labels were corrected,
+  molecules were removed and its folds separate stereoisomers of one molecule.
+  `curated_index` refers to the build of 2026-09-28, not to the current one.
 - `lmdb_divergent_descriptions.csv` (in the raw directory) — the 15 molecules whose LMDB description
   text differed from `*_description.csv`; the other ~7,000 matched verbatim.
 

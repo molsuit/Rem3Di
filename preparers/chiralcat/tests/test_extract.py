@@ -84,12 +84,14 @@ def _with_an_atom_at_the_origin(smiles: str) -> Chem.Mol:
         ({"SMILES": ["CCO", "CCC"], "mol": [Chem.MolFromSmiles("CCO"), "CCC"]}, None,
          "no_coords", BROKEN),
         ({"SMILES": ["*CCO", "CCC"]}, None, "dummy_atom", BROKEN),
+        ({"SMILES": ["[Ca+2]", "CCC"]}, None, "single_atom", FILTERED),
         ({"SMILES": ["CCO", "CCC"], "mol": [_with_an_atom_at_the_origin("CCO"), "CCC"]},
          None, "bad_geometry", BROKEN),
     ],
     ids=[
         "duplicate", "dropped type", "correction delete", "salt of a kept molecule",
-        "bad smiles", "no mol", "no conformer", "dummy atom", "atom at the origin",
+        "bad smiles", "no mol", "no conformer", "dummy atom", "single atom",
+        "atom at the origin",
     ],
 )  # fmt: skip
 def test_each_rejection_is_recorded_with_its_disposition(

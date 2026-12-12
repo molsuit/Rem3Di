@@ -1,12 +1,12 @@
-"""Train REM3DI models from scratch on one classification label of a benchmark.
+"""Train REM3DI models from scratch on one classification label of a benchmark
+(binary or multiclass).
 
 Supervised counterpart of ``run_online_embedding_denoising_pretraining.py``. The
 frozen MACE foundation model featurizes raw atoms on the fly
 (``PreprocessorWithAtomicEmbedding``); the trainable pseudoscalar preprocessor +
 transformer encoder + classification head are optimized end to end with a
 focal-loss objective (``focal_gamma: 0`` is cross-entropy; the class-balanced
-focal loss suits the heavy achiral/central vs. axial/helical/planar imbalance
-of the chiral-type task).
+focal loss is for a label with rare classes, such as ChiralCat's chirality type).
 
 The architecture is the *unified* ``kind: regression`` config whose single head
 carries ``n_classes`` — that and ``mace_config`` (which switches the preprocessor
@@ -26,13 +26,17 @@ the cells of the evaluation's benchmark panel. The run directory holds::
     predictions/<cell>.npz          that checkpoint's validation and test predictions
     predictions/index.csv           (:mod:`remedi_eval.predictions`)
     benchmark/results.csv           the benchmark's headline metric on each test fold
+    benchmark/<split column>/       for a label with more than two classes: the
+                                    per-class precision, recall, F1 and support
+                                    (``per_class.csv``) and the confusion matrix
+                                    (``confusion_matrix.csv``) of the test fold
 
 so a run is read like a panel run (``score_predictions``, the arm comparison).
 A split column whose predictions file exists is not trained again: a job that
 hit its time limit continues when its snapshot is submitted again.
 
 Run with:
-    uv run python scripts/train_chiral_classifier.py \\
+    uv run python scripts/train_classifier.py \\
         --training_config configs/training/qm9or/s_configuration/classifier_config.yaml
 """
 
@@ -81,18 +85,25 @@ from remedi_eval.benchmark.metrics import (
     class_display_names,
     macro_auroc_ovr,
     macro_f1,
+    multiclass_report,
 )
 from remedi_eval.descriptors import producer_record
 from remedi_eval.predictions import (
     INDEX_FILE_NAME,
     PREDICTIONS_DIRECTORY,
     CellPredictions,
+    PredictedFold,
     PredictionsMetadata,
     read_predictions,
 )
-from remedi_eval.protocol import Benchmark, ClassificationTask, load_benchmark
+from remedi_eval.protocol import (
+    MISSING_CLASS,
+    Benchmark,
+    ClassificationTask,
+    load_benchmark,
+)
 
-logger = logging.getLogger("remedi.chiral")
+logger = logging.getLogger("remedi.classifier")
 device = "cuda" if torch.cuda.is_available() else "cpu"
 
 RESULTS_FILE_NAME = Path("benchmark") / "results.csv"
@@ -221,6 +232,27 @@ def write_run_tables(run_directory: Path, benchmark: Benchmark) -> pd.DataFrame:
     results_path.parent.mkdir(parents=True, exist_ok=True)
     results.to_csv(results_path, index=False)
     return results
+
+
+def write_multiclass_report(
+    run_directory: Path, predictions: CellPredictions, task: ClassificationTask
+) -> None:
+    """The per-class table and the confusion matrix of the labelled test
+    structures, as the benchmark panel writes them for a multiclass cell."""
+    structure_ids, probabilities = predictions.of_fold(PredictedFold.test)
+    labelled = task.class_indices[structure_ids] != MISSING_CLASS
+    report = multiclass_report(
+        task.class_indices[structure_ids][labelled],
+        probabilities[labelled],
+        task.class_count,
+        task.class_names,
+    )
+    directory = run_directory / RESULTS_FILE_NAME.parent / task.split_column
+    directory.mkdir(parents=True, exist_ok=True)
+    report.per_class.to_csv(directory / "per_class.csv", index=False)
+    confusion = pd.DataFrame(report.confusion_matrix, columns=report.class_names)
+    confusion.insert(0, "true_class", report.class_names)
+    confusion.to_csv(directory / "confusion_matrix.csv", index=False)
 
 
 def train_split(
@@ -469,6 +501,8 @@ def main() -> None:
             probabilities[:, 1:] if n_classes == 2 else probabilities,
         )
         predictions.to_result().serialize_to(run_directory)
+        if n_classes > 2:
+            write_multiclass_report(run_directory, predictions, task)
         results = write_run_tables(run_directory, benchmark)
         scored = results[results["split_column"] == task.split_column].iloc[0]
         logger.info(

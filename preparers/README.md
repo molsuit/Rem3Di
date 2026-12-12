@@ -2,7 +2,7 @@
 
 Each preparer turns one public source into prepared benchmark bundles
 (`BENCHMARK_DATA_FORMAT.md`) or, for ChiralCat, into the curated dataset a
-bundle preparer reads. They used to live in the separate `remedi-data` and
+structure source of `remedi-data` reads. They used to live in the separate `remedi-data` and
 `chiral_cat_cleaning` repositories and are now members of this repository's uv
 workspace, each with its own `pyproject.toml`.
 
@@ -18,6 +18,12 @@ of `remedi-data` (`preparation/structures/sources/qm9or.py`), written straight
 into the dataset format by
 `configs/dataset_creation/qm9or/prepare_benchmark.yaml`.
 
+ChiralCat takes two steps. `build-chiralcat-dataset` cleans the source pickles
+into the curated files, and the structure source
+`preparation/structures/sources/chiralcat.py` writes those into the dataset
+format (one five-class label, stratified molecule folds) with
+`configs/dataset_creation/chiralcat/prepare_benchmark.yaml`.
+
 ## Data
 
 Nothing under `benchmark_data/` at the repository root is committed:
@@ -30,8 +36,8 @@ benchmark_data/
 ```
 
 What stays in git is what makes the benchmarks reproducible and is small: the
-preparers, the frozen split file (`chiralcat/paper_splits.csv`) and the sha256 pins of every input (in each
-preparer's config or provenance). The data itself is to be published
+preparers and the sha256 pins of every input (in each preparer's config or
+provenance). The data itself is to be published
 separately (build-order step 11).
 
 ## Running

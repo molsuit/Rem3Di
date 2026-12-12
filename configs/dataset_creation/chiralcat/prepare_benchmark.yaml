@@ -1,0 +1,20 @@
+# The ChiralCat chirality-type benchmark (Peng et al., AI Chemistry 2025): the
+# curated molecules of preparers/chiralcat with one five-class label (achiral,
+# central, axial, helical, planar) and five-fold splits, repeated three times,
+# that keep a molecule's stereoisomers in one fold and spread every class over
+# the folds. The source module documents every rule:
+# packages/remedi-data/remedi_data/preparation/structures/sources/chiralcat.py
+#
+#   uv run --no-sync build-chiralcat-dataset      # the curated files, once
+#   uv run --no-sync python scripts/dataset_creation/prepare_structures.py \
+#       --config configs/dataset_creation/chiralcat/prepare_benchmark.yaml
+output_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/datasets
+work_root: /dais/fs/scratch/wedigs/remedi/pretraining_work/chiralcat_benchmark
+settings:
+  shard_size: 20000
+  # The default (every CPU the process may use) breaks the worker pool on a login node.
+  workers: 8
+sources:
+  - kind: chiralcat
+    structures: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/curated/chiralcat/dataset.extxyz
+    index_file: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/curated/chiralcat/dataset.csv

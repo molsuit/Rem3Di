@@ -1,4 +1,4 @@
-"""The focal loss of the chiral classifier and the MLP probe, and its inverse-frequency
+"""The focal loss of the end-to-end classifier and the MLP probe, and its inverse-frequency
 class weights."""
 
 from __future__ import annotations

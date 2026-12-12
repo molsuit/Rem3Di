@@ -759,7 +759,7 @@ class MlpLearner(LearnerBase):
     allow_cpu_mlp: bool = False
     # Multiclass objective: "cross_entropy" or "focal" (Lin et al. 2017). Focal
     # down-weights the dominant classes — set it for imbalanced multiclass
-    # panels like chiral_cat; ``focal_gamma=0`` is cross-entropy. Ignored by the
+    # panels like chiralcat; ``focal_gamma=0`` is cross-entropy. Ignored by the
     # regression/binary/multilabel paths.
     loss: Literal["cross_entropy", "focal"] = "cross_entropy"
     focal_gamma: float = 2.0

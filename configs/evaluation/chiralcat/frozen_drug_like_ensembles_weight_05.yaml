@@ -1,0 +1,47 @@
+# ChiralCat (five chirality types, one multiclass task) with a frozen Rem3Di
+# descriptor: the exported model embeds the 16,968 structures once; linear,
+# LightGBM and MLP learners are fitted on the descriptors over the 15 stratified
+# molecule folds. Headline metric: balanced accuracy; each cell also writes the
+# per-class report and the confusion matrix.
+#   sbatch --job-name=chiralcat_frozen_drug_like_ensembles_weight_05 --time=01:00:00 \
+#       /dais/u/wedigs/descriptors/jobs/embed_and_evaluate_develop.slurm \
+#       configs/evaluation/chiralcat/frozen_drug_like_ensembles_weight_05.yaml
+embedding:
+  kind: remedi
+  name: drug_like_ensembles_weight_05
+  model_directory: /dais/fs/scratch/wedigs/remedi/models/drug_like_ensembles_weight_05
+manifest:
+  model:
+    kind: precomputed
+    name: drug_like_ensembles_weight_05
+    embeddings_root: /dais/fs/scratch/wedigs/remedi/eval_runs/embeddings
+  output_root: /dais/fs/scratch/wedigs/remedi/eval_runs/chiralcat/drug_like_ensembles_weight_05
+  tasks:
+  - kind: benchmark_panel
+    eval_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/datasets
+    dataset_ids:
+    - chiralcat
+    split_columns:
+    - split__stratified_molecule__r0f0
+    - split__stratified_molecule__r0f1
+    - split__stratified_molecule__r0f2
+    - split__stratified_molecule__r0f3
+    - split__stratified_molecule__r0f4
+    - split__stratified_molecule__r1f0
+    - split__stratified_molecule__r1f1
+    - split__stratified_molecule__r1f2
+    - split__stratified_molecule__r1f3
+    - split__stratified_molecule__r1f4
+    - split__stratified_molecule__r2f0
+    - split__stratified_molecule__r2f1
+    - split__stratified_molecule__r2f2
+    - split__stratified_molecule__r2f3
+    - split__stratified_molecule__r2f4
+    learners:
+    - kind: linear
+      name: linear
+    - kind: lightgbm
+      name: lightgbm
+    - kind: mlp
+      name: mlp
+  seed: 0

@@ -111,7 +111,7 @@ def _multiclass_labels(
 
 def balanced_accuracy(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     """Mean per-class recall (chance = 1/n_classes). Robust to imbalance —
-    the headline for the chiral_cat panel where achiral/central dominate."""
+    the headline for the chiralcat panel where achiral/central dominate."""
     yt, pred = _multiclass_labels(y_true, y_pred)
     return float(balanced_accuracy_score(yt, pred))
 
