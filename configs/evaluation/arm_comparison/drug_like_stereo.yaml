@@ -1,0 +1,26 @@
+# Paired bootstrap comparison for experiment 22 (stereo pretraining): arm A
+# (input only), arm B (frozen pseudoscalar target) and arm B with
+# pseudoscalar_loss_weight 8 against the baseline without stereo information
+# (drug_like_ensembles weight_05), on the 37 benchmarks.
+#   sbatch /dais/u/wedigs/descriptors/jobs/compare_arms_develop.slurm configs/evaluation/arm_comparison/drug_like_stereo.yaml
+run_roots:
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/drug_like_stereo/input_only
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/drug_like_stereo/frozen_target
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/drug_like_stereo/frozen_target_weight_8
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/drug_like_ensembles/weight_05
+eval_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/datasets
+output_root: /dais/fs/scratch/wedigs/remedi/eval_runs/drug_like_stereo/arm_comparison
+bootstrap:
+  n_resamples: 2000
+  resample_splits: true
+  # TDC and MoleculeNet test folds are scaffold splits; the Polaris test folds
+  # are the shipped (temporal or curated) sets, resampled by molecule.
+  default_resampling_unit: scaffold
+  resampling_units:
+    polaris_adme_fang: molecule
+    polaris_antiviral_admet: molecule
+    polaris_antiviral_potency: molecule
+    polaris_pkis2_subset: molecule
+    polaris_pkis2_subset_cls: molecule
+false_discovery_rate: 0.05
+workers: 16
