@@ -1,0 +1,36 @@
+# ChiralCat null baseline: the class frequencies of the training fold, features
+# ignored; the floor of the balanced accuracy (0.2 with five classes). The null
+# learner needs a descriptor to be handed, so it reads the embeddings that
+# mace_polar_layer1_mean.yaml wrote; run that config first. No GPU needed:
+#   uv run --no-sync python scripts/evaluation/run_eval.py \
+#       --config configs/evaluation/chiralcat/null_baseline.yaml
+model:
+  kind: precomputed
+  name: mace_polar_layer1_mean
+  embeddings_root: /dais/fs/scratch/wedigs/remedi/eval_runs/embeddings
+output_root: /dais/fs/scratch/wedigs/remedi/eval_runs/chiralcat/null_baseline
+tasks:
+- kind: benchmark_panel
+  eval_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/datasets
+  dataset_ids:
+  - chiralcat
+  split_columns:
+  - split__stratified_molecule__r0f0
+  - split__stratified_molecule__r0f1
+  - split__stratified_molecule__r0f2
+  - split__stratified_molecule__r0f3
+  - split__stratified_molecule__r0f4
+  - split__stratified_molecule__r1f0
+  - split__stratified_molecule__r1f1
+  - split__stratified_molecule__r1f2
+  - split__stratified_molecule__r1f3
+  - split__stratified_molecule__r1f4
+  - split__stratified_molecule__r2f0
+  - split__stratified_molecule__r2f1
+  - split__stratified_molecule__r2f2
+  - split__stratified_molecule__r2f3
+  - split__stratified_molecule__r2f4
+  learners:
+  - kind: null_baseline
+    name: null_baseline
+seed: 0
