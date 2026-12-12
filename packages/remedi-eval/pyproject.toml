@@ -46,6 +46,14 @@ descriptor-analysis = [
     "pymatgen>=2026.3.23",
     "chemiscope>=1.0.3",
 ]
+# The 2D graph baselines of framework/tasks/graph_baselines.py, which train from scratch on
+# SMILES. molecular-mpnn is the D-MPNN (the Chemprop architecture) with four dependencies; the
+# chemprop package itself is not used, because it pins RDKit exactly through cuik_molmaker_pin
+# and pulls its CLI, its own splitting and a trainer that none of this uses.
+graph-baselines = [
+    "molecular-mpnn",
+    "torch-geometric>=2.8.1",
+]
 # GPU nearest-neighbour Tanimoto in dataset_analysis/comparison.py (backend "nvmolkit").
 cuda = [
     "nvmolkit>=0.7.0",
@@ -73,3 +81,5 @@ DEP002 = ["nvidia-cuda-runtime-cu12"]
 [tool.uv.sources]
 remedi-data = { workspace = true }
 torch = { index = "pytorch-cu132" }
+# Our own D-MPNN, pinned by revision like the mace-torch fork in the root pyproject.
+molecular-mpnn = { git = "https://github.com/steffen-wedig/molecular_mpnn.git", rev = "65db2ac0e3c62c6d74400ed791f98f529a9a1b06" }
