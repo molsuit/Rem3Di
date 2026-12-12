@@ -86,6 +86,36 @@ class EvalManifest(StrictModel):
             )
         return self
 
+    def with_overrides(
+        self, *, dataset_ids: list[str] | None = None, output_root: Path | None = None
+    ) -> EvalManifest:
+        """This manifest narrowed to ``dataset_ids`` and written to
+        ``output_root``; ``None`` leaves either as it is.
+
+        What one task of a job array runs: one dataset of the manifest into an
+        output root of its own. A task that lists its ``dataset_ids`` can only
+        be narrowed to some of them, so an override never runs a dataset the
+        manifest does not name.
+
+        Raises:
+            ValueError: if a dataset id is not one a task lists, or the
+                narrowed manifest does not validate (no id, a repeated id).
+        """
+        updated = self.model_dump()
+        if output_root is not None:
+            updated["output_root"] = output_root
+        if dataset_ids is not None:
+            for task, updated_task in zip(self.tasks, updated["tasks"], strict=True):
+                if task.dataset_ids is not None:
+                    unlisted = sorted(set(dataset_ids) - set(task.dataset_ids))
+                    if unlisted:
+                        raise ValueError(
+                            f"the dataset ids {unlisted} are not among the "
+                            f"dataset_ids of the manifest's {task.kind} task"
+                        )
+                updated_task["dataset_ids"] = list(dataset_ids)
+        return EvalManifest.model_validate(updated)
+
     def descriptor_cache(self) -> Path:
         return self.descriptor_cache_dir or (
             self.output_root.parent / "descriptor_cache"

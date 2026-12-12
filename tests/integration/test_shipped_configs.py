@@ -244,3 +244,21 @@ def test_the_graph_baselines_cover_the_benchmarks_of_the_ecfp_panels() -> None:
     assert task.split_columns == [f"split__seed{number}" for number in range(1, 6)]
     (model,) = task.models
     assert model == ChempropModel()
+
+
+def test_the_graph_baseline_array_has_one_task_per_dataset() -> None:
+    """The job array's range is the dataset list of the shipped config, runs on
+    H200/B200 only and is not throttled."""
+    (task,) = read_model(
+        CONFIGS / "evaluation" / "graph_baselines" / "chemprop.yaml", EvalManifest
+    ).tasks
+    assert task.dataset_ids is not None
+    script = REPOSITORY_ROOT / "scripts" / "evaluation" / "run_graph_baselines.slurm"
+    directives = [
+        line.removeprefix("#SBATCH ").strip()
+        for line in script.read_text().splitlines()
+        if line.startswith("#SBATCH ")
+    ]
+    assert f"--array=0-{len(task.dataset_ids) - 1}" in directives
+    assert "--exclude=daisg301,daisg302" in directives
+    assert "--gres=gpu:1" in directives

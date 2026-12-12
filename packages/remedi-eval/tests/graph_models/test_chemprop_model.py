@@ -9,6 +9,7 @@ label, and refuses a validation fold it could not stop on.
 
 from __future__ import annotations
 
+import subprocess
 import sys
 
 import numpy as np
@@ -205,6 +206,16 @@ def test_the_input_identity_names_the_featuriser() -> None:
     identity = ChempropModel().input_identity()
     assert identity.startswith("molecular-mpnn ")
     assert identity.endswith("72 atom features, 15 bond features")
+
+
+@pytest.mark.slow
+def test_importing_the_framework_does_not_import_the_extra() -> None:
+    """A base install runs everything but a graph-model fit."""
+    script = (
+        "import sys, remedi_eval.framework, remedi_eval.graph_models; "
+        "sys.exit('molecular_mpnn' in sys.modules or 'torch_geometric' in sys.modules)"
+    )
+    assert subprocess.run([sys.executable, "-c", script], check=False).returncode == 0
 
 
 def test_a_missing_extra_is_named(monkeypatch: pytest.MonkeyPatch) -> None:
