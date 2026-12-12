@@ -8,8 +8,8 @@
 #       configs/evaluation/tmc_polymerization/tmqm_and_benchmark_conformers.yaml
 #   uv run --no-sync python scripts/evaluation/score_within_groups.py \
 #       --run /dais/fs/scratch/wedigs/remedi/eval_runs/tmc_polymerization/tmqm_and_benchmark_conformers \
-#       --dataset /dais/fs/scratch/wedigs/remedi/benchmark_data_ensembles/datasets/tmc_polymerization \
-#       --group-columns condition_group scheme_id
+#       --dataset /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/datasets/tmc_polymerization \
+#       --group-columns condition_group scheme_id --other-structures
 embedding:
   kind: remedi
   name: tmc_tmqm_and_benchmark_conformers

@@ -8,8 +8,8 @@
 #       configs/evaluation/tmc_polymerization/drug_like_1m_per_atom_256.yaml
 #   uv run --no-sync python scripts/evaluation/score_within_groups.py \
 #       --run /dais/fs/scratch/wedigs/remedi/eval_runs/tmc_polymerization/drug_like_1m_per_atom_256 \
-#       --dataset /dais/fs/scratch/wedigs/remedi/benchmark_data_ensembles/datasets/tmc_polymerization \
-#       --group-columns condition_group scheme_id
+#       --dataset /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/datasets/tmc_polymerization \
+#       --group-columns condition_group scheme_id --other-structures
 embedding:
   kind: remedi
   name: drug_like_1m_per_atom_256

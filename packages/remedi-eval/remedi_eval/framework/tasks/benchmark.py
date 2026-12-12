@@ -22,10 +22,10 @@ cell that raises are each yielded as a :class:`BenchmarkFailure`, which the
 runner records in the task's ``status.yaml`` entry at once, and the panel
 continues with everything else (with the manifest's ``keep_going: false`` the
 first failure is recorded and re-raised instead). A run with a recorded failure
-does not succeed: ``run_eval.py`` exits non-zero. ``results.csv``,
-``predictions/index.csv`` and ``conformer_statistics.csv`` are written once per
-benchmark (each atomically), so a job killed by its wall-clock limit keeps every
-benchmark it finished and every failure.
+does not succeed: ``run_eval.py`` exits non-zero. ``results.csv`` and
+``conformer_statistics.csv`` are written once per benchmark (each atomically),
+so a job killed by its wall-clock limit keeps every benchmark it finished and
+every failure.
 
 Every cell writes its validation and test predictions
 (:mod:`remedi_eval.predictions`) to ``predictions/<cell>.npz`` as soon as it is
@@ -86,7 +86,7 @@ from remedi_eval.framework.context import EvalContext
 from remedi_eval.predictions import (
     BENCHMARK_DIRECTORY,
     CellPredictions,
-    panel_tables,
+    results_table,
 )
 from remedi_eval.protocol import (
     Benchmark,
@@ -388,20 +388,17 @@ class _PanelRecord:
 
     A cell's predictions file is written as soon as the cell is scored; the
     tables (:meth:`tables`) once per benchmark, so a panel rewrites them as
-    often as it has benchmarks, not cells. A predictions file is always
-    written before the index that names it.
+    often as it has benchmarks, not cells.
     """
 
     keep_going: bool
     rows: list[BenchmarkResultRow] = field(default_factory=list)
-    prediction_index: list[dict[str, object]] = field(default_factory=list)
     statistics: list[ConformerStatistics] = field(default_factory=list)
 
     def tables(self) -> list[TableResult]:
-        """``results.csv``, the predictions index and
-        ``conformer_statistics.csv`` of everything so far."""
+        """``results.csv`` and ``conformer_statistics.csv`` of everything so far."""
         return [
-            *panel_tables(self.rows, self.prediction_index),
+            results_table(self.rows),
             TableResult(
                 file_name=BENCHMARK_DIRECTORY / CONFORMER_STATISTICS_FILE_NAME,
                 frame=pd.DataFrame([row.model_dump() for row in self.statistics]),
@@ -413,7 +410,6 @@ class _PanelRecord:
     ) -> ArrayResult:
         """Record one cell; returns its predictions file."""
         self.rows.extend(rows)
-        self.prediction_index.append(predictions.index_row())
         return predictions.to_result()
 
     def fail(

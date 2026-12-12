@@ -1,8 +1,8 @@
 """Find every arm's predictions files across panel runs.
 
-Each panel run keeps ``predictions/index.csv`` (one row per cell). An arm is a
-(descriptor, conformer strategy, learner) triple; for every dataset it has one predictions file per
-split column. An arm may be spread over several runs (an array job writes one
+Every predictions file of a run (:func:`find_predictions`) is one cell. An arm
+is a (descriptor, conformer strategy, learner) triple; for every dataset it has
+one predictions file per split column. An arm may be spread over several runs (an array job writes one
 run root per task); only two files for one split column of one dataset are
 ambiguous, and such an arm must be pinned to one run in the config.
 """
@@ -15,7 +15,7 @@ from pathlib import Path
 import pandas as pd
 
 from remedi_eval.aggregate.config import ArmConfig, ComparisonConfig
-from remedi_eval.predictions import INDEX_FILE_NAME, PREDICTIONS_DIRECTORY
+from remedi_eval.predictions import find_predictions
 
 
 @dataclass(frozen=True)
@@ -43,27 +43,28 @@ class CollectedPredictions:
     by_dataset: dict[str, list[ArmPredictions]]
 
 
-def read_index(run_root: Path) -> pd.DataFrame:
-    """One run's predictions index with absolute file paths and its run root.
+def _cells_of(run_root: Path) -> pd.DataFrame:
+    """One row per predictions file of a run: its cell, its run root and its path.
 
     Raises:
-        FileNotFoundError: if the run has no predictions index (a run made
-            before predictions were written, or not a panel run).
+        FileNotFoundError: if the run holds no predictions file.
+        PredictionsError: if a file's metadata does not validate.
     """
     run_root = Path(run_root).resolve()
-    index_path = run_root / PREDICTIONS_DIRECTORY / INDEX_FILE_NAME
-    if not index_path.exists():
-        raise FileNotFoundError(
-            f"{run_root} has no {PREDICTIONS_DIRECTORY / INDEX_FILE_NAME}; re-run its "
-            "benchmark panel with a version that writes predictions"
-        )
-    index = pd.read_csv(index_path)
-    if "conformer_strategy" not in index.columns:
-        # A run made before conformer strategies existed.
-        index["conformer_strategy"] = "single"
-    index["run_root"] = run_root
-    index["path"] = [run_root / name for name in index["file_name"]]
-    return index
+    return pd.DataFrame(
+        [
+            {
+                "dataset_id": stored.metadata.dataset_id,
+                "descriptor_name": stored.metadata.descriptor_name,
+                "conformer_strategy": stored.metadata.conformer_strategy,
+                "learner_name": stored.metadata.learner_name,
+                "split_column": stored.metadata.split_column,
+                "run_root": run_root,
+                "path": stored.path,
+            }
+            for stored in find_predictions(run_root)
+        ]
+    )
 
 
 def _rows_of(index: pd.DataFrame, arm: ArmConfig) -> pd.DataFrame:
@@ -106,12 +107,13 @@ def collect_predictions(config: ComparisonConfig) -> CollectedPredictions:
     """Every selected arm's files per dataset.
 
     Raises:
-        FileNotFoundError: if a run has no predictions index.
+        FileNotFoundError: if a run holds no predictions file.
+        PredictionsError: if a predictions file's metadata does not validate.
         ValueError: if an arm is not found or has two files for one split
             column of a dataset.
     """
     index = pd.concat(
-        [read_index(run_root) for run_root in config.run_roots], ignore_index=True
+        [_cells_of(run_root) for run_root in config.run_roots], ignore_index=True
     )
     if config.dataset_ids is not None:
         index = index[index["dataset_id"].isin(config.dataset_ids)]

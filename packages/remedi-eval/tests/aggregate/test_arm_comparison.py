@@ -47,6 +47,7 @@ from remedi_eval.aggregate.comparison import across_dataset_table, comparison_ta
 from remedi_eval.benchmark.learners import LinearLearner, NullLearner
 from remedi_eval.descriptors import EcfpConfig
 from remedi_eval.framework import BenchmarkPanelConfig, EvalManifest, run_manifest
+from remedi_eval.predictions import find_predictions
 from testing import ACHIRAL_TEN_SMILES, TEN_ROW_SPLIT, write_small_dataset
 
 FIRST = Arm("a", "linear", "a + linear")
@@ -461,16 +462,20 @@ def test_a_panel_run_is_compared_end_to_end(tmp_path: Path) -> None:
         assert (config.output_root / name).exists()
 
 
-def _keep_index_rows(run_root: Path, keep: pd.Series | None = None, **equal) -> None:
-    """Rewrite a run's predictions index to the rows matching ``equal``
-    (column -> value) or, with ``keep``, to the rows ``keep`` selects."""
-    index_path = run_root / "predictions" / "index.csv"
-    index = pd.read_csv(index_path)
-    if keep is None:
-        keep = pd.Series(True, index=index.index)
-        for column, value in equal.items():
-            keep &= index[column] == value
-    index[keep].to_csv(index_path, index=False)
+def _delete_predictions(run_root: Path, **equal: str) -> None:
+    """Delete the run's predictions files whose metadata matches ``equal``
+    (field -> value)."""
+    for stored in find_predictions(run_root):
+        metadata = stored.metadata.model_dump()
+        if all(metadata[name] == value for name, value in equal.items()):
+            stored.path.unlink()
+
+
+def _keep_dataset(run_root: Path, dataset_id: str) -> None:
+    """Delete the run's predictions files of every other dataset."""
+    for stored in find_predictions(run_root):
+        if stored.metadata.dataset_id != dataset_id:
+            stored.path.unlink()
 
 
 def _comparison_config(tmp_path: Path, run_roots: list[Path], **update):
@@ -487,8 +492,8 @@ def test_an_arm_spread_over_two_runs_is_collected_from_both(tmp_path: Path) -> N
     _datasets(tmp_path)
     first_run = _panel_run(tmp_path, "first")
     second_run = _panel_run(tmp_path, "second")
-    _keep_index_rows(first_run, dataset_id="toy_a")
-    _keep_index_rows(second_run, dataset_id="toy_b")
+    _keep_dataset(first_run, "toy_a")
+    _keep_dataset(second_run, "toy_b")
     config = _comparison_config(tmp_path, [first_run, second_run])
 
     collected = collect_predictions(config)
@@ -511,15 +516,12 @@ def test_one_split_column_in_two_runs_must_be_pinned_to_one(tmp_path: Path) -> N
     first_run = _panel_run(tmp_path, "first")
     second_run = _panel_run(tmp_path, "second")
     # Only one split column of one dataset is in both runs.
-    _keep_index_rows(first_run, dataset_id="toy_a")
-    _keep_index_rows(second_run, dataset_id="toy_b")
-    first_index = pd.read_csv(first_run / "predictions" / "index.csv")
-    duplicate = first_index[first_index["split_column"] == "split__seed1"]
-    pd.concat(
-        [pd.read_csv(second_run / "predictions" / "index.csv"), duplicate]
-    ).to_csv(second_run / "predictions" / "index.csv", index=False)
-    for file_name in duplicate["file_name"]:
-        (second_run / file_name).write_bytes((first_run / file_name).read_bytes())
+    _keep_dataset(first_run, "toy_a")
+    _keep_dataset(second_run, "toy_b")
+    for stored in find_predictions(first_run):
+        if stored.metadata.split_column == "split__seed1":
+            copy = second_run / "predictions" / stored.path.name
+            copy.write_bytes(stored.path.read_bytes())
 
     with pytest.raises(ValueError, match="two predictions files") as raised:
         collect_predictions(_comparison_config(tmp_path, [first_run, second_run]))
@@ -558,14 +560,7 @@ def test_one_split_column_in_two_runs_must_be_pinned_to_one(tmp_path: Path) -> N
 def test_a_dataset_whose_arms_used_other_splits_is_recorded(tmp_path: Path) -> None:
     _datasets(tmp_path)
     run_root = _panel_run(tmp_path, "run")
-    index_path = run_root / "predictions" / "index.csv"
-    index = pd.read_csv(index_path)
-    drop = (
-        (index["dataset_id"] == "toy_b")
-        & (index["learner_name"] == "null_baseline")
-        & (index["split_column"] == "split__seed2")
-    )
-    index[~drop].to_csv(index_path, index=False)
+    _drop_null_baseline_second_split_of_toy_b(run_root)
 
     result = run_comparison(
         ComparisonConfig(
@@ -614,20 +609,17 @@ def test_the_compared_runs_arms_and_datasets_are_the_configured_ones(
             config(arms=[ArmConfig(descriptor_name="ecfp_64", learner_name="linear")])
         )
     (tmp_path / "not_a_panel_run").mkdir()
-    with pytest.raises(FileNotFoundError, match=r"index\.csv"):
+    with pytest.raises(FileNotFoundError, match="no predictions files"):
         run_comparison(config(run_roots=[run_root, tmp_path / "not_a_panel_run"]))
 
 
 def _drop_null_baseline_second_split_of_toy_b(run_root: Path) -> None:
     """Leave the null baseline's ``toy_b`` with one split column (a killed job)."""
-    index = pd.read_csv(run_root / "predictions" / "index.csv")
-    _keep_index_rows(
+    _delete_predictions(
         run_root,
-        keep=~(
-            (index["dataset_id"] == "toy_b")
-            & (index["learner_name"] == "null_baseline")
-            & (index["split_column"] == "split__seed2")
-        ),
+        dataset_id="toy_b",
+        learner_name="null_baseline",
+        split_column="split__seed2",
     )
 
 

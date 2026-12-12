@@ -44,6 +44,7 @@ from remedi_eval.framework import BenchmarkPanelConfig, EvalManifest, run_manife
 from remedi_eval.predictions import (
     PredictionsError,
     check_predictions,
+    find_predictions,
     read_predictions,
 )
 from remedi_eval.protocol import load_benchmark
@@ -207,13 +208,13 @@ def test_predictions_are_keyed_by_the_source_rows(
 ) -> None:
     source = load_benchmark(roots["source"] / DATASET_ID)
     ensemble = load_benchmark(roots["ensembles"] / DATASET_ID)
-    index = pd.read_csv(ensemble_run / "predictions" / "index.csv")
-    assert len(index) == 15
-    assert set(index["conformer_strategy"]) == {
+    stored = find_predictions(ensemble_run)
+    assert len(stored) == 15
+    assert {file.metadata.conformer_strategy for file in stored} == {
         strategy.name for strategy in STRATEGIES
     }
-    for file_name in index["file_name"]:
-        predictions = read_predictions(ensemble_run / file_name)
+    for file in stored:
+        predictions = read_predictions(file.path)
         assert predictions.metadata.conformer_strategy_identity is not None
         assert predictions.metadata.structures_sha256 == structures_identity(
             ensemble.path
@@ -319,8 +320,7 @@ def test_cells_in_worker_processes_give_the_results_of_the_serial_panel(
             ),
         )
         frame = pd.read_csv(run / "benchmark" / "results.csv")
-        index = pd.read_csv(run / "predictions" / "index.csv")
-        assert len(index) == len(frame) == 4
+        assert len(find_predictions(run)) == len(frame) == 4
         results[name] = frame.sort_values(
             ["conformer_strategy", "learner_name"], ignore_index=True
         )
@@ -361,9 +361,9 @@ def test_a_panel_without_strategies_scores_the_one_structure_of_a_molecule(
     assert report.succeeded
     results = pd.read_csv(output_root / "benchmark" / "results.csv")
     assert results["conformer_strategy"].tolist() == ["single"]
-    (file_name,) = pd.read_csv(output_root / "predictions" / "index.csv")["file_name"]
-    assert "__single__linear__" in file_name
-    predictions = read_predictions(output_root / file_name)
+    (stored,) = find_predictions(output_root)
+    assert "__single__linear__" in stored.path.name
+    predictions = read_predictions(stored.path)
     check_predictions(predictions, load_benchmark(source))
     statistics = pd.read_csv(output_root / "benchmark" / "conformer_statistics.csv")
     assert statistics["mean_conformers_available"].tolist() == [1.0]

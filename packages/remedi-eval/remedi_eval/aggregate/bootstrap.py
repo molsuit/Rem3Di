@@ -30,11 +30,7 @@ from remedi_eval.aggregate.weighted_metrics import replicate_scores
 from remedi_eval.benchmark.cells import is_pairwise
 from remedi_eval.benchmark.metrics import higher_is_better
 from remedi_eval.descriptors.ecfp import smiles_per_structure
-from remedi_eval.predictions import (
-    PredictedFold,
-    check_predictions,
-    read_predictions,
-)
+from remedi_eval.predictions import read_predictions
 from remedi_eval.protocol import Benchmark, TaskKind, load_benchmark
 
 CLASSIFICATION_METRICS = {EvalMetric.auroc, EvalMetric.auprc, EvalMetric.macro_auroc}
@@ -233,23 +229,33 @@ class DatasetBootstrap:
         return float(1.0 - self.valid.mean())
 
 
-def _test_predictions(
+@dataclass(frozen=True)
+class _ArmTestFold:
+    """One arm's test predictions per split column on the shared test fold."""
+
+    test_ids: np.ndarray
+    test_labels: np.ndarray
+    predictions_per_split: list[np.ndarray]
+
+
+def _arm_test_fold(
     arm_predictions: ArmPredictions,
     split_columns: list[str],
     benchmark: Benchmark,
     same_structures: bool,
-) -> tuple[np.ndarray, list[np.ndarray]]:
-    """The arm's test structure ids and its test predictions per split column.
+) -> _ArmTestFold:
+    """The arm's test fold, its labels and its test predictions per split column.
 
     Raises:
-        ValueError: if the split columns do not share one test fold.
+        ValueError: if the arm does not predict every target column, or the
+            split columns do not share one test fold.
+        PredictionsError: if a predictions file does not belong to the dataset.
     """
-    test_ids = None
-    predictions_per_split = []
+    test_folds = []
     for split_column in split_columns:
         predictions = read_predictions(arm_predictions.files[split_column])
-        partition = check_predictions(
-            predictions, benchmark, same_structures=same_structures
+        test_folds.append(
+            predictions.test_labels(benchmark, same_structures=same_structures)
         )
         if predictions.metadata.target_columns != benchmark.target_columns:
             raise ValueError(
@@ -257,16 +263,19 @@ def _test_predictions(
                 f"only {predictions.metadata.target_columns}; the bootstrap averages "
                 f"over all target columns {benchmark.target_columns}"
             )
-        if test_ids is None:
-            test_ids = partition.test
-        elif not np.array_equal(test_ids, partition.test):
-            raise ValueError(
-                f"{benchmark.dataset_id}: split columns {split_columns} do not share "
-                "one test fold; the paired bootstrap needs a fixed test fold"
-            )
-        predictions_per_split.append(predictions.of_fold(PredictedFold.test)[1])
-    assert test_ids is not None
-    return test_ids, predictions_per_split
+    test_ids = test_folds[0].partition.test
+    if any(
+        not np.array_equal(test_ids, fold.partition.test) for fold in test_folds[1:]
+    ):
+        raise ValueError(
+            f"{benchmark.dataset_id}: split columns {split_columns} do not share "
+            "one test fold; the paired bootstrap needs a fixed test fold"
+        )
+    return _ArmTestFold(
+        test_ids=test_ids,
+        test_labels=test_folds[0].labels,
+        predictions_per_split=[fold.predictions for fold in test_folds],
+    )
 
 
 def shared_split_columns(
@@ -333,19 +342,15 @@ def bootstrap_dataset(
         )
     split_columns = shared_split_columns(dataset_id, arm_predictions, split_columns)
 
-    test_ids = None
-    arm_split_predictions = []
-    for arm in arm_predictions:
-        arm_test_ids, per_split = _test_predictions(
-            arm, split_columns, benchmark, same_structures
-        )
-        if test_ids is not None and not np.array_equal(test_ids, arm_test_ids):
-            raise ValueError(f"{dataset_id}: arms were scored on different test folds")
-        test_ids = arm_test_ids
-        arm_split_predictions.append(per_split)
-    assert test_ids is not None
+    arm_folds = [
+        _arm_test_fold(arm, split_columns, benchmark, same_structures)
+        for arm in arm_predictions
+    ]
+    test_ids, test_labels = arm_folds[0].test_ids, arm_folds[0].test_labels
+    if any(not np.array_equal(test_ids, fold.test_ids) for fold in arm_folds[1:]):
+        raise ValueError(f"{dataset_id}: arms were scored on different test folds")
+    arm_split_predictions = [fold.predictions_per_split for fold in arm_folds]
 
-    test_labels = benchmark.targets(test_ids)
     targets = scored_targets(
         benchmark.task_kind, metric, test_labels, benchmark.target_columns
     )

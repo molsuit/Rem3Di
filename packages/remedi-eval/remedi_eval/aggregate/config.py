@@ -81,7 +81,7 @@ class ArmConfig(StrictModel):
 class ComparisonConfig(StrictModel):
     """Which runs, arms and datasets to compare, and where to write the result."""
 
-    #: Panel output roots, each holding ``predictions/index.csv``.
+    #: Panel output roots, each holding predictions files (``predictions/*.npz``).
     run_roots: list[Path] = Field(min_length=1)
     #: Where the benchmark datasets live (one directory per ``dataset_id``).
     eval_root: Path

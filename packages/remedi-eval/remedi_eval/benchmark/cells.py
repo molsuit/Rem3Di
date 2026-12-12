@@ -41,7 +41,6 @@ from remedi_eval.predictions import (
     CellPredictions,
     PredictedFold,
     PredictionsMetadata,
-    check_predictions,
     learner_identity,
 )
 from remedi_eval.protocol import Benchmark, ConformerGroups, Partition, TaskKind
@@ -454,9 +453,8 @@ def score_predictions(
         PredictionsError: if the predictions do not belong to the benchmark.
         ValueError: if a multilabel benchmark's predictions lack a target column.
     """
-    partition = check_predictions(
-        predictions, benchmark, same_structures=same_structures
-    )
+    test_fold = predictions.test_labels(benchmark, same_structures=same_structures)
+    partition = test_fold.partition
     metadata = predictions.metadata
     kind = benchmark.task_kind
     if kind == "multilabel" and metadata.target_columns != benchmark.target_columns:
@@ -468,12 +466,11 @@ def score_predictions(
     test_stereoisomers = None
     if is_pairwise(benchmark.headline_metric):
         test_stereoisomers = benchmark.stereoisomers().iloc[partition.test]
-    _, test_predictions = predictions.of_fold(PredictedFold.test)
     scores = _score_test_fold(
         kind,
         benchmark.headline_metric,
-        benchmark.targets(partition.test)[:, columns],
-        test_predictions,
+        test_fold.labels,
+        test_fold.predictions,
         metadata.target_columns,
         test_stereoisomers,
     )

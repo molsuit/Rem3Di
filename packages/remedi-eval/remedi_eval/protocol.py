@@ -350,6 +350,22 @@ class Benchmark:
     def target_columns(self) -> list[str]:
         return self.spec.label_names()
 
+    @cached_property
+    def class_count(self) -> int:
+        """The classes of a multiclass benchmark: its declared ``n_classes``,
+        else one more than the largest label (the stratified split guarantees
+        every class is present).
+
+        Raises:
+            ValueError: if the benchmark is not multiclass.
+        """
+        if self.task_kind != "multiclass":
+            raise ValueError(f"{self.dataset_id} is {self.task_kind}, not multiclass")
+        (label,) = self.spec.labels
+        if label.n_classes is not None:
+            return label.n_classes
+        return int(np.nanmax(self.targets()[:, 0])) + 1
+
     @property
     def n_structures(self) -> int:
         return len(self.dataset)

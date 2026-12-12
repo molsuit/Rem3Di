@@ -325,7 +325,6 @@ def test_the_tables_are_written_once_per_benchmark_not_per_cell(
 
     assert len(rows) == 4
     assert [rows for name, rows in written if name.endswith("results.csv")] == [2, 4]
-    assert [rows for name, rows in written if name.endswith("index.csv")] == [2, 4]
 
 
 # ----------------------------------------------------- failures, incrementally

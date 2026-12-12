@@ -24,7 +24,7 @@ the cells of the evaluation's benchmark panel. The run directory holds::
                                     accuracy (:mod:`remedi.model.checkpoint`) and
                                     ``training_losses.yaml``
     predictions/<cell>.npz          that checkpoint's validation and test predictions
-    predictions/index.csv           (:mod:`remedi_eval.predictions`)
+                                    (:mod:`remedi_eval.predictions`)
     benchmark/results.csv           the benchmark's headline metric on each test fold
     benchmark/<split column>/       for a label with more than two classes: the
                                     per-class precision, recall, F1 and support
@@ -94,8 +94,9 @@ from remedi_eval.predictions import (
     CellPredictions,
     PredictedFold,
     PredictionsMetadata,
-    panel_tables,
+    find_predictions,
     read_predictions,
+    results_table,
 )
 from remedi_eval.protocol import (
     MISSING_CLASS,
@@ -210,17 +211,13 @@ def predictions_metadata(
 
 
 def write_run_tables(run_directory: Path, benchmark: Benchmark) -> pd.DataFrame:
-    """Rewrite ``predictions/index.csv`` and ``benchmark/results.csv`` from every
-    predictions file of the run; returns the results."""
-    index_rows = []
+    """Rewrite ``benchmark/results.csv`` from every predictions file of the
+    run; returns the results."""
     result_rows = []
-    for path in sorted((run_directory / PREDICTIONS_DIRECTORY).glob("*.npz")):
-        predictions = read_predictions(path)
-        index_rows.append(predictions.index_row())
-        result_rows.extend(score_predictions(predictions, benchmark))
-    results, index = panel_tables(result_rows, index_rows)
-    for table in (results, index):
-        table.serialize_to(run_directory)
+    for stored in find_predictions(run_directory):
+        result_rows.extend(score_predictions(read_predictions(stored.path), benchmark))
+    results = results_table(result_rows)
+    results.serialize_to(run_directory)
     return results.frame
 
 
