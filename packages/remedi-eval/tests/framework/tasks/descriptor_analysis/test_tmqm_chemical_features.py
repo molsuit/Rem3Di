@@ -294,7 +294,6 @@ def test_granularity_sweep_recommends_highest_purity(monkeypatch):
     rows = {r.min_cluster_size: r for r in report.rows}
     assert report.cluster_projection == UmapConfig(n_components=15)
     assert report.recommended_min_cluster_size == 25
-    assert rows[25].recommended is True
     assert rows[25].mean_donor_set_purity == 1.0
     assert rows[25].mean_donor_set_entropy_bits == 0.0
     # mcs=50 lumps O6 + P4 into one cluster: purity = 4/6.
@@ -670,18 +669,6 @@ def test_benchmark_with_only_noise_scores_zero(monkeypatch):
     canonical = cast("Any", result.obj).canonical
     assert canonical.noise_fraction == 1.0
     assert all(value == 0.0 for value in canonical.ami_per_axis.values())
-
-
-@pytest.mark.filterwarnings("error")
-def test_chemiscope_projection_uses_the_structures_argument():
-    from remedi_eval.framework.tasks.descriptor_analysis.analysis_tasks import (
-        ChemiscopeProjectionTask,
-    )
-
-    mols = [_octahedral(26, 8), _phosphine()]
-    (result,) = ChemiscopeProjectionTask().run(_make_ctx(mols))
-    assert isinstance(result, ChemiscopeResult)
-    assert len(result.data["structures"]) == 2
 
 
 def test_ligands_are_the_pieces_left_without_the_metal():

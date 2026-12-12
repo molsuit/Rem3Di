@@ -13,7 +13,7 @@ import numpy as np
 from remedi_data.format import EvalMetric, LabelColumn, TaskType
 from remedi_eval.descriptors import EcfpConfig
 from remedi_eval.framework import EvalContext
-from remedi_eval.projection import PcaConfig
+from remedi_eval.projection import UmapConfig
 from testing import ACHIRAL_TEN_SMILES, write_small_dataset
 
 
@@ -39,7 +39,7 @@ def test_an_eval_manifest_runs_descriptor_analyses_of_its_model(
                 {
                     "kind": "descriptor_analysis",
                     "dataset_path": str(tmp_path / "datasets" / "corpus"),
-                    "tasks": [{"kind": "descriptor_distribution"}],
+                    "tasks": [{"kind": "capacity_diagnostic"}],
                 }
             ],
         }
@@ -48,7 +48,7 @@ def test_an_eval_manifest_runs_descriptor_analyses_of_its_model(
 
     assert report.n_failed == 0
     analysis_dir = manifest.output_root / "descriptor_analysis"
-    assert (analysis_dir / "descriptor_distribution_summary.yaml").exists()
+    assert (analysis_dir / "capacity_diagnostic.yaml").exists()
 
 
 def test_an_analysis_without_its_extra_names_the_extra(
@@ -60,19 +60,20 @@ def test_an_analysis_without_its_extra_names_the_extra(
 
     import pytest
 
-    from remedi_eval.framework.tasks.descriptor_analysis import (
-        ChemiscopeProjectionTask,
+    from remedi_eval.framework.tasks.descriptor_analysis.analysis_tasks import (
+        ChemiscopeClusterTask,
+    )
+    from remedi_eval.framework.tasks.descriptor_analysis.context import (
         DescriptorAnalysisContext,
     )
 
     monkeypatch.setitem(sys.modules, "chemiscope", None)
     ctx = DescriptorAnalysisContext.build(
-        dataset=cast("Any", None),
-        descriptors=np.eye(4),
-        projection_config=PcaConfig(),
+        dataset=cast("Any", None), descriptors=np.eye(4)
     )
+    ctx.projection = np.zeros((4, 2))
     with pytest.raises(ImportError, match=r"remedi-eval\[descriptor-analysis\]"):
-        ChemiscopeProjectionTask().run(ctx)
+        ChemiscopeClusterTask().run(ctx)
 
 
 def _write_corpus(root: Path) -> Path:
@@ -103,17 +104,17 @@ def test_max_structures_cuts_every_per_structure_analysis(
     tmp_path: Path, monkeypatch
 ) -> None:
     """With ``max_structures`` every analysis sees the same first rows: colours,
-    chemiscope frames, top-norm panels and the scorecard all have as many
-    entries as there are descriptor rows, read from the dataset in one call."""
+    chemiscope frames and the scorecard all have as many entries as there are
+    descriptor rows, read from the dataset in one call."""
     from remedi_data.dataset import Dataset
-    from remedi_eval.framework.tasks.descriptor_analysis import (
+    from remedi_eval.framework.tasks.descriptor_analysis.analysis_tasks import (
         ChemiscopeClusterTask,
-        ChemiscopeProjectionTask,
         DescriptorStructureBenchmarkTask,
-        NumAtomsColor,
         ProjectionPlotTask,
+    )
+    from remedi_eval.framework.tasks.descriptor_analysis.coloring import (
+        NumAtomsColor,
         RegressionTargetColor,
-        TopNormDescriptorsTask,
     )
     from remedi_eval.framework.tasks.descriptor_analysis.task import (
         DescriptorAnalysisConfig,
@@ -130,18 +131,19 @@ def test_max_structures_cuts_every_per_structure_analysis(
         return original(self, structure_ids)
 
     monkeypatch.setattr(Dataset, "read_structures", counting_read_structures)
+    # The 2D layout is the first two descriptor columns: UMAP on six rows is slow
+    # and beside the point.
+    monkeypatch.setattr(UmapConfig, "project", lambda self, matrix: matrix[:, :2])
 
     task = DescriptorAnalysisConfig(
         dataset_path=dataset_path,
         max_structures=6,
-        projection=PcaConfig(),
+        projection=UmapConfig(),
         tasks=[
             ProjectionPlotTask(file_name="atoms.png", color_provider=NumAtomsColor()),
             ProjectionPlotTask(
                 file_name="target.png", color_provider=RegressionTargetColor()
             ),
-            ChemiscopeProjectionTask(),
-            TopNormDescriptorsTask(n_top=3),
             ChemiscopeClusterTask(
                 cluster_projection=None, min_cluster_sizes=[2], default_color_mcs=2
             ),
@@ -162,10 +164,10 @@ def test_max_structures_cuts_every_per_structure_analysis(
     for name in ("atoms.png", "target.png"):
         (points,) = cast("Any", artifacts[name]).figure.axes[0].collections
         assert len(points.get_offsets()) == len(points.get_array()) == 6
-    for name in ("chemiscope_projection.json.gz", "chemiscope_clusters.json.gz"):
-        assert len(cast("Any", artifacts[name]).data["structures"]) == 6
-    top_norm = cast("Any", artifacts["top_norm_descriptors.yaml"]).obj
-    assert {entry.dataset_index for entry in top_norm.entries} <= set(range(6))
+    assert (
+        len(cast("Any", artifacts["chemiscope_clusters.json.gz"]).data["structures"])
+        == 6
+    )
     scorecard = cast("Any", artifacts["descriptor_structure_benchmark.yaml"]).obj
     assert scorecard.n_points == 6
 
@@ -175,11 +177,11 @@ def test_a_failed_analysis_fails_the_task(tmp_path: Path) -> None:
     every failure, so ``status.yaml`` records it and ``keep_going=False`` stops."""
     import pytest
 
-    from remedi_eval.framework.tasks.descriptor_analysis import (
+    from remedi_eval.framework.tasks.descriptor_analysis.analysis_tasks import (
         CapacityDiagnosticTask,
-        NumAtomsColor,
         ProjectionPlotTask,
     )
+    from remedi_eval.framework.tasks.descriptor_analysis.coloring import NumAtomsColor
     from remedi_eval.framework.tasks.descriptor_analysis.task import (
         DescriptorAnalysisConfig,
         DescriptorAnalysisError,
@@ -204,7 +206,9 @@ def test_a_failed_analysis_fails_the_task(tmp_path: Path) -> None:
 
 
 def test_capacity_plot_draws_the_configured_dead_threshold() -> None:
-    from remedi_eval.framework.tasks.descriptor_analysis import CapacityDiagnosticTask
+    from remedi_eval.framework.tasks.descriptor_analysis.analysis_tasks import (
+        CapacityDiagnosticTask,
+    )
     from remedi_eval.framework.tasks.descriptor_analysis.context import (
         DescriptorAnalysisContext,
     )

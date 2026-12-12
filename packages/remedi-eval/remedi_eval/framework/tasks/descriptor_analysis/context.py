@@ -9,7 +9,7 @@ import numpy as np
 from pydantic import BaseModel, ConfigDict
 
 from remedi_data.dataset import Dataset
-from remedi_eval.projection import ProjectionConfig
+from remedi_eval.projection import UmapConfig
 
 if TYPE_CHECKING:
     from ase import Atoms
@@ -72,7 +72,7 @@ class DescriptorAnalysisContext:
         dataset: Dataset,
         descriptors: np.ndarray,
         normalization: DescriptorNormalizationConfig | None = None,
-        projection_config: ProjectionConfig | None = None,
+        projection_config: UmapConfig | None = None,
         file_prefix: str = "",
     ) -> DescriptorAnalysisContext:
         raw = np.asarray(descriptors, dtype=np.float64)

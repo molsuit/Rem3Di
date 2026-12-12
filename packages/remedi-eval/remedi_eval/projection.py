@@ -1,7 +1,7 @@
-"""Low-dimensional projections of a descriptor matrix: one config union, one ``project``.
+"""Low-dimensional UMAP projection of a descriptor matrix.
 
-``ProjectionConfig`` (``kind: umap`` or ``kind: pca``) is what every analysis
-that projects descriptors takes: the 2D layout of the descriptor analyses, the
+:class:`UmapConfig` (``kind: umap``) is what every analysis that projects
+descriptors takes: the 2D layout of the descriptor analyses, the
 higher-dimensional embedding their clustering runs on, and the UMAP of the
 BitBIRCH fingerprints in the dataset analyses. Each use sets its own defaults;
 the :class:`UmapConfig` defaults are the descriptor-visualisation recipe
@@ -12,7 +12,7 @@ layout.
 
 from __future__ import annotations
 
-from typing import Annotated, Literal
+from typing import Literal
 
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field
@@ -44,31 +44,3 @@ class UmapConfig(BaseModel):
 
     def label(self) -> str:
         return f"{self.n_components}D {self.metric} UMAP"
-
-
-class PcaConfig(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    kind: Literal["pca"] = "pca"
-    n_components: int = Field(default=2, gt=0)
-    random_state: int | None = 0
-
-    def project(self, matrix: np.ndarray) -> np.ndarray:
-        """The centred rows of ``matrix`` on the first ``n_components`` principal axes.
-
-        Raises:
-            ValueError: if ``n_components`` exceeds what the data supports.
-        """
-        from sklearn.decomposition import PCA
-
-        return np.asarray(
-            PCA(
-                n_components=self.n_components, random_state=self.random_state
-            ).fit_transform(matrix)
-        )
-
-    def label(self) -> str:
-        return f"{self.n_components}D PCA"
-
-
-ProjectionConfig = Annotated[UmapConfig | PcaConfig, Field(discriminator="kind")]

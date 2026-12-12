@@ -30,7 +30,7 @@ from remedi_eval.framework.tasks.descriptor_analysis.context import (
     DescriptorAnalysisContext,
     DescriptorNormalizationConfig,
 )
-from remedi_eval.projection import ProjectionConfig
+from remedi_eval.projection import UmapConfig
 
 logger = logging.getLogger(__name__)
 
@@ -51,7 +51,7 @@ class DescriptorAnalysisConfig(BaseModel):
     )
     # 2D projection for projection/chemiscope tasks. None (default) skips the
     # UMAP fit — fine for capacity / distribution tasks that don't need it.
-    projection: ProjectionConfig | None = None
+    projection: UmapConfig | None = None
     max_structures: int | None = Field(default=None, gt=0)
     """Analyse only the first ``max_structures`` rows (the whole dataset is embedded)."""
     tasks: list[DescriptorAnalysisTask] = Field(default_factory=list, min_length=1)

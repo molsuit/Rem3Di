@@ -250,8 +250,3 @@ def run_latent_space_capacity_diagnostic(
         max_bits_per_dim=max_bits,
         explained_var_ratio=explained_variance_ratio(eigvals, eps),
     )
-
-
-def get_descriptor_norm_distribution(Z):
-    Z = np.asarray(Z, dtype=np.float64)
-    return np.linalg.norm(Z, axis=-1)

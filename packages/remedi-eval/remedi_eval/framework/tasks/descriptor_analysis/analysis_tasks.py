@@ -8,7 +8,6 @@ from typing import Annotated, Any, Literal, cast
 
 import matplotlib.pyplot as plt
 import numpy as np
-from ase.visualize.plot import plot_atoms
 from pydantic import BaseModel, ConfigDict, Field
 
 from remedi_data.runs.results import (
@@ -20,7 +19,6 @@ from remedi_eval.framework.tasks.descriptor_analysis.capacity_diagnostic import 
     LatentCapacityReportModel,
     draw_cumulative_explained_variance,
     draw_per_dimension_entropy,
-    get_descriptor_norm_distribution,
     run_latent_space_capacity_diagnostic,
 )
 from remedi_eval.framework.tasks.descriptor_analysis.coloring import ColorProvider
@@ -36,7 +34,7 @@ from remedi_eval.framework.tasks.descriptor_analysis.traits import (
     TraitReference,
     trait_values,
 )
-from remedi_eval.projection import ProjectionConfig, UmapConfig
+from remedi_eval.projection import UmapConfig
 from remedi_eval.results import FigureResult
 
 
@@ -50,7 +48,7 @@ class _BaseAnalysisTask(BaseModel):
 def compute_hdbscan_labels(
     ctx: DescriptorAnalysisContext,
     *,
-    projection: ProjectionConfig | None,
+    projection: UmapConfig | None,
     min_cluster_size: int,
     min_samples: int | None,
     cluster_selection_epsilon: float,
@@ -121,7 +119,7 @@ def compute_hdbscan_labels(
 class _ClusterTaskBase(_BaseAnalysisTask):
     """Shared projection→HDBSCAN parameters for clustering-derived tasks."""
 
-    cluster_projection: ProjectionConfig | None = Field(
+    cluster_projection: UmapConfig | None = Field(
         default_factory=lambda: UmapConfig(n_components=15)
     )
     """What HDBSCAN clusters: by default a 15-D cosine UMAP (seed 0); ``null``
@@ -150,7 +148,7 @@ class _ClusterTaskBase(_BaseAnalysisTask):
         )
 
 
-def _projection_label(projection: ProjectionConfig | None) -> str:
+def _projection_label(projection: UmapConfig | None) -> str:
     return "the descriptors" if projection is None else projection.label()
 
 
@@ -200,148 +198,6 @@ class CapacityDiagnosticTask(_BaseAnalysisTask):
         return results
 
 
-class DescriptorDistributionTask(_BaseAnalysisTask):
-    """Element-wise value histogram and L2-norm histogram."""
-
-    kind: Literal["descriptor_distribution"] = "descriptor_distribution"
-    bins: int = 50
-    log_scale: bool = True
-
-    def run(self, ctx: DescriptorAnalysisContext) -> list[EvalResult]:
-        results: list[EvalResult] = []
-
-        flat = ctx.descriptors_raw.reshape(-1)
-        fig_values, ax = plt.subplots(figsize=(8, 5))
-        ax.hist(
-            flat,
-            bins=np.linspace(float(flat.min()), float(flat.max()), self.bins).tolist(),
-        )
-        if self.log_scale:
-            ax.set_yscale("log")
-        ax.set_xlabel("Descriptor value")
-        ax.set_ylabel("Count")
-        ax.set_title("Per-element descriptor value distribution")
-        fig_values.tight_layout()
-        results.append(
-            FigureResult(
-                file_name=ctx.file_name("descriptor_value_distribution.png"),
-                figure=fig_values,
-            )
-        )
-
-        norms = get_descriptor_norm_distribution(ctx.descriptors_raw)
-        fig_norms, ax = plt.subplots(figsize=(8, 5))
-        ax.hist(
-            norms,
-            bins=np.linspace(
-                float(norms.min()), float(norms.max()), self.bins
-            ).tolist(),
-        )
-        if self.log_scale:
-            ax.set_yscale("log")
-        ax.set_xlabel("L2 norm")
-        ax.set_ylabel("Count")
-        ax.set_title("Distribution of descriptor L2 norms")
-        fig_norms.tight_layout()
-        results.append(
-            FigureResult(
-                file_name=ctx.file_name("descriptor_norm_distribution.png"),
-                figure=fig_norms,
-            )
-        )
-
-        summary = _DescriptorDistributionSummary(
-            n_samples=int(ctx.descriptors_raw.shape[0]),
-            d_latent=int(ctx.descriptors_raw.shape[1]),
-            value_mean=float(np.mean(ctx.descriptors_raw)),
-            value_std=float(np.std(ctx.descriptors_raw)),
-            value_min=float(np.min(ctx.descriptors_raw)),
-            value_max=float(np.max(ctx.descriptors_raw)),
-            norm_mean=float(np.mean(norms)),
-            norm_std=float(np.std(norms)),
-            norm_min=float(np.min(norms)),
-            norm_max=float(np.max(norms)),
-        )
-        results.append(
-            PydanticResult(
-                file_name=ctx.file_name("descriptor_distribution_summary.yaml"),
-                obj=summary,
-            )
-        )
-
-        return results
-
-
-class TopNormDescriptorsTask(_BaseAnalysisTask):
-    """Render the N highest-norm (unnormalized) descriptor systems.
-
-    Useful for diagnosing whether descriptor outliers (large L2 norm) correspond
-    to chemically unusual systems or numerical edge cases. Norms are always
-    computed on ``descriptors_raw`` regardless of the runner's normalization.
-    """
-
-    kind: Literal["top_norm_descriptors"] = "top_norm_descriptors"
-    n_top: int = 10
-    n_cols: int = 5
-    figure_file_name: str = "top_norm_descriptors.png"
-    summary_file_name: str = "top_norm_descriptors.yaml"
-    rotation: str = "30x,30y,0z"
-    panel_size: tuple[float, float] = (3.0, 3.0)
-
-    def run(self, ctx: DescriptorAnalysisContext) -> list[EvalResult]:
-        norms = np.linalg.norm(ctx.descriptors_raw, axis=1)
-        n_top = min(self.n_top, norms.shape[0])
-        top_indices = np.argsort(norms)[::-1][:n_top]
-
-        n_cols = max(1, min(self.n_cols, n_top))
-        n_rows = (n_top + n_cols - 1) // n_cols
-        fig, axes = plt.subplots(
-            n_rows,
-            n_cols,
-            figsize=(self.panel_size[0] * n_cols, self.panel_size[1] * n_rows),
-            squeeze=False,
-        )
-
-        structure_ids = ctx.dataset.table(["structure_id"])["structure_id"].to_numpy()[
-            : ctx.structure_count
-        ]
-        entries: list[_TopNormEntry] = []
-
-        for panel, index in enumerate(top_indices.tolist()):
-            atoms = ctx.molecules[index]
-            ax = axes[panel // n_cols][panel % n_cols]
-            plot_atoms(atoms, ax=ax, rotation=self.rotation)
-            ax.set_title(
-                f"#{panel + 1} idx={index} N={len(atoms)}\n‖z‖={norms[index]:.2f}",
-                fontsize=9,
-            )
-            entries.append(
-                _TopNormEntry(
-                    rank=panel + 1,
-                    dataset_index=int(index),
-                    structure_id=int(structure_ids[index]),
-                    n_atoms=len(atoms),
-                    descriptor_norm=float(norms[index]),
-                    total_charge=float(atoms.info.get("total_charge", 0.0)),
-                    multiplicity=float(atoms.info.get("multiplicity", 0.0)),
-                )
-            )
-
-        for blank in range(n_top, n_rows * n_cols):
-            axes[blank // n_cols][blank % n_cols].axis("off")
-
-        fig.suptitle(f"Top {n_top} highest-norm descriptors")
-        fig.tight_layout()
-
-        return [
-            FigureResult(file_name=ctx.file_name(self.figure_file_name), figure=fig),
-            PydanticResult(
-                file_name=ctx.file_name(self.summary_file_name),
-                obj=_TopNormSummary(entries=entries),
-            ),
-        ]
-
-
 class ProjectionPlotTask(_BaseAnalysisTask):
     """2D scatter of the cached projection, colored by an arbitrary provider."""
 
@@ -388,34 +244,6 @@ class ProjectionPlotTask(_BaseAnalysisTask):
 
         fig.tight_layout()
         return [FigureResult(file_name=ctx.file_name(self.file_name), figure=fig)]
-
-
-class ChemiscopeProjectionTask(_BaseAnalysisTask):
-    """Bundles the projection + the structures into a chemiscope viewer file."""
-
-    kind: Literal["chemiscope_projection"] = "chemiscope_projection"
-    file_name: str = "chemiscope_projection.json.gz"
-    component_label: str = "PC"
-
-    def run(self, ctx: DescriptorAnalysisContext) -> list[EvalResult]:
-        if ctx.projection is None:
-            raise ValueError(
-                "ChemiscopeProjectionTask requires a cached 2D projection."
-            )
-
-        try:
-            import chemiscope
-        except ImportError as error:
-            raise missing_extra_error("chemiscope", error) from error
-
-        properties = {self.component_label: ctx.projection}
-        settings = chemiscope.quick_settings(
-            x=f"{self.component_label}[1]", y=f"{self.component_label}[2]"
-        )
-        data = chemiscope.create_input(
-            structures=ctx.molecules, properties=properties, settings=settings
-        )
-        return [ChemiscopeResult(file_name=ctx.file_name(self.file_name), data=data)]
 
 
 class HDBSCANClusterTask(_ClusterTaskBase):
@@ -775,7 +603,6 @@ class ClusterGranularitySweepTask(_ClusterTaskBase):
                 r.n_clusters,
             ),
         )
-        best.recommended = True
 
         report = _ClusterGranularitySweepReport(
             cluster_projection=self.cluster_projection,
@@ -1022,10 +849,7 @@ MIXED_CLUSTER_LABEL = "mixed"
 
 DescriptorAnalysisTask = Annotated[
     CapacityDiagnosticTask
-    | DescriptorDistributionTask
-    | TopNormDescriptorsTask
     | ProjectionPlotTask
-    | ChemiscopeProjectionTask
     | ChemiscopeClusterTask
     | ClusterChemicalFingerprintTask
     | ClusterGranularitySweepTask
@@ -1157,7 +981,7 @@ class _ClusterFingerprint(BaseModel):
 
 
 class _ClusterFingerprintReport(BaseModel):
-    cluster_projection: ProjectionConfig | None
+    cluster_projection: UmapConfig | None
     min_cluster_size: int
     n_points: int
     n_clusters: int
@@ -1173,11 +997,10 @@ class _GranularityRow(BaseModel):
     noise_fraction: float
     mean_donor_set_purity: float
     mean_donor_set_entropy_bits: float
-    recommended: bool = False
 
 
 class _ClusterGranularitySweepReport(BaseModel):
-    cluster_projection: ProjectionConfig | None
+    cluster_projection: UmapConfig | None
     n_points: int
     recommended_min_cluster_size: int
     rows: list[_GranularityRow]
@@ -1200,7 +1023,7 @@ class _ClusterAxisRow(BaseModel):
 
 
 class _ClusterAxisAnalysisReport(BaseModel):
-    cluster_projection: ProjectionConfig | None
+    cluster_projection: UmapConfig | None
     min_cluster_size: int
     n_points: int
     n_clusters: int
@@ -1214,7 +1037,7 @@ class _BenchmarkProtocol(BaseModel):
 
     version: str
     dataset_path: str
-    cluster_projection: ProjectionConfig | None
+    cluster_projection: UmapConfig | None
     use_raw_descriptors: bool = False
     canonical_min_cluster_size: int
     chemistry_axes: list[str]
@@ -1245,42 +1068,13 @@ class _DescriptorStructureBenchmarkReport(BaseModel):
     sweep: list[_BenchmarkSweepRow]
 
 
-class _DescriptorDistributionSummary(BaseModel):
-    """Summary statistics emitted alongside the distribution plots."""
-
-    n_samples: int
-    d_latent: int
-    value_mean: float
-    value_std: float
-    value_min: float
-    value_max: float
-    norm_mean: float
-    norm_std: float
-    norm_min: float
-    norm_max: float
-
-
-class _TopNormEntry(BaseModel):
-    rank: int
-    dataset_index: int
-    structure_id: int
-    n_atoms: int
-    descriptor_norm: float
-    total_charge: float
-    multiplicity: float
-
-
-class _TopNormSummary(BaseModel):
-    entries: list[_TopNormEntry]
-
-
 class _HDBSCANClusterSummary(BaseModel):
     n_points: int
     n_clusters: int
     n_noise: int
     noise_fraction: float
     cluster_sizes: dict[int, int]
-    cluster_projection: ProjectionConfig | None
+    cluster_projection: UmapConfig | None
     min_cluster_size: int
     min_samples: int | None
     cluster_selection_epsilon: float
