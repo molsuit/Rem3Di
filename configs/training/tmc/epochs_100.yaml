@@ -1,0 +1,47 @@
+# Variant of training_config.yaml (see there): 100 epochs (~160k steps) instead of 50.
+compile:
+  dynamo_cache_size_limit: 16
+  enabled: true
+  pad_multiple: 1
+dataloader:
+  batch_sampling:
+    kind: bucket_batch
+    max_atoms_per_batch: 5250
+    max_batch_size: null
+  num_workers: 12
+  persistent_workers: true
+  pin_memory: true
+  prefetch_factor: 4
+data:
+  domain: transition_metal_complex
+  components:
+  - dataset: /dais/fs/scratch/wedigs/remedi/pretraining/tmqm
+  - dataset: /dais/fs/scratch/wedigs/remedi/pretraining/tmc_polymerization_conformers
+  validation:
+    kind: molecule_fraction
+    fraction: 0.02
+    seed: 0
+  # Neither dataset has SMILES; conformers of one complex share a molecule_id.
+  deduplicate_across_components: none
+epochs: 100
+learning_rate: 0.0003
+learning_rate_schedule:
+  kind: warm_up_cosine
+  warm_up_fraction: 0.05
+  final_learning_rate_fraction: 0.01
+max_grad_norm: 1.0
+model_config_path: /dais/u/wedigs/descriptors/Rem3Di/configs/training/drug_like_1m/architecture_config.yaml
+noise:
+  kind: log_normal
+  median: 2.0
+  log_standard_deviation: 1.2
+normalization_batches: 200
+output_base: /dais/fs/scratch/wedigs/remedi/training_runs/tmc
+run_group: tmc
+training_name: epochs_100
+training_directory: null
+wandb_active: false
+weight_decay: 0.001
+probe:
+  enabled: true
+  every_n_steps: 500

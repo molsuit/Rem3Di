@@ -9,9 +9,10 @@
 # The probe fits tmQM's labels (first component). After epoch 1 check
 # descriptor_gap and descriptor_standard_deviation in training_losses.yaml
 # (experiment 14's collapse showed in neither loss nor probe).
-# Snapshot, then submit from the develop worktree:
-#   uv run python scripts/submit_job.py configs/training/tmc/training_config.yaml --no-submit
-#   sbatch --chdir=$PWD --job-name=pretrain_tmc --time=<limit> scripts/pretrain.slurm <snapshot>
+# Variants next to this file change one setting each: noise_median_1.yaml,
+# noise_median_4.yaml (noise median 1.0 / 4.0) and epochs_100.yaml.
+# Submit from the repository root (one job per config, frozen at submission):
+#   uv run python scripts/submit_job.py configs/training/tmc/*.yaml --group pretrain_tmc --time 04:00:00
 compile:
   dynamo_cache_size_limit: 16
   enabled: true
