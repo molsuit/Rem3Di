@@ -40,9 +40,12 @@ module load gcc/15
 export CXX="$(which g++)"
 export OMP_NUM_THREADS="${SLURM_CPUS_PER_TASK}"
 
-mapfile -t DATASET_IDS < <(
+# Captured first, not read through a process substitution: a failing command (no environment,
+# an invalid manifest) must end the task here instead of looking like an empty manifest.
+DATASET_LISTING="$(
     uv run --no-sync python scripts/evaluation/run_eval.py --config "${CONFIG}" --list-dataset-ids
-)
+)"
+mapfile -t DATASET_IDS <<<"${DATASET_LISTING}"
 DATASET_COUNT="${#DATASET_IDS[@]}"
 # A full range (0-<max>, every index) must be the manifest's datasets, no fewer and no more;
 # any other selection (a rerun of some indices) only has to name datasets that exist.
