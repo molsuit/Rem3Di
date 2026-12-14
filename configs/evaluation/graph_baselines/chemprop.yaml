@@ -30,14 +30,18 @@
 # wide, six message passing steps, mean aggregation, no bias. `initial_weights: chemeleon` sets
 # those fields, so they are not repeated below, and a value that disagrees with the weights is
 # refused. The head is new and every parameter is trained: CheMeleon is fine-tuned end to end in
-# its paper and never frozen, so there is no frozen arm. Two settings follow the CheMeleon
-# authors' fine-tuning recipe instead of the from-scratch arms' and are set on the arms: one
-# 256-wide hidden layer in the head (300 from scratch) and early stopping after 5 epochs without
-# a better validation loss (10 from scratch). Everything else is shared with the from-scratch
-# arms and is chemprop's default for --from-foundation as well: batch 64, Adam under the Noam
-# schedule 1e-4 -> 1e-3 -> 1e-4 with two warm-up epochs, at most 50 epochs, the best validation
-# checkpoint restored, no dropout. The five "seeds" are the five split columns, each fitted with
-# the seed of its cell, as for every arm of the panel.
+# its paper and never frozen, so there is no frozen arm. One setting differs from the
+# from-scratch arms: the head has one 256-wide hidden layer (300 from scratch). That is the
+# paper's own head, not a guess. Supporting Information S5 describes it as a feedforward network
+# of a single hidden layer and about 525 thousand parameters, and a single hidden layer of width
+# h on the 2048-wide encoder has 2049h + 1 parameters, so h = 256. Everything else is shared
+# with the from-scratch arms, which is what the paper asks for: S5 gives the reference models
+# "default settings as set by Heid et al." and builds CheMeleon as an equivalent D-MPNN under
+# that same configuration. So batch 64, Adam under the Noam schedule 1e-4 -> 1e-3 -> 1e-4 with
+# two warm-up epochs, at most 50 epochs, early stopping after 10 epochs without a better
+# validation loss, the best validation checkpoint restored, no dropout. Neither the paper nor
+# the Supporting Information states a patience of its own. The five "seeds" are the five split
+# columns, each fitted with the seed of its cell, as for every arm of the panel.
 #
 # Why both fitting protocols for CheMeleon. Per column is the protocol of the CheMeleon paper,
 # which fits single tasks only on every benchmark, and it is what the descriptor panel does on
@@ -46,8 +50,9 @@
 # --from-foundation by default and the paper says the model can be used that way; without it the
 # multitask chemprop arm would have no CheMeleon counterpart. Each CheMeleon arm is to be
 # compared with the from-scratch arm of the same protocol: that pair differs in the initial
-# weights, the encoder size the weights bring, and the two recipe settings above, and in nothing
-# else. One difference from the paper remains in both: the paper keeps one test set per
+# weights, the encoder size the weights bring, and the width of the head, and in nothing else.
+# It is therefore a comparison of two published models, not an ablation of pretraining alone: a
+# from-scratch fit of CheMeleon's own architecture would be needed to isolate that. One difference from the paper remains in both: the paper keeps one test set per
 # benchmark and draws a new validation split per repetition, where an arm here is fitted on the
 # panel's five split columns, each with its own train, validation and test fold.
 #
@@ -127,12 +132,10 @@ tasks:
         name: chemeleon_finetuned
         initial_weights: chemeleon
         feed_forward_hidden_size: 256
-        early_stopping_patience: 5
         target_fitting: multitask
       - kind: chemprop
         name: chemeleon_finetuned_per_column
         initial_weights: chemeleon
         feed_forward_hidden_size: 256
-        early_stopping_patience: 5
         target_fitting: per_column
 seed: 0

@@ -263,7 +263,6 @@ def test_the_graph_baselines_cover_the_benchmarks_of_the_ecfp_panels() -> None:
         message_passing_steps=6,
         aggregation="mean",
         feed_forward_hidden_size=256,
-        early_stopping_patience=5,
     )
     assert chemeleon_per_column == chemeleon.model_copy(
         update={
@@ -271,7 +270,11 @@ def test_the_graph_baselines_cover_the_benchmarks_of_the_ecfp_panels() -> None:
             "target_fitting": TargetFitting.per_column,
         }
     )
-    # Everything the CheMeleon recipe does not set is the from-scratch arm's.
+    # Everything the CheMeleon recipe does not set is the from-scratch arm's. Supporting
+    # Information S5 gives the reference models "default settings as set by Heid et al." and
+    # builds CheMeleon as an equivalent D-MPNN under that configuration, so the schedule is
+    # shared and only the head width is the paper's own (S5: one hidden layer, about 525
+    # thousand parameters, which on the 2048-wide encoder is a width of 256).
     recipe = {
         "name",
         "initial_weights",
@@ -279,10 +282,12 @@ def test_the_graph_baselines_cover_the_benchmarks_of_the_ecfp_panels() -> None:
         "message_passing_steps",
         "aggregation",
         "feed_forward_hidden_size",
-        "early_stopping_patience",
     }
     assert chemeleon.model_dump(exclude=recipe) == multitask.model_dump(exclude=recipe)
     assert chemeleon.maximum_epochs == 50
+    assert chemeleon.early_stopping_patience == multitask.early_stopping_patience == 10
+    # The head the paper describes: 2049 * 256 + 1 parameters, about 525 thousand.
+    assert 2049 * chemeleon.feed_forward_hidden_size + 1 == pytest.approx(525_000, rel=0.01)
 
 
 def test_the_graph_baseline_array_has_one_task_per_dataset() -> None:
