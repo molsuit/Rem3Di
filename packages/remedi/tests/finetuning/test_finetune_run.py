@@ -17,7 +17,8 @@ import pytest
 import torch
 from safetensors.torch import load_file
 
-from remedi.finetuning.config import FinetuneConfig
+from remedi.finetuning.config import CovariatesConfig, FinetuneConfig
+from remedi.finetuning.covariates import COVARIATE_MEAN, Covariates, covariate_table
 from remedi.finetuning.loop import CollapsedDescriptorError
 from remedi.finetuning.model import StartingModel, fit_model, load_starting_model
 from remedi.finetuning.run import (
@@ -25,6 +26,7 @@ from remedi.finetuning.run import (
     FINETUNE_CONFIG_FILENAME,
     FITS_FILENAME,
     run_dataset,
+    split_column_shard,
 )
 from remedi.model.checkpoint import (
     ENCODER_FILENAME,
@@ -280,6 +282,144 @@ def test_a_second_call_skips_the_finished_split_columns(
         run_dataset(changed, "two_labels", device="cpu", starting=starting)
     with pytest.raises(ValueError, match="not one of the config's datasets"):
         run_dataset(config, "unknown", device="cpu")
+
+
+def test_shards_of_the_split_columns_give_the_run_of_one_call(
+    tmp_path: Path, training_run: TrainingRun, eval_root: Path, starting: StartingModel
+) -> None:
+    whole = _config(training_run, eval_root, tmp_path / "whole", "sharded", LORA)
+    run_dataset(whole, "two_labels", device="cpu", starting=starting)
+    sharded = _config(training_run, eval_root, tmp_path / "shards", "sharded", LORA)
+    # The second shard first: each split column keeps the seed of its position.
+    for shard_index in (1, 0):
+        run_dataset(
+            sharded,
+            "two_labels",
+            device="cpu",
+            starting=starting,
+            split_columns=split_column_shard(SPLIT_COLUMNS, shard_index, 2),
+        )
+
+    for name in ("predictions/index.csv", "benchmark/results.csv"):
+        pd.testing.assert_frame_equal(
+            pd.read_csv(whole.output_root / "two_labels" / name),
+            pd.read_csv(sharded.output_root / "two_labels" / name),
+        )
+    fits = pd.read_csv(sharded.output_root / "two_labels" / FITS_FILENAME)
+    assert sorted(fits["split_column"]) == sorted(SPLIT_COLUMNS)
+
+    with pytest.raises(ValueError, match="not split columns of the config"):
+        run_dataset(sharded, "two_labels", device="cpu", split_columns=["split__other"])
+
+
+def test_the_head_reads_the_covariates_of_the_config(
+    tmp_path: Path, training_run: TrainingRun, eval_root: Path, starting: StartingModel
+) -> None:
+    plain = _config(training_run, eval_root, tmp_path, "plain", {"kind": "head_only"})
+    plain.data.split_columns = SPLIT_COLUMNS[:1]
+    conditioned = plain.model_copy(deep=True)
+    conditioned.name = "conditioned"
+    conditioned.output_root = tmp_path / "conditioned"
+    # The first target as a numeric covariate, a split column as a categorical one.
+    conditioned.data.covariates = CovariatesConfig(
+        numeric=["first"], one_hot=[SPLIT_COLUMNS[1]]
+    )
+    # Covariates are part of the fit; a config without them keeps the identity
+    # it had before the field existed (the hash of the dump without it).
+    assert conditioned.learner_identity() != plain.learner_identity()
+    other = conditioned.model_copy(deep=True)
+    other.data.covariates = CovariatesConfig(numeric=["first"])
+    assert other.learner_identity() != conditioned.learner_identity()
+
+    run_dataset(plain, "two_targets", device="cpu", starting=starting)
+    run_dataset(conditioned, "two_targets", device="cpu", starting=starting)
+
+    def state(config: FinetuneConfig) -> dict[str, torch.Tensor]:
+        return load_file(
+            config.output_root
+            / "two_targets"
+            / ADAPTERS_DIRECTORY
+            / SPLIT_COLUMNS[0]
+            / "second.safetensors"
+        )
+
+    plain_state, conditioned_state = state(plain), state(conditioned)
+    first_layer = next(
+        name
+        for name in plain_state
+        if name.startswith("head.fully_connected_0.") and plain_state[name].ndim == 2
+    )
+    # One numeric column and the three values of the split column.
+    assert (
+        conditioned_state[first_layer].shape[1] == plain_state[first_layer].shape[1] + 4
+    )
+    assert COVARIATE_MEAN in conditioned_state and COVARIATE_MEAN not in plain_state
+    # The covariate values reach the head: a constant column in their place
+    # (same head, same seed) gives other predictions.
+    constant = conditioned.model_copy(deep=True)
+    constant.name = "constant"
+    constant.output_root = tmp_path / "constant"
+    constant.data.covariates = CovariatesConfig(
+        numeric=["total_charge"], one_hot=[SPLIT_COLUMNS[1]]
+    )
+    run_dataset(constant, "two_targets", device="cpu", starting=starting)
+
+    def predictions(config: FinetuneConfig) -> np.ndarray:
+        (file,) = (config.output_root / "two_targets" / "predictions").glob("*.npz")
+        return read_predictions(file).y_pred
+
+    assert predictions(constant).shape == predictions(conditioned).shape
+    assert not np.allclose(predictions(constant), predictions(conditioned))
+
+    # Another set of covariates must not write into the same run directory.
+    changed = conditioned.model_copy(deep=True)
+    changed.data.covariates = CovariatesConfig(numeric=["first"])
+    with pytest.raises(ValueError, match="another config"):
+        run_dataset(changed, "two_targets", device="cpu", starting=starting)
+    absent = conditioned.model_copy(deep=True)
+    absent.output_root = tmp_path / "absent"
+    absent.data.covariates = CovariatesConfig(numeric=["no_such_column"])
+    with pytest.raises(ValueError, match="lacks the covariate columns"):
+        run_dataset(absent, "two_targets", device="cpu", starting=starting)
+
+
+def test_covariates_are_standardised_with_the_train_fold(eval_root: Path) -> None:
+    benchmark = load_benchmark(eval_root / "two_targets")
+    values, names = covariate_table(
+        benchmark, CovariatesConfig(numeric=["first"], one_hot=[SPLIT_COLUMNS[0]])
+    )
+    assert names == [
+        "first",
+        *(f"{SPLIT_COLUMNS[0]}={fold}" for fold in sorted(set(SPLIT))),
+    ]
+    train = np.flatnonzero(np.array(SPLIT) == "train")
+    covariates = Covariates(values, 1, train)
+    standardised = covariates(torch.from_numpy(train))
+    torch.testing.assert_close(
+        standardised[:, 0].mean(), torch.tensor(0.0), atol=1e-6, rtol=0
+    )
+    torch.testing.assert_close(
+        standardised[:, 0].std(correction=0), torch.tensor(1.0), atol=1e-5, rtol=0
+    )
+    # Indicators stay 0 and 1, exactly one per structure.
+    indicators = covariates(torch.arange(len(SPLIT)))[:, 1:]
+    assert set(indicators.unique().tolist()) == {0.0, 1.0}
+    torch.testing.assert_close(indicators.sum(dim=1), torch.ones(len(SPLIT)))
+    # The second target has a missing value: refused as a covariate.
+    with pytest.raises(ValueError, match="non-finite covariates"):
+        covariate_table(benchmark, CovariatesConfig(numeric=["second"]))
+    with pytest.raises(ValueError, match="numeric or a one_hot"):
+        CovariatesConfig()
+
+
+def test_shards_are_disjoint_contiguous_and_cover_every_split_column() -> None:
+    columns = [f"split__{index}" for index in range(7)]
+    shards = [split_column_shard(columns, index, 3) for index in range(3)]
+    assert [len(shard) for shard in shards] == [3, 2, 2]
+    assert [column for shard in shards for column in shard] == columns
+    for shard_index, shard_count in ((3, 3), (-1, 3), (0, 8), (0, 0)):
+        with pytest.raises(ValueError, match="does not exist"):
+            split_column_shard(columns, shard_index, shard_count)
 
 
 def test_the_runs_of_a_config_are_compared_as_one_arm(

@@ -1,0 +1,95 @@
+# Fine-tuning on tmc_polymerization: full fine-tuning at the panel's setting (encoder and head at 3e-4).
+# Starting model: tmc_tmqm_and_benchmark_conformers. The settings were chosen on the drug-like pilot
+# (validation loss only) and are not tuned again here. All 45 split columns (three split
+# families, three repeats of five folds) are fitted in the order of dataset.yaml, so the
+# seeds match the frozen panel's: 45 fits (one target). The frozen arms of the same descriptor
+# are in /dais/fs/scratch/wedigs/remedi/eval_runs/tmc_polymerization/.
+# The head also reads the reaction conditions (data.covariates): the activity is each
+# complex's activity at its own conditions.
+# Submit with scripts/finetuning/submit_tmc_finetune.sh tmc_polymerization.
+name: full_matched_lr_3e-4
+model:
+  kind: training_run
+  name: tmc_tmqm_and_benchmark_conformers
+  directory: /dais/fs/scratch/wedigs/remedi/training_runs/tmc/0-2026_12_10_17_09_13-tmqm_and_benchmark_conformers
+  encoder_weights: pretrained
+adaptation:
+  kind: full
+head:
+  hidden_dimensions: [256]
+  dropout: 0.1
+  activation: silu
+data:
+  eval_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/datasets
+  dataset_ids:
+  - tmc_polymerization
+  split_columns:
+  - split__within_family__r0f0
+  - split__within_family__r0f1
+  - split__within_family__r0f2
+  - split__within_family__r0f3
+  - split__within_family__r0f4
+  - split__within_family__r1f0
+  - split__within_family__r1f1
+  - split__within_family__r1f2
+  - split__within_family__r1f3
+  - split__within_family__r1f4
+  - split__within_family__r2f0
+  - split__within_family__r2f1
+  - split__within_family__r2f2
+  - split__within_family__r2f3
+  - split__within_family__r2f4
+  - split__unseen_family__r0f0
+  - split__unseen_family__r0f1
+  - split__unseen_family__r0f2
+  - split__unseen_family__r0f3
+  - split__unseen_family__r0f4
+  - split__unseen_family__r1f0
+  - split__unseen_family__r1f1
+  - split__unseen_family__r1f2
+  - split__unseen_family__r1f3
+  - split__unseen_family__r1f4
+  - split__unseen_family__r2f0
+  - split__unseen_family__r2f1
+  - split__unseen_family__r2f2
+  - split__unseen_family__r2f3
+  - split__unseen_family__r2f4
+  - split__random__r0f0
+  - split__random__r0f1
+  - split__random__r0f2
+  - split__random__r0f3
+  - split__random__r0f4
+  - split__random__r1f0
+  - split__random__r1f1
+  - split__random__r1f2
+  - split__random__r1f3
+  - split__random__r1f4
+  - split__random__r2f0
+  - split__random__r2f1
+  - split__random__r2f2
+  - split__random__r2f3
+  - split__random__r2f4
+  covariates:
+    numeric: [aluminium_to_metal_ratio, temperature_celsius, pressure_atm, time_minutes]
+    one_hot: [co_catalyst]
+  dataloader:
+    batch_sampling:
+      kind: bucket_batch
+      # 32 complexes per batch; the atom cap is only a memory guard.
+      max_atoms_per_batch: 4000
+      max_batch_size: 32
+    num_workers: 8
+optimisation:
+  epochs: 40
+  learning_rate: 3.0e-4
+  head_learning_rate: 3.0e-4
+  learning_rate_schedule:
+    kind: warm_up_cosine
+    warm_up_fraction: 0.05
+  weight_decay: 1.0e-3
+  max_grad_norm: 1.0
+  early_stopping_patience: 8
+seed: 0
+output_root: /dais/fs/scratch/wedigs/remedi/finetune_runs/tmc_polymerization_with_conditions/tmc_tmqm_and_benchmark_conformers/full_matched_lr_3e-4
+save_trained_state: false
+compile: false

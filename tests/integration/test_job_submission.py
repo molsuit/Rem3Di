@@ -213,22 +213,41 @@ def _finetune_config(tmp_path: Path, learning_rate: float = 3e-4) -> Path:
     return path
 
 
-def test_a_finetune_config_is_snapshotted_and_submitted_as_one_unthrottled_array(
+def test_finetune_configs_are_snapshotted_and_submitted_as_one_unthrottled_array(
     tmp_path: Path,
 ) -> None:
     snapshot, config = submit_finetune.snapshot_config(_finetune_config(tmp_path))
 
     assert snapshot == tmp_path / "runs" / "lora_rank_8" / "submitted_config.yaml"
     assert read_model(snapshot, type(config)) == config
+    submissions = [(snapshot, config)]
+    lines = submit_finetune.task_lines(submissions, 1)
+    # One task per dataset: the arguments of run_finetune.py.
+    assert lines == [
+        f"--config {snapshot} --dataset_index {index}" for index in range(3)
+    ]
+    task_file = submit_finetune.write_task_file(submissions, "pilot", lines)
+    assert task_file == tmp_path / "runs" / "finetune_pilot.tasks"
+    assert task_file.read_text().splitlines() == lines
     command = submit_finetune.sbatch_command(
-        snapshot, config, "01:00:00", Path("/checkout")
+        task_file, len(lines), "pilot", "01:00:00", Path("/checkout")
     )
-    # One task per dataset, no concurrency limit (no "%").
-    assert "--array=0-2" in command
+    # One array over every task, no concurrency limit (no "%").
+    assert "--array=0-2" in command and "--job-name=finetune_pilot" in command
     assert "--chdir=/checkout" in command and "--time=01:00:00" in command
-    assert command[-2:] == ["scripts/finetuning/run_finetune.slurm", str(snapshot)]
+    assert command[-2:] == ["scripts/finetuning/run_finetune.slurm", str(task_file)]
     script = (REPOSITORY_ROOT / command[-2]).read_text()
     assert "--exclude=daisg301,daisg302" in script
+    assert 'run_finetune.py "${TASK_ARGUMENTS[@]}"' in script
+
+    # Writing the same tasks again is a resubmission; other tasks under the same
+    # name are refused, since queued tasks read their line when they start.
+    submit_finetune.write_task_file(submissions, "pilot", lines)
+    with pytest.raises(ValueError, match="lists other tasks"):
+        submit_finetune.write_task_file(submissions, "pilot", lines[:1])
+    # Shards of the split columns multiply the tasks of every dataset.
+    with pytest.raises(ValueError, match="shards do not exist"):
+        submit_finetune.task_lines(submissions, 2)
 
     # Submitting the same fit again is a resubmission; another fit is refused.
     submit_finetune.snapshot_config(_finetune_config(tmp_path))

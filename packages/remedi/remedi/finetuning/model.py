@@ -34,6 +34,7 @@ from remedi.finetuning.config import (
     LoraAdaptationConfig,
     TrainingRunModelConfig,
 )
+from remedi.finetuning.covariates import Covariates
 from remedi.model.checkpoint import (
     ATOMIC_PREPROCESSOR_FILENAME,
     GEOMETRIC_PREPROCESSOR_FILENAME,
@@ -116,38 +117,62 @@ def compile_featurizer(starting: StartingModel) -> None:
     starting.model.preprocessor.mace_featurizer.compile_features()
 
 
-def build_head(
-    config: HeadConfig, input_dimension: int, output_width: int
-) -> nn.Module:
+class PredictionHead(nn.Module):
     """The prediction head: the body of ``RegressionHead`` with the output
-    width of the fit's unit."""
-    head = nn.Sequential()
-    head.add_module("initial_norm", nn.LayerNorm(input_dimension))
-    widths = [input_dimension, *config.hidden_dimensions]
-    for index, (input_width, hidden_width) in enumerate(pairwise(widths)):
-        head.add_module(
-            f"fully_connected_{index}",
-            FullyConnectedBlock(
-                input_width,
-                hidden_width,
-                build_activation(config.activation),
-                dropout=config.dropout,
-            ),
-        )
-    head.add_module("output_linear", nn.Linear(widths[-1], output_width))
-    return head
+    width of the fit's unit. The descriptor is normalised, the covariates (if
+    any) are appended to it, and the hidden blocks and the output layer follow."""
+
+    def __init__(
+        self,
+        config: HeadConfig,
+        descriptor_dimension: int,
+        output_width: int,
+        covariate_width: int = 0,
+    ):
+        super().__init__()
+        self.initial_norm = nn.LayerNorm(descriptor_dimension)
+        widths = [descriptor_dimension + covariate_width, *config.hidden_dimensions]
+        self.hidden_block_count = len(config.hidden_dimensions)
+        for index, (input_width, hidden_width) in enumerate(pairwise(widths)):
+            self.add_module(
+                f"fully_connected_{index}",
+                FullyConnectedBlock(
+                    input_width,
+                    hidden_width,
+                    build_activation(config.activation),
+                    dropout=config.dropout,
+                ),
+            )
+        self.output_linear = nn.Linear(widths[-1], output_width)
+
+    def forward(
+        self, descriptor: torch.Tensor, covariates: torch.Tensor | None = None
+    ) -> torch.Tensor:
+        hidden = self.initial_norm(descriptor)
+        if covariates is not None:
+            hidden = torch.cat([hidden, covariates.to(hidden.dtype)], dim=-1)
+        for index in range(self.hidden_block_count):
+            hidden = self.get_submodule(f"fully_connected_{index}")(hidden)
+        return self.output_linear(hidden)
 
 
 class SupervisedModel(nn.Module):
-    """An encoder model and one head on its flat molecular descriptor."""
+    """An encoder model and one head on its flat molecular descriptor, and on
+    the covariates of the batch's structures if the fit has any."""
 
     #: The encoder, or its ``torch.compile`` wrapper.
     _encode: Callable[..., MolecularDescriptor]
 
-    def __init__(self, encoder_model: REM3DIModel, head: nn.Module):
+    def __init__(
+        self,
+        encoder_model: REM3DIModel,
+        head: PredictionHead,
+        covariates: Covariates | None = None,
+    ):
         super().__init__()
         self.encoder_model = encoder_model
         self.head = head
+        self.covariates = covariates
         self._set_encode(encoder_model.encoder)
 
     def _set_encode(self, encode: Callable[..., MolecularDescriptor]) -> None:
@@ -164,8 +189,11 @@ class SupervisedModel(nn.Module):
     def descriptor(self, sample: Sample) -> torch.Tensor:
         return self._encode(self.encoder_model.preprocessor(sample)).flat
 
-    def forward(self, sample: Sample) -> torch.Tensor:
-        return self.head(self.descriptor(sample))
+    def forward(self, sample: Sample, structure_ids: torch.Tensor) -> torch.Tensor:
+        """The head's outputs for a batch; ``structure_ids`` are the batch's
+        structures, in its order (they select the covariates)."""
+        covariates = None if self.covariates is None else self.covariates(structure_ids)
+        return self.head(self.descriptor(sample), covariates)
 
 
 @dataclass
@@ -212,12 +240,14 @@ def fit_model(
     head_config: HeadConfig,
     output_width: int,
     *,
+    covariates: Covariates | None = None,
     compile_encoder: bool = False,
 ) -> FitModel:
     """A fresh model for one fit: copies of the starting model's encoder and
     preprocessors around its shared, frozen MACE featurizer, the adaptation
-    applied, and a newly initialised head (seed torch first). With
-    ``compile_encoder`` the adapted encoder runs through ``torch.compile``.
+    applied, and a newly initialised head (seed torch first) that also reads
+    ``covariates`` if given. With ``compile_encoder`` the adapted encoder runs
+    through ``torch.compile``.
 
     Raises:
         ValueError, TypeError: from :func:`apply_lora`, if the adapters do not
@@ -236,11 +266,14 @@ def fit_model(
     )
     encoder_model.requires_grad_(False)
     device = next(base.encoder.parameters()).device
-    head = build_head(
+    head = PredictionHead(
         head_config,
         starting.architecture.dimensions.descriptor_flat_dimension,
         output_width,
+        covariate_width=0 if covariates is None else covariates.width,
     ).to(device)
+    if covariates is not None:
+        covariates = covariates.to(device)
 
     census: AdapterCensus | None = None
     head_only_epochs = 0
@@ -276,7 +309,7 @@ def fit_model(
         encoder_groups = parameter_groups(trained)
     elif not isinstance(adaptation, HeadOnlyAdaptationConfig):
         raise TypeError(f"unknown adaptation {type(adaptation).__name__}")
-    model = SupervisedModel(encoder_model, head)
+    model = SupervisedModel(encoder_model, head, covariates)
     if compile_encoder:
         model.compile_encoder()
     return FitModel(

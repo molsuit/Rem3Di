@@ -13,6 +13,8 @@ Run with:
 
 ``--dataset_index`` names the dataset by its position in the config's
 ``data.dataset_ids`` instead (the task id of a SLURM array).
+``--split_column_shard 2/9`` fits only the third of nine contiguous parts of the
+config's split columns; the shards of a dataset may run at the same time.
 """
 
 from __future__ import annotations
@@ -24,7 +26,7 @@ from pathlib import Path
 import torch
 
 from remedi.finetuning.config import FinetuneConfig
-from remedi.finetuning.run import run_dataset
+from remedi.finetuning.run import run_dataset, split_column_shard
 from remedi_data.logging_setup import setup_logging
 from remedi_data.yaml_io import read_model
 
@@ -39,6 +41,13 @@ def parse_args() -> argparse.Namespace:
     dataset = parser.add_mutually_exclusive_group(required=True)
     dataset.add_argument("--dataset_id", type=str)
     dataset.add_argument("--dataset_index", type=int)
+    parser.add_argument(
+        "--split_column_shard",
+        type=str,
+        default=None,
+        metavar="INDEX/COUNT",
+        help="Fit only this contiguous part of the config's split columns.",
+    )
     parser.add_argument(
         "--device", type=str, default=None, help="Override compute device (e.g. cpu)."
     )
@@ -59,9 +68,22 @@ def main() -> None:
             f"--dataset_index {args.dataset_index} is outside the config's "
             f"{len(dataset_ids)} datasets"
         )
+    split_columns = None
+    if args.split_column_shard is not None:
+        try:
+            shard_index, shard_count = map(int, args.split_column_shard.split("/"))
+            split_columns = split_column_shard(
+                config.data.split_columns, shard_index, shard_count
+            )
+        except ValueError as error:
+            raise SystemExit(
+                f"--split_column_shard {args.split_column_shard}: {error}"
+            ) from error
     device = args.device or ("cuda" if torch.cuda.is_available() else "cpu")
     logger.info("fine-tuning %s on %s (%s)", config.name, dataset_id, device)
-    results = run_dataset(config, dataset_id, device=device)
+    results = run_dataset(
+        config, dataset_id, device=device, split_columns=split_columns
+    )
     summary = results.groupby("target_col", dropna=False)["metric_value"].mean()
     logger.info(
         "%s %s: mean test %s over %d split columns: %s",
