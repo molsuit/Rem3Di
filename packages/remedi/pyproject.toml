@@ -41,6 +41,7 @@ dependencies = [
     "e3nn",
     "matplotlib",
     "numpy",
+    "pandas",
     "polars",
     "pydantic",
     "scikit-learn",

@@ -1,0 +1,88 @@
+# The headline panel of LORA_FINETUNING_DESIGN.md step 7: full fine-tuning of a randomly initialised encoder, on every benchmark that
+# carries the five split__seed columns (37 of 43; chiralcat, the ir_luminescence sets, qm9or and
+# tmc_polymerization use their own split columns and are evaluated separately). The adaptation
+# settings come from the pilot, chosen on validation loss alone (mean rank over all 55 fits per
+# arm). Scored against the frozen panel with scripts/compare_arms.py.
+#
+# compile stays false: it would save roughly a fifth of the panel's GPU hours, all of it on the
+# ten largest datasets, but the compiled path has only run on three datasets so far and the
+# queue, not the GPU time, is what this campaign waits on.
+name: full_matched_lr_3e-4_reinitialised
+model:
+  kind: training_run
+  name: drug_like_1m_per_atom_256
+  directory: /dais/fs/scratch/wedigs/remedi/training_runs/drug_like_1m/0-2026_11_20_14_27_34-per_atom_256
+  encoder_weights: reinitialised
+adaptation:
+  kind: full
+head:
+  hidden_dimensions:
+  - 256
+  dropout: 0.1
+  activation: silu
+data:
+  eval_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/datasets
+  dataset_ids:
+  - AMES
+  - BBB_Martins
+  - Bioavailability_Ma
+  - CYP2C9_Substrate_CarbonMangels
+  - CYP2C9_Veith
+  - CYP2D6_Substrate_CarbonMangels
+  - CYP2D6_Veith
+  - CYP3A4_Substrate_CarbonMangels
+  - CYP3A4_Veith
+  - Caco2_Wang
+  - Clearance_Hepatocyte_AZ
+  - Clearance_Microsome_AZ
+  - DILI
+  - HIA_Hou
+  - Half_Life_Obach
+  - LD50_Zhu
+  - Lipophilicity_AstraZeneca
+  - PPBR_AZ
+  - Pgp_Broccatelli
+  - Solubility_AqSolDB
+  - VDss_Lombardo
+  - bace
+  - bace_pic50
+  - bbbp
+  - clintox
+  - esol
+  - freesolv
+  - hERG
+  - hiv
+  - lipophilicity
+  - polaris_adme_fang
+  - polaris_antiviral_admet
+  - polaris_antiviral_potency
+  - polaris_pkis2_subset
+  - polaris_pkis2_subset_cls
+  - sider
+  - tox21
+  split_columns:
+  - split__seed1
+  - split__seed2
+  - split__seed3
+  - split__seed4
+  - split__seed5
+  dataloader:
+    batch_sampling:
+      kind: bucket_batch
+      max_atoms_per_batch: 4000
+      max_batch_size: 32
+    num_workers: 8
+optimisation:
+  epochs: 40
+  learning_rate: 0.0003
+  head_learning_rate: 0.0003
+  learning_rate_schedule:
+    kind: warm_up_cosine
+    warm_up_fraction: 0.05
+  weight_decay: 0.001
+  max_grad_norm: 1.0
+  early_stopping_patience: 8
+seed: 0
+output_root: /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/full_matched_lr_3e-4_reinitialised
+save_trained_state: false
+compile: false

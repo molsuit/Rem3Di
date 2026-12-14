@@ -21,7 +21,6 @@ import torch
 from ase import Atoms
 from ase.build import molecule
 
-from remedi.configuration.architecture_config import EncoderOnlyArchitectureConfig
 from remedi.inference.exported_model import (
     FEATURIZER_DIRECTORY,
     WEIGHTS_FILENAME,
@@ -36,20 +35,17 @@ from remedi.inference.exported_model import (
     write_spec,
     write_weights,
 )
-from remedi.model.checkpoint import ARCHITECTURE_FILENAME, load_checkpoint
+from remedi.model.checkpoint import load_encoder_model
 from remedi.model.featurizer.export_format import featurizer_identity
 from remedi.model.remedi_model import REM3DIModel
 from remedi.training.data.sample import Sample
 from remedi_data.format import sha256_of_file
-from remedi_data.yaml_io import read_yaml
 from remedi_eval.descriptors.embeddings_file import producer_record
 
 logger = logging.getLogger(__name__)
 
 EXPORTED_MODEL_DIRECTORY = "exported_model"
 _TRAINING_DATA_FILENAME = "pretraining_data.yaml"
-#: The keys of a training architecture that describe more than the encoder.
-_TRAINING_ONLY_KEYS = ("decoder_config", "regression_head_config")
 #: Small organic molecules of elements every supported MACE model knows.
 _REFERENCE_MOLECULES = ("H2O", "NH3", "CH3CH2OH", "CH3CHO", "C6H6", "CH3CONH2")
 _RELATIVE_TOLERANCE = 1e-5
@@ -95,29 +91,6 @@ def _descriptors(model: REM3DIModel, device: torch.device) -> torch.Tensor:
         return model(batch).molecular_descriptor.flat.cpu()
 
 
-def _training_model(
-    training_run: Path, featurizer_directory: Path | None, device: torch.device
-) -> tuple[EncoderOnlyArchitectureConfig, REM3DIModel]:
-    """The encoder half of a training run, with its weights."""
-    path = training_run / ARCHITECTURE_FILENAME
-    if not path.is_file():
-        raise FileNotFoundError(f"{training_run} has no {ARCHITECTURE_FILENAME}")
-    data = read_yaml(path)
-    for key in _TRAINING_ONLY_KEYS:
-        data.pop(key, None)
-    data["kind"] = "encoder_only"
-    mace = data.get("mace_config")
-    if mace is None:
-        raise ValueError(f"{path} names no MACE featurizer (mace_config)")
-    mace["device"] = str(device)
-    if featurizer_directory is not None:
-        mace["model_path"] = str(featurizer_directory)
-    architecture = EncoderOnlyArchitectureConfig.model_validate(data)
-    model = architecture.build().to(device)
-    load_checkpoint(model, training_run, map_location=device)
-    return architecture, model.eval()
-
-
 def export_model(
     training_run: Path,
     output_directory: Path,
@@ -146,10 +119,10 @@ def export_model(
     torch_device = torch.device(
         device or ("cuda" if torch.cuda.is_available() else "cpu")
     )
-    architecture, model = _training_model(
-        training_run, featurizer_directory, torch_device
+    architecture, model = load_encoder_model(
+        training_run, torch_device, featurizer_directory=featurizer_directory
     )
-    assert architecture.mace_config is not None  # checked by _training_model
+    assert architecture.mace_config is not None  # checked by load_encoder_model
 
     partial = output_directory.with_name(f"{output_directory.name}.partial")
     if partial.exists():

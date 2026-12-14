@@ -1,0 +1,45 @@
+# The full timing run with torch.compile on (featurizer once per run, encoder per
+# fit). polaris_adme_fang has six target columns, so six fits in a row: its seconds
+# per fit show whether each new fit compiles again.
+name: full_compiled
+model:
+  kind: training_run
+  name: drug_like_1m_per_atom_256
+  directory: /dais/fs/scratch/wedigs/remedi/training_runs/drug_like_1m/0-2026_11_20_14_27_34-per_atom_256
+  encoder_weights: pretrained
+adaptation:
+  kind: full
+head:
+  hidden_dimensions: [256]
+  dropout: 0.1
+  activation: silu
+data:
+  eval_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/datasets
+  dataset_ids:
+  - Bioavailability_Ma
+  - hiv
+  - polaris_adme_fang
+  split_columns:
+  - split__seed1
+  dataloader:
+    batch_sampling:
+      kind: bucket_batch
+      # 32 molecules per batch on every dataset; the atom cap is only a memory guard.
+      max_atoms_per_batch: 4000
+      max_batch_size: 32
+    num_workers: 8
+optimisation:
+  epochs: 40
+  learning_rate: 1.0e-4
+  head_learning_rate: 1.0e-3
+  learning_rate_schedule:
+    kind: warm_up_cosine
+    warm_up_fraction: 0.05
+  weight_decay: 1.0e-3
+  max_grad_norm: 1.0
+  early_stopping_patience: 8
+seed: 0
+compile: true
+output_root: /dais/fs/scratch/wedigs/remedi/finetune_runs/timing/full_compiled
+# The whole encoder per fit (18 MB): not kept for a timing run.
+save_trained_state: false

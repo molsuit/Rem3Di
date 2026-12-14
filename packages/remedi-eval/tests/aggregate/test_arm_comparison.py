@@ -11,6 +11,7 @@ results and refuses ambiguous arms.
 from __future__ import annotations
 
 import itertools
+import shutil
 from dataclasses import replace
 from pathlib import Path
 
@@ -495,6 +496,47 @@ def test_an_arm_in_two_runs_must_be_pinned_to_one(tmp_path: Path) -> None:
     # The same deterministic fit in both runs: no difference at all.
     assert (pinned.comparisons["difference"] == 0).all()
     assert (pinned.comparisons["verdict"] == "unclear").all()
+
+
+def _one_run_root_per_dataset(run_root: Path, parent: Path) -> None:
+    """Split a panel run into one run root per dataset, as fine-tuning writes them."""
+    index = pd.read_csv(run_root / "predictions" / "index.csv")
+    for dataset_id, rows in index.groupby("dataset_id"):
+        predictions = parent / str(dataset_id) / "predictions"
+        predictions.mkdir(parents=True)
+        for file_name in rows["file_name"]:
+            shutil.copy(run_root / file_name, parent / str(dataset_id) / file_name)
+        rows.to_csv(predictions / "index.csv", index=False)
+
+
+def test_an_arm_with_one_run_root_per_dataset_is_compared(tmp_path: Path) -> None:
+    _datasets(tmp_path)
+    run_root = _panel_run(tmp_path, "run")
+    _one_run_root_per_dataset(run_root, tmp_path / "per_dataset")
+
+    def comparison(run_roots: list[Path], name: str) -> pd.DataFrame:
+        result = run_comparison(
+            ComparisonConfig(
+                run_roots=run_roots,
+                eval_root=tmp_path / "datasets",
+                output_root=tmp_path / name,
+                bootstrap=BootstrapConfig(n_resamples=100),
+            )
+        )
+        assert result.failures == []
+        return result.comparisons
+
+    whole = comparison([run_root], "whole")
+    split = comparison([tmp_path / "per_dataset" / "*"], "split")
+    pd.testing.assert_frame_equal(whole, split)
+
+    # One dataset of an arm in two runs stays ambiguous.
+    with pytest.raises(ValueError, match="toy_a in several runs"):
+        comparison([run_root, tmp_path / "per_dataset" / "toy_a"], "ambiguous")
+    with pytest.raises(FileNotFoundError, match="matches no directory"):
+        comparison([tmp_path / "nothing_here" / "*"], "no_match")
+    with pytest.raises(ValueError, match="more than once"):
+        comparison([run_root, tmp_path / "runs" / "ru*"], "repeated")
 
 
 def test_a_dataset_whose_arms_used_other_splits_is_recorded(tmp_path: Path) -> None:

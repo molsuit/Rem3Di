@@ -2,12 +2,15 @@
 
 Each panel run keeps ``predictions/index.csv`` (one row per cell). An arm is a
 (descriptor, conformer strategy, learner) triple; for every dataset it has one predictions file per
-split column. An arm whose predictions exist in two runs is ambiguous and must
-be pinned to one run in the config.
+split column. One arm may be spread over several runs as long as every dataset
+comes from one of them (fine-tuning and the graph baselines write one run per
+dataset); an arm with one dataset in two runs is ambiguous and must be pinned to
+one run in the config.
 """
 
 from __future__ import annotations
 
+import glob
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -77,25 +80,52 @@ def _rows_of(index: pd.DataFrame, arm: ArmConfig) -> pd.DataFrame:
         raise ValueError(
             f"arm {arm.display_label} has no predictions in the comparison's runs"
         )
-    runs = sorted({str(run) for run in rows["run_root"]})
-    if len(runs) > 1:
-        raise ValueError(
-            f"arm {arm.display_label} has predictions in several runs ({runs}); "
-            "list it under arms with the run_root to use"
-        )
+    for dataset_id, dataset_rows in rows.groupby("dataset_id", sort=True):
+        runs = sorted({str(run) for run in dataset_rows["run_root"]})
+        if len(runs) > 1:
+            raise ValueError(
+                f"arm {arm.display_label} has predictions for {dataset_id} in several "
+                f"runs ({runs}); list it under arms with the run_root to use"
+            )
     return rows
+
+
+def expand_run_roots(run_roots: list[Path]) -> list[Path]:
+    """The run roots with every glob pattern replaced by the directories it matches.
+
+    Raises:
+        FileNotFoundError: if a pattern matches no directory.
+    """
+    expanded: list[Path] = []
+    for run_root in run_roots:
+        if not glob.has_magic(str(run_root)):
+            expanded.append(Path(run_root))
+            continue
+        matches = sorted(
+            Path(match) for match in glob.glob(str(run_root)) if Path(match).is_dir()
+        )
+        if not matches:
+            raise FileNotFoundError(f"run root pattern {run_root} matches no directory")
+        expanded.extend(matches)
+    resolved = [run_root.resolve() for run_root in expanded]
+    repeated = sorted({str(run) for run in resolved if resolved.count(run) > 1})
+    if repeated:
+        raise ValueError(f"run roots {repeated} are listed more than once")
+    return expanded
 
 
 def collect_predictions(config: ComparisonConfig) -> CollectedPredictions:
     """Every selected arm's files per dataset.
 
     Raises:
-        FileNotFoundError: if a run has no predictions index.
-        ValueError: if an arm is not found, is ambiguous between runs, or has
-            two files for one split column of a dataset.
+        FileNotFoundError: if a run has no predictions index, or a run root
+            pattern matches nothing.
+        ValueError: if an arm is not found, has one dataset in several runs, or
+            has two files for one split column of a dataset.
     """
     index = pd.concat(
-        [read_index(run_root) for run_root in config.run_roots], ignore_index=True
+        [read_index(run_root) for run_root in expand_run_roots(config.run_roots)],
+        ignore_index=True,
     )
     if config.dataset_ids is not None:
         index = index[index["dataset_id"].isin(config.dataset_ids)]
