@@ -43,8 +43,14 @@ from remedi_eval.framework import (
     GraphBaselinePanelConfig,
     run_manifest,
 )
-from remedi_eval.graph_models import ChempropModel, GraphFold, TargetFitting
+from remedi_eval.graph_models import (
+    ChempropModel,
+    GraphFold,
+    InitialWeights,
+    TargetFitting,
+)
 from remedi_eval.predictions import (
+    CellPredictions,
     check_predictions,
     find_predictions,
     read_predictions,
@@ -451,6 +457,91 @@ def test_a_multitask_and_a_per_column_arm_run_side_by_side(
         if task_type is TaskType.regression
         else {"chemprop": 2, "chemprop_per_column": 2}
     )
+
+
+@pytest.mark.slow
+def test_a_chemeleon_arm_runs_beside_the_from_scratch_arm_on_the_same_folds(
+    tmp_path: Path,
+) -> None:
+    """The fine-tuned CheMeleon arm is one more arm of the panel: the same
+    cells, molecules and featuriser as the from-scratch arm (one descriptor
+    identity), another learner identity, other predictions."""
+    dataset_dir = _dataset(tmp_path)
+    chemeleon = ChempropModel(
+        name="chemeleon_finetuned",
+        initial_weights=InitialWeights.chemeleon,
+        feed_forward_hidden_size=256,
+        early_stopping_patience=5,
+        maximum_epochs=2,
+        warmup_epochs=1,
+        batch_size=4,
+    )
+
+    assert _run(tmp_path, models=[TWO_EPOCHS, chemeleon]).succeeded
+
+    benchmark = load_benchmark(dataset_dir)
+    by_cell: dict[tuple[str, int], dict[str, CellPredictions]] = {}
+    for stored in find_predictions(tmp_path / "graph_run"):
+        predictions = read_predictions(stored.path)
+        check_predictions(predictions, benchmark)
+        metadata = stored.metadata
+        by_cell.setdefault((metadata.split_column, metadata.seed), {})[
+            metadata.learner_name
+        ] = predictions
+        model = TWO_EPOCHS if metadata.learner_name == "chemprop" else chemeleon
+        assert metadata.learner_identity == model.identity()
+    assert sorted(split_column for split_column, _ in by_cell) == sorted(SPLITS)
+    for arms in by_cell.values():
+        assert sorted(arms) == ["chemeleon_finetuned", "chemprop"]
+        from_scratch, fine_tuned = arms["chemprop"], arms["chemeleon_finetuned"]
+        np.testing.assert_array_equal(
+            from_scratch.structure_id, fine_tuned.structure_id
+        )
+        np.testing.assert_array_equal(from_scratch.fold, fine_tuned.fold)
+        assert (
+            from_scratch.metadata.descriptor_identity
+            == fine_tuned.metadata.descriptor_identity
+        )
+        assert np.isfinite(fine_tuned.y_pred).all()
+        assert not np.allclose(from_scratch.y_pred, fine_tuned.y_pred)
+
+
+def test_a_manifest_is_narrowed_to_the_models_named(tmp_path: Path) -> None:
+    """How an arm added to a manifest is fitted on its own: the named models,
+    in the manifest's order, and nothing else changed."""
+    per_column = TWO_EPOCHS.model_copy(
+        update={
+            "name": "chemprop_per_column",
+            "target_fitting": TargetFitting.per_column,
+        }
+    )
+    chemeleon = ChempropModel(
+        name="chemeleon_finetuned", initial_weights=InitialWeights.chemeleon
+    )
+    manifest = EvalManifest(
+        output_root=tmp_path / "graph_run",
+        tasks=[_panel(tmp_path, models=[TWO_EPOCHS, per_column, chemeleon])],
+    )
+
+    (narrowed,) = manifest.with_overrides(
+        model_names=["chemeleon_finetuned", "chemprop"]
+    ).tasks
+    assert isinstance(narrowed, GraphBaselinePanelConfig)
+    assert narrowed.models == [TWO_EPOCHS, chemeleon]
+    assert narrowed.dataset_ids == ["toy"]
+    assert manifest.with_overrides() == manifest
+
+    with pytest.raises(ValueError, match=r"\['absent'\] are not among the models"):
+        manifest.with_overrides(model_names=["chemprop", "absent"])
+    with pytest.raises(ValidationError, match="models"):
+        manifest.with_overrides(model_names=[])
+    descriptor_manifest = EvalManifest(
+        model=EcfpConfig(name="ecfp_128", fingerprint_size=128),
+        output_root=tmp_path,
+        tasks=[BenchmarkPanelConfig(eval_root=tmp_path, learners=[LinearLearner()])],
+    )
+    with pytest.raises(ValueError, match="no graph_baseline_panel task"):
+        descriptor_manifest.with_overrides(model_names=["chemprop"])
 
 
 # ---------------------------------------------------------------- failures

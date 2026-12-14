@@ -19,8 +19,9 @@ its own (``scripts/evaluation/run_graph_baselines.slurm``)::
         --dataset-id freesolv --output-root <root>/freesolv
 
 ``--dataset-id`` (repeatable) narrows the manifest's task to datasets it
-lists; ``--list-dataset-ids`` prints the listed ids, one per line, and runs
-nothing.
+lists; ``--model-name`` (repeatable) narrows a graph-baseline panel to models
+it lists, which is how an arm added to a manifest is fitted on its own;
+``--list-dataset-ids`` prints the listed ids, one per line, and runs nothing.
 """
 
 from __future__ import annotations
@@ -68,6 +69,14 @@ def main() -> None:
         help="run only this dataset of the manifest; repeat for several",
     )
     parser.add_argument(
+        "--model-name",
+        action="append",
+        dest="model_names",
+        metavar="MODEL_NAME",
+        help="fit only this model of the manifest's graph_baseline_panel; "
+        "repeat for several",
+    )
+    parser.add_argument(
         "--output-root",
         type=Path,
         help="write to this directory instead of the manifest's output_root",
@@ -84,7 +93,9 @@ def main() -> None:
         print("\n".join(listed_dataset_ids(manifest)))
         return
     manifest = manifest.with_overrides(
-        dataset_ids=args.dataset_ids, output_root=args.output_root
+        dataset_ids=args.dataset_ids,
+        model_names=args.model_names,
+        output_root=args.output_root,
     )
     report = run_manifest(manifest)
     logger.info(

@@ -12,6 +12,7 @@ from __future__ import annotations
 import subprocess
 import sys
 from dataclasses import replace
+from typing import Any
 
 import numpy as np
 import pytest
@@ -22,9 +23,11 @@ from remedi_eval.graph_models import (
     ChempropModel,
     GraphFold,
     GraphModel,
+    InitialWeights,
     TargetFitting,
 )
 from remedi_eval.graph_models.chemprop import (
+    CHEMELEON_ENCODER_SETTINGS,
     _TargetScale,
     molecular_graph,
     noam_learning_rate,
@@ -96,6 +99,7 @@ def test_the_defaults_are_those_of_chemprop_2_3_1() -> None:
         "maximum_learning_rate": 1e-3,
         "final_learning_rate": 1e-4,
         "target_fitting": TargetFitting.multitask,
+        "initial_weights": InitialWeights.random,
     }
 
 
@@ -141,6 +145,265 @@ def test_the_identity_of_a_multitask_model_is_what_it_was_before_the_setting() -
         ChempropModel(name="other").identity(),
     }
     assert len(identities) == 5
+
+
+def test_the_identities_of_the_from_scratch_arms_did_not_move_with_initial_weights() -> (
+    None
+):
+    """Pinned to what the stored predictions of the two shipped arms carry
+    (eval_runs/graph_baselines/chemprop): ``initial_weights`` is left out of
+    the identity while it is ``random``, stated or not."""
+    multitask = "2a2d4e025ff6775139f5c4eae669fe5c81f9c9c2b64c117620b9707b62fd9860"
+    per_column = "ddba1028fa5f959828c3b61436a7399e7f8df6120b7e00aad7688327cbf5c900"
+    assert ChempropModel().identity() == multitask
+    assert ChempropModel(initial_weights=InitialWeights.random).identity() == multitask
+    assert (
+        ChempropModel(
+            name="chemprop_per_column", target_fitting=TargetFitting.per_column
+        ).identity()
+        == per_column
+    )
+    assert ChempropModel().input_identity() == (
+        "molecular-mpnn 0.1.0, 72 atom features, 15 bond features"
+    )
+
+
+# ---------------------------------------------------------------- CheMeleon
+
+CHEMELEON_RECIPE = {
+    "kind": "chemprop",
+    "name": "chemeleon_finetuned",
+    "initial_weights": "chemeleon",
+    "feed_forward_hidden_size": 256,
+    "early_stopping_patience": 5,
+}
+
+
+def test_chemeleon_weights_set_the_encoder_and_leave_the_rest() -> None:
+    model = TypeAdapter(GraphModel).validate_python(CHEMELEON_RECIPE)
+
+    assert model.initial_weights is InitialWeights.chemeleon
+    assert model.hidden_size == 2048
+    assert model.message_passing_steps == 6
+    assert model.aggregation == "mean"
+    assert model.bias is False
+    assert model.activation_negative_slope == 0.0
+    assert model.dropout == 0.0
+    assert model.feed_forward_hidden_size == 256
+    assert model.feed_forward_layers == 2
+    assert model.early_stopping_patience == 5
+    # Shared with the from-scratch arm: the published training settings.
+    shared = [
+        "batch_size",
+        "maximum_epochs",
+        "warmup_epochs",
+        "initial_learning_rate",
+        "maximum_learning_rate",
+        "final_learning_rate",
+        "dropout",
+        "feed_forward_layers",
+    ]
+    assert model.model_dump(include=set(shared)) == ChempropModel().model_dump(
+        include=set(shared)
+    )
+    # Stating the weights' values is the same config; so is the constructor.
+    assert model == TypeAdapter(GraphModel).validate_python(
+        {**CHEMELEON_RECIPE, **CHEMELEON_ENCODER_SETTINGS}
+    )
+    assert model == ChempropModel(
+        name="chemeleon_finetuned",
+        initial_weights=InitialWeights.chemeleon,
+        feed_forward_hidden_size=256,
+        early_stopping_patience=5,
+    )
+    assert model == ChempropModel.model_validate(model.model_dump())
+
+
+def test_the_encoder_settings_are_those_of_the_shipped_checkpoint() -> None:
+    import molecular_mpnn
+
+    manifest = molecular_mpnn.read_checkpoint_manifest(
+        molecular_mpnn.SHIPPED_CHEMELEON_CHECKPOINT_DIRECTORY
+    )
+    assert manifest.architecture == molecular_mpnn.CHEMELEON_CONFIG
+    assert (
+        manifest.architecture.model_dump(include=set(CHEMELEON_ENCODER_SETTINGS))
+        == CHEMELEON_ENCODER_SETTINGS
+    )
+
+
+@pytest.mark.parametrize(
+    ("override", "message"),
+    [
+        ({"hidden_size": 300}, r"hidden_size=300 \(the weights need 2048\)"),
+        (
+            {"message_passing_steps": 3},
+            r"message_passing_steps=3 \(the weights need 6\)",
+        ),
+        ({"aggregation": "norm"}, r"aggregation='norm' \(the weights need 'mean'\)"),
+        ({"bias": True}, r"bias=True \(the weights need False\)"),
+        ({"activation_negative_slope": 0.1}, "activation_negative_slope=0.1"),
+        (
+            {"hidden_size": 300, "aggregation": "sum"},
+            "hidden_size=300.*aggregation='sum'",
+        ),
+    ],
+    ids=["width", "depth", "aggregation", "bias", "activation", "two-at-once"],
+)
+def test_a_chemeleon_config_that_disagrees_with_the_weights_is_refused(
+    override: dict[str, object], message: str
+) -> None:
+    with pytest.raises(ValidationError, match=message):
+        TypeAdapter(GraphModel).validate_python({**CHEMELEON_RECIPE, **override})
+    with pytest.raises(ValidationError, match="disagrees with the pretrained weights"):
+        ChempropModel(initial_weights=InitialWeights.chemeleon, **override)  # ty: ignore[invalid-argument-type]
+
+
+def test_a_chemeleon_arm_is_another_arm_with_the_same_input() -> None:
+    chemeleon = TypeAdapter(GraphModel).validate_python(CHEMELEON_RECIPE)
+    per_column = chemeleon.model_copy(
+        update={"target_fitting": TargetFitting.per_column}
+    )
+    # The same architecture from random weights is a different learner.
+    from_scratch = chemeleon.model_copy(
+        update={"initial_weights": InitialWeights.random}
+    )
+    identities = {
+        ChempropModel().identity(),
+        chemeleon.identity(),
+        per_column.identity(),
+        from_scratch.identity(),
+        chemeleon.model_copy(update={"early_stopping_patience": 10}).identity(),
+    }
+    assert len(identities) == 5
+    assert chemeleon.identity() == chemeleon.model_copy().identity()
+    # The featuriser is the same one, so the descriptor identity of a cell is too.
+    assert chemeleon.input_identity() == ChempropModel().input_identity()
+
+
+def test_the_identity_of_a_chemeleon_arm_covers_the_shipped_weights(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import molecular_mpnn
+
+    chemeleon = TypeAdapter(GraphModel).validate_python(CHEMELEON_RECIPE)
+    shipped = chemeleon.identity()
+    manifest = molecular_mpnn.read_checkpoint_manifest(
+        molecular_mpnn.SHIPPED_CHEMELEON_CHECKPOINT_DIRECTORY
+    )
+    other_weights = manifest.model_copy(
+        update={"weights": manifest.weights.model_copy(update={"sha256": "0" * 64})}
+    )
+    monkeypatch.setattr(
+        molecular_mpnn, "read_checkpoint_manifest", lambda directory: other_weights
+    )
+    assert chemeleon.identity() != shipped
+    assert ChempropModel().identity() == (
+        "2a2d4e025ff6775139f5c4eae669fe5c81f9c9c2b64c117620b9707b62fd9860"
+    )
+
+
+@pytest.mark.slow
+def test_a_chemeleon_network_starts_from_the_pretrained_encoder() -> None:
+    import molecular_mpnn
+
+    chemeleon = TypeAdapter(GraphModel).validate_python(CHEMELEON_RECIPE)
+    pretrained = molecular_mpnn.read_shipped_chemeleon_weights().encoder_state
+
+    torch.manual_seed(0)
+    network = chemeleon._initial_network(output_size=3)
+    torch.manual_seed(1)
+    other_seed = chemeleon._initial_network(output_size=3)
+
+    for name, tensor in pretrained.items():
+        assert torch.equal(network.encoder.state_dict()[name], tensor)
+    assert network.config.feed_forward_hidden_size == 256
+    assert [tuple(p.shape) for p in network.head.parameters()] == [
+        (256, 2048),
+        (256,),
+        (3, 256),
+        (3,),
+    ]
+    assert all(parameter.requires_grad for parameter in network.parameters())
+    # The head is the part the seed decides.
+    head_layer, other_head_layer = network.head[1], other_seed.head[1]
+    assert isinstance(head_layer, torch.nn.Linear)
+    assert isinstance(other_head_layer, torch.nn.Linear)
+    assert not torch.equal(head_layer.weight, other_head_layer.weight)
+    assert torch.equal(
+        network.encoder.message_projection.weight,
+        other_seed.encoder.message_projection.weight,
+    )
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(
+    ("kind", "target_fitting"),
+    [
+        ("regression", TargetFitting.multitask),
+        ("regression", TargetFitting.per_column),
+        ("multilabel", TargetFitting.multitask),
+    ],
+)
+def test_a_chemeleon_arm_is_fine_tuned_end_to_end(
+    kind: TaskKind,
+    target_fitting: TargetFitting,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The arm of the shipped config, shortened to two epochs, on a handful of
+    molecules: it predicts, and both the encoder and the head have moved from
+    where they started."""
+    import molecular_mpnn
+
+    model = TypeAdapter(GraphModel).validate_python(
+        {
+            **CHEMELEON_RECIPE,
+            "target_fitting": target_fitting,
+            "maximum_epochs": 2,
+            "warmup_epochs": 1,
+            "batch_size": 8,
+        }
+    )
+    labels = _regression_labels() if kind == "regression" else _multilabel_labels()
+    train, valid, predicted = _folds(labels)
+    trained: list[Any] = []
+    train_network = ChempropModel._train
+
+    def recording_train(self, network, *arguments):
+        trained.append(network)
+        return train_network(self, network, *arguments)
+
+    monkeypatch.setattr(ChempropModel, "_train", recording_train)
+
+    predictions = model.fit_predict(train, valid, predicted, kind, seed=3)
+
+    assert predictions.shape == (12, labels.shape[1])
+    assert predictions.dtype == np.float64
+    assert np.isfinite(predictions).all()
+    if kind != "regression":
+        assert ((predictions > 0.0) & (predictions < 1.0)).all()
+    fits = 1 if target_fitting is TargetFitting.multitask else labels.shape[1]
+    assert len(trained) == fits
+    pretrained = molecular_mpnn.read_shipped_chemeleon_weights().encoder_state
+    for network in trained:
+        assert network.config.hidden_size == 2048
+        state = {name: tensor.cpu() for name, tensor in network.state_dict().items()}
+        for name in ("message_projection.weight", "output_projection.weight"):
+            assert not torch.equal(state[f"encoder.{name}"], pretrained[name])
+
+
+def test_unreadable_chemeleon_weights_fail_the_fit(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    import molecular_mpnn.chemeleon
+
+    monkeypatch.setattr(
+        molecular_mpnn.chemeleon, "SHIPPED_CHEMELEON_CHECKPOINT_DIRECTORY", tmp_path
+    )
+    model = TypeAdapter(GraphModel).validate_python(CHEMELEON_RECIPE)
+    train, valid, predicted = _folds(_regression_labels())
+    with pytest.raises(ValueError, match="cannot start from the CheMeleon weights"):
+        model.fit_predict(train, valid, predicted, "regression", seed=3)
 
 
 def test_the_schedule_warms_up_and_decays_to_the_final_rate() -> None:

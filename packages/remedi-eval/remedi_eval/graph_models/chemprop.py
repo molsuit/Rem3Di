@@ -19,6 +19,13 @@ column instead (:class:`TargetFitting`). Regression targets are standardised on
 the training fold and the predictions transformed back; classification
 predictions are class-1 probabilities.
 
+A model starts from random weights by default. With ``initial_weights:
+chemeleon`` its encoder starts from the CheMeleon pretrained weights (Burns et
+al., J. Chem. Inf. Model. 2026, 66, 10692-10701) that ship with
+``molecular_mpnn``, under a freshly initialised head, and every parameter is
+then trained by the same loop (:class:`InitialWeights`). The weights fix the
+encoder: 2048 wide, six message passing steps, mean aggregation, no bias, ReLU.
+
 ``molecular_mpnn`` is the ``graph-baselines`` extra and is imported when a
 model is fitted, not when this module is.
 """
@@ -28,6 +35,7 @@ from __future__ import annotations
 import copy
 import functools
 import importlib.metadata
+import json
 import logging
 import math
 import time
@@ -41,7 +49,7 @@ import torch
 from pydantic import Field, model_validator
 from scipy.special import expit
 
-from remedi_data.config_models import StrictModel, config_identity
+from remedi_data.config_models import StrictModel, config_identity, payload_identity
 from remedi_eval.graph_models.folds import GraphFold
 from remedi_eval.optional_dependencies import (
     GRAPH_BASELINES_EXTRA,
@@ -171,9 +179,43 @@ class TargetFitting(StrEnum):
     per_column = "per_column"
 
 
+class InitialWeights(StrEnum):
+    """What a model's parameters are before the first training step.
+
+    ``random`` is a network trained from scratch. ``chemeleon`` is the
+    CheMeleon foundation model as it is published and used: the pretrained
+    encoder shipped with ``molecular_mpnn`` (no download) under a freshly
+    initialised head, fine-tuned end to end. There is no frozen variant,
+    because CheMeleon is never used frozen in its paper.
+    """
+
+    random = "random"
+    chemeleon = "chemeleon"
+
+
+#: The encoder settings the CheMeleon weights fix, as fields of
+#: :class:`ChempropModel`. They restate ``molecular_mpnn.CHEMELEON_CONFIG`` so
+#: that a config is validated without importing the extra; the library checks
+#: them against the shipped checkpoint again when the weights are loaded.
+CHEMELEON_ENCODER_SETTINGS: dict[str, Any] = {
+    "hidden_size": 2048,
+    "message_passing_steps": 6,
+    "aggregation": "mean",
+    "bias": False,
+    "activation_negative_slope": 0.0,
+}
+
+
 class ChempropModel(StrictModel):
     """The D-MPNN with chemprop 2.3.1's defaults, every one an explicit field,
-    so that the config is the arm's ``learner_identity`` (:meth:`identity`)."""
+    so that the config is the arm's ``learner_identity`` (:meth:`identity`).
+
+    With ``initial_weights: chemeleon`` the encoder fields the pretrained
+    weights fix (:data:`CHEMELEON_ENCODER_SETTINGS`) default to the weights'
+    values instead of chemprop's, and a config that sets one of them to
+    anything else is refused. The head and the training settings stay the
+    config's own.
+    """
 
     kind: Literal["chemprop"] = "chemprop"
     # Unique within a panel; the ``learner_name`` of the arm and part of its
@@ -206,6 +248,40 @@ class ChempropModel(StrictModel):
     # (:class:`TargetFitting`). Every per-column network is fitted with the
     # cell's seed, as the descriptor panel fits its per-column learners.
     target_fitting: TargetFitting = TargetFitting.multitask
+    # Random weights, or the CheMeleon pretrained encoder under a fresh head,
+    # fine-tuned end to end (:class:`InitialWeights`).
+    initial_weights: InitialWeights = InitialWeights.random
+
+    @model_validator(mode="before")
+    @classmethod
+    def _chemeleon_weights_fix_the_encoder(cls, values: Any) -> Any:
+        """Under ``initial_weights: chemeleon`` an encoder field the weights
+        fix takes the weights' value when the config leaves it out, and is
+        refused when the config sets it to another one."""
+        if not isinstance(values, dict):
+            return values
+        if values.get("initial_weights") not in (
+            InitialWeights.chemeleon,
+            InitialWeights.chemeleon.value,
+        ):
+            return values
+        disagreements = [
+            f"{field}={values[field]!r} (the weights need {required!r})"
+            for field, required in CHEMELEON_ENCODER_SETTINGS.items()
+            if field in values
+            and (
+                values[field] != required
+                or isinstance(values[field], bool) != isinstance(required, bool)
+            )
+        ]
+        if disagreements:
+            raise ValueError(
+                "initial_weights: chemeleon fixes the encoder, and the config "
+                "disagrees with the pretrained weights: "
+                + "; ".join(disagreements)
+                + ". Leave these fields out or set them to the weights' values"
+            )
+        return {**CHEMELEON_ENCODER_SETTINGS, **values}
 
     @model_validator(mode="after")
     def _warmup_ends_before_training_does(self) -> ChempropModel:
@@ -219,12 +295,35 @@ class ChempropModel(StrictModel):
     def identity(self) -> str:
         """sha256 over the config: every parameter that changes the fit.
 
-        ``target_fitting`` is left out while it is ``multitask``, so the
-        identity of a multitask model is what it was before the field existed
-        (the convention of :meth:`EcfpConfig.identity` for its chirality switch).
+        ``target_fitting`` is left out while it is ``multitask`` and
+        ``initial_weights`` while it is ``random``, so the identity of a model
+        that uses neither setting is what it was before the field existed (the
+        convention of :meth:`EcfpConfig.identity` for its chirality switch).
+        A CheMeleon-initialised model's identity also covers the SHA-256 of
+        the shipped weights file, which is part of what is fitted.
+
+        Raises:
+            ImportError: for a CheMeleon-initialised model, if the
+                ``graph-baselines`` extra is not installed.
+            ValueError: for a CheMeleon-initialised model, if the shipped
+                checkpoint's manifest cannot be read.
         """
-        multitask = self.target_fitting is TargetFitting.multitask
-        return config_identity(self, exclude={"target_fitting"} if multitask else None)
+        exclude: set[str] = set()
+        if self.target_fitting is TargetFitting.multitask:
+            exclude.add("target_fitting")
+        if self.initial_weights is InitialWeights.random:
+            exclude.add("initial_weights")
+            return config_identity(self, exclude=exclude or None)
+        library = _molecular_mpnn()
+        manifest = library.read_checkpoint_manifest(
+            library.SHIPPED_CHEMELEON_CHECKPOINT_DIRECTORY
+        )
+        return payload_identity(
+            {
+                "config": json.loads(self.model_dump_json(exclude=exclude or None)),
+                "initial_weights_sha256": manifest.weights.sha256,
+            }
+        )
 
     def require_installed(self) -> None:
         """Raise the error naming the extra if ``molecular_mpnn`` is missing."""
@@ -265,7 +364,9 @@ class ChempropModel(StrictModel):
             ValueError: if ``kind`` is multiclass, a SMILES cannot be
                 featurised, or the training or the validation fold of a fit has
                 no labelled entry (there is then nothing to fit, or nothing to
-                stop on); a per-column fit names its target column.
+                stop on); a per-column fit names its target column. Also if
+                the CheMeleon weights of ``initial_weights: chemeleon`` cannot
+                be read or do not fit the config.
             FloatingPointError: if a training or validation loss is not finite.
         """
         if kind == "multiclass":
@@ -324,20 +425,7 @@ class ChempropModel(StrictModel):
         torch.manual_seed(seed)
         if device.type == "cuda":
             torch.cuda.manual_seed_all(seed)
-        network = library.DirectedMessagePassingNetwork(
-            library.DirectedMessagePassingConfig(
-                hidden_size=self.hidden_size,
-                message_passing_steps=self.message_passing_steps,
-                dropout=self.dropout,
-                activation_negative_slope=self.activation_negative_slope,
-                aggregation=self.aggregation,
-                aggregation_norm=self.aggregation_norm,
-                feed_forward_layers=self.feed_forward_layers,
-                feed_forward_hidden_size=self.feed_forward_hidden_size,
-                bias=self.bias,
-            ),
-            output_size=target_count,
-        ).to(device)
+        network = self._initial_network(target_count).to(device)
         epochs_run, best_validation_loss = self._train(
             network,
             (
@@ -370,6 +458,44 @@ class ChempropModel(StrictModel):
         if regression:
             return scale.restored(outputs)
         return expit(outputs)
+
+    def _initial_network(self, output_size: int) -> DirectedMessagePassingNetwork:
+        """The network before its first training step, on the CPU.
+
+        Randomly initialised under the seed the caller has set; with
+        ``initial_weights: chemeleon`` the encoder then takes the shipped
+        pretrained weights and the head keeps its random ones. Every parameter
+        is trainable either way.
+
+        Raises:
+            ValueError: if the shipped CheMeleon checkpoint is missing or
+                altered, or its encoder is not the one this config describes.
+        """
+        library = _molecular_mpnn()
+        config = library.DirectedMessagePassingConfig(
+            hidden_size=self.hidden_size,
+            message_passing_steps=self.message_passing_steps,
+            dropout=self.dropout,
+            activation_negative_slope=self.activation_negative_slope,
+            aggregation=self.aggregation,
+            aggregation_norm=self.aggregation_norm,
+            feed_forward_layers=self.feed_forward_layers,
+            feed_forward_hidden_size=self.feed_forward_hidden_size,
+            bias=self.bias,
+        )
+        if self.initial_weights is InitialWeights.random:
+            return library.DirectedMessagePassingNetwork(
+                config, output_size=output_size
+            )
+        try:
+            return library.load_chemeleon_network(
+                output_size=output_size, config=config
+            )
+        except library.CheckpointError as error:
+            raise ValueError(
+                f"{self.name!r} cannot start from the CheMeleon weights shipped "
+                f"with molecular_mpnn: {error}"
+            ) from error
 
     def _train(
         self,

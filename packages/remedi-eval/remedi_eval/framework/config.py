@@ -87,23 +87,59 @@ class EvalManifest(StrictModel):
         return self
 
     def with_overrides(
-        self, *, dataset_ids: list[str] | None = None, output_root: Path | None = None
+        self,
+        *,
+        dataset_ids: list[str] | None = None,
+        model_names: list[str] | None = None,
+        output_root: Path | None = None,
     ) -> EvalManifest:
-        """This manifest narrowed to ``dataset_ids`` and written to
-        ``output_root``; ``None`` leaves either as it is.
+        """This manifest narrowed to ``dataset_ids`` and to the graph models
+        named ``model_names``, and written to ``output_root``; ``None`` leaves
+        any of them as it is.
 
         What one task of a job array runs: one dataset of the manifest into an
         output root of its own. A task that lists its ``dataset_ids`` can only
         be narrowed to some of them, so an override never runs a dataset the
-        manifest does not name.
+        manifest does not name. ``model_names`` keeps the named models of a
+        ``graph_baseline_panel``, in the manifest's order: a panel is not
+        resumed, so this is how an arm added to a manifest is fitted without
+        fitting the arms that already have results again.
 
         Raises:
-            ValueError: if a dataset id is not one a task lists, or the
-                narrowed manifest does not validate (no id, a repeated id).
+            ValueError: if a dataset id is not one a task lists, a model name
+                is not one a graph-baseline panel of the manifest lists (or the
+                manifest has no such panel), or the narrowed manifest does not
+                validate (no id, a repeated id).
         """
         updated = self.model_dump()
         if output_root is not None:
             updated["output_root"] = output_root
+        if model_names is not None:
+            panels = [
+                (task, updated_task)
+                for task, updated_task in zip(self.tasks, updated["tasks"], strict=True)
+                if isinstance(task, GraphBaselinePanelConfig)
+            ]
+            if not panels:
+                raise ValueError(
+                    "the manifest has no graph_baseline_panel task, so there are "
+                    f"no models to narrow to {model_names}"
+                )
+            for task, updated_task in panels:
+                listed = [model.name for model in task.models]
+                unlisted = sorted(set(model_names) - set(listed))
+                if unlisted:
+                    raise ValueError(
+                        f"the model names {unlisted} are not among the models "
+                        f"of the manifest's {task.kind} task ({listed})"
+                    )
+                updated_task["models"] = [
+                    updated_model
+                    for model, updated_model in zip(
+                        task.models, updated_task["models"], strict=True
+                    )
+                    if model.name in model_names
+                ]
         if dataset_ids is not None:
             for task, updated_task in zip(self.tasks, updated["tasks"], strict=True):
                 if task.dataset_ids is not None:

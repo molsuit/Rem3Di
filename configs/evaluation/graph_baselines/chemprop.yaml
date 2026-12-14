@@ -1,27 +1,72 @@
-# The D-MPNN (the Chemprop architecture, chemprop 2.3.1's defaults) trained from scratch on the
-# 37 SMILES benchmarks under benchmark_data/datasets (10 MoleculeNet, 5 Polaris, 22 TDC ADMET),
-# on the five split columns the descriptor panels use. No model: this task needs no descriptor.
-# Needs the graph-baselines extra of remedi-eval.
+# The D-MPNN (the Chemprop architecture, chemprop 2.3.1's defaults) on the 37 SMILES benchmarks
+# under benchmark_data/datasets (10 MoleculeNet, 5 Polaris, 22 TDC ADMET), on the five split
+# columns the descriptor panels use: trained from scratch, and fine-tuned from the CheMeleon
+# pretrained encoder. No model: this task needs no descriptor. Needs the graph-baselines extra
+# of remedi-eval.
 #
-# Two arms, both on every dataset:
-#   chemprop             one multitask fit per (dataset x split column) over all target columns,
-#                        as chemprop is published;
-#   chemprop_per_column  one fit per target column, as the descriptor panel fits regression and
-#                        independent binary targets.
-# They differ on the eight multi-target datasets only (polaris_antiviral_admet 5,
-# polaris_antiviral_potency 2, polaris_adme_fang 6, polaris_pkis2_subset 5: regression;
-# clintox 2, sider 27, tox21 12, polaris_pkis2_subset_cls 5: multilabel). On the 29
-# single-target datasets the two are the same fit and give the same predictions; the
-# per-column arm is fitted there all the same, so that it is a complete arm an arm comparison
-# selects by name. State which protocol an arm is wherever arms share a table. The descriptor
-# panel fits per column on the four regression sets and hands all columns of a multilabel
-# set to one learner call, so neither arm is "the panel's protocol" on all eight.
+# Four arms, all on every dataset and on the same folds:
+#   chemprop                        one multitask fit per (dataset x split column) over all
+#                                   target columns, from random weights, as chemprop is
+#                                   published;
+#   chemprop_per_column             one fit per target column, from random weights, as the
+#                                   descriptor panel fits regression and independent binary
+#                                   targets;
+#   chemeleon_finetuned             the multitask fit, with the encoder initialised from
+#                                   CheMeleon and fine-tuned end to end;
+#   chemeleon_finetuned_per_column  the same, one fit per target column, as CheMeleon is
+#                                   published (its paper fits single tasks only).
+# The multitask and the per-column arm of a pair differ on the eight multi-target datasets only
+# (polaris_antiviral_admet 5, polaris_antiviral_potency 2, polaris_adme_fang 6,
+# polaris_pkis2_subset 5: regression; clintox 2, sider 27, tox21 12, polaris_pkis2_subset_cls 5:
+# multilabel). On the 29 single-target datasets the two are the same fit and give the same
+# predictions; the per-column arm is fitted there all the same, so that it is a complete arm an
+# arm comparison selects by name. State which protocol an arm is wherever arms share a table.
+# The descriptor panel fits per column on the four regression sets and hands all columns of a
+# multilabel set to one learner call, so neither arm is "the panel's protocol" on all eight.
+#
+# The CheMeleon arms. CheMeleon (Burns et al., J. Chem. Inf. Model. 2026, 66, 10692-10701) is a
+# D-MPNN encoder pretrained on one million PubChem molecules to regress Mordred descriptors. The
+# translated weights ship with molecular-mpnn (nothing is downloaded) and fix the encoder: 2048
+# wide, six message passing steps, mean aggregation, no bias. `initial_weights: chemeleon` sets
+# those fields, so they are not repeated below, and a value that disagrees with the weights is
+# refused. The head is new and every parameter is trained: CheMeleon is fine-tuned end to end in
+# its paper and never frozen, so there is no frozen arm. Two settings follow the CheMeleon
+# authors' fine-tuning recipe instead of the from-scratch arms' and are set on the arms: one
+# 256-wide hidden layer in the head (300 from scratch) and early stopping after 5 epochs without
+# a better validation loss (10 from scratch). Everything else is shared with the from-scratch
+# arms and is chemprop's default for --from-foundation as well: batch 64, Adam under the Noam
+# schedule 1e-4 -> 1e-3 -> 1e-4 with two warm-up epochs, at most 50 epochs, the best validation
+# checkpoint restored, no dropout. The five "seeds" are the five split columns, each fitted with
+# the seed of its cell, as for every arm of the panel.
+#
+# Why both fitting protocols for CheMeleon. Per column is the protocol of the CheMeleon paper,
+# which fits single tasks only on every benchmark, and it is what the descriptor panel does on
+# the four multi-target regression sets: chemeleon_finetuned_per_column is the arm to quote as
+# "CheMeleon" and to set beside a descriptor arm there. Multitask is what chemprop does with
+# --from-foundation by default and the paper says the model can be used that way; without it the
+# multitask chemprop arm would have no CheMeleon counterpart. Each CheMeleon arm is to be
+# compared with the from-scratch arm of the same protocol: that pair differs in the initial
+# weights, the encoder size the weights bring, and the two recipe settings above, and in nothing
+# else. One difference from the paper remains in both: the paper keeps one test set per
+# benchmark and draws a new validation split per repetition, where an arm here is fitted on the
+# panel's five split columns, each with its own train, validation and test fold.
 #
 # As a SLURM array, one task per dataset, each into <output root>/<dataset_id>/ (run from the
 # repository root; the array range is the number of dataset_ids below):
 #
 #   sbatch scripts/evaluation/run_graph_baselines.slurm \
 #       configs/evaluation/graph_baselines/chemprop.yaml <output root>
+#
+# A run fits every arm it is given and resumes nothing, so arms that already have results are
+# not to be run again into their output root (a fit on a GPU is not bit-reproducible). Fit the
+# CheMeleon arms on their own, into an output root of their own, with the longer time limit
+# their 2048-wide encoder needs:
+#
+#   sbatch --job-name=chemeleon_finetuned --time=06:00:00 \
+#       scripts/evaluation/run_graph_baselines.slurm \
+#       configs/evaluation/graph_baselines/chemprop.yaml \
+#       /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemeleon \
+#       --model-name chemeleon_finetuned --model-name chemeleon_finetuned_per_column
 #
 # Or one dataset by hand:
 #
@@ -77,5 +122,17 @@ tasks:
         target_fitting: multitask
       - kind: chemprop
         name: chemprop_per_column
+        target_fitting: per_column
+      - kind: chemprop
+        name: chemeleon_finetuned
+        initial_weights: chemeleon
+        feed_forward_hidden_size: 256
+        early_stopping_patience: 5
+        target_fitting: multitask
+      - kind: chemprop
+        name: chemeleon_finetuned_per_column
+        initial_weights: chemeleon
+        feed_forward_hidden_size: 256
+        early_stopping_patience: 5
         target_fitting: per_column
 seed: 0

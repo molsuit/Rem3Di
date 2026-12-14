@@ -24,17 +24,26 @@
 # --dataset-id and --output-root):
 #     sbatch scripts/evaluation/run_graph_baselines.slurm \
 #         configs/evaluation/graph_baselines/chemprop.yaml <output root>
+# Anything after the output root is handed to run_eval.py; --model-name <name> (repeatable)
+# fits only the named models of the manifest, into an output root of their own:
+#     sbatch --job-name=chemeleon_finetuned --time=06:00:00 \
+#         scripts/evaluation/run_graph_baselines.slurm \
+#         configs/evaluation/graph_baselines/chemprop.yaml <output root> \
+#         --model-name chemeleon_finetuned --model-name chemeleon_finetuned_per_column
+# The 30 minutes above are for the D-MPNN trained from scratch; the CheMeleon arms carry a
+# 2048-wide encoder and need the longer limit.
 # The output root must be on the shared file system. Every task's run root is one entry of
 # an arm comparison's run_roots. A task whose run recorded a failure exits non-zero; rerun it
 # alone with --array=<i> after deleting its <output root>/<dataset_id>/.
 set -euo pipefail
 
-if [ "$#" -ne 2 ]; then
-    echo "Usage: sbatch scripts/evaluation/run_graph_baselines.slurm <manifest.yaml> <output root>" >&2
+if [ "$#" -lt 2 ]; then
+    echo "Usage: sbatch scripts/evaluation/run_graph_baselines.slurm <manifest.yaml> <output root> [run_eval.py options]" >&2
     exit 1
 fi
 CONFIG="$1"
 OUTPUT_ROOT="$2"
+RUN_EVAL_OPTIONS=("${@:3}")
 
 module load gcc/15
 export CXX="$(which g++)"
@@ -60,4 +69,5 @@ DATASET_ID="${DATASET_IDS[${SLURM_ARRAY_TASK_ID}]}"
 nvidia-smi --query-gpu=name,driver_version --format=csv,noheader
 echo "array task ${SLURM_ARRAY_TASK_ID}: ${DATASET_ID} -> ${OUTPUT_ROOT}/${DATASET_ID}"
 uv run --no-sync python scripts/evaluation/run_eval.py --config "${CONFIG}" \
-    --dataset-id "${DATASET_ID}" --output-root "${OUTPUT_ROOT}/${DATASET_ID}"
+    --dataset-id "${DATASET_ID}" --output-root "${OUTPUT_ROOT}/${DATASET_ID}" \
+    "${RUN_EVAL_OPTIONS[@]}"

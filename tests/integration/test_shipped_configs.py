@@ -38,7 +38,7 @@ from remedi_eval.framework import (
     EvalManifest,
     GraphBaselinePanelConfig,
 )
-from remedi_eval.graph_models import ChempropModel, TargetFitting
+from remedi_eval.graph_models import ChempropModel, InitialWeights, TargetFitting
 from remedi_eval.molecule_clustering import (
     MoleculeClusteringBatchConfig,
 )
@@ -227,7 +227,8 @@ def test_the_iridium_conformer_store_keeps_only_the_chosen_binding_mode() -> Non
 def test_the_graph_baselines_cover_the_benchmarks_of_the_ecfp_panels() -> None:
     """The D-MPNN is fitted on the datasets the ECFP anchor is scored on (the 37
     SMILES benchmarks), on five split columns, with chemprop's defaults, once
-    multitask and once per target column."""
+    multitask and once per target column, and on the same datasets and folds
+    fine-tuned from CheMeleon under its authors' recipe, in both protocols."""
     (task,) = read_model(
         CONFIGS / "evaluation" / "graph_baselines" / "chemprop.yaml", EvalManifest
     ).tasks
@@ -243,11 +244,45 @@ def test_the_graph_baselines_cover_the_benchmarks_of_the_ecfp_panels() -> None:
     assert task.dataset_ids == anchor_dataset_ids
     assert len(task.dataset_ids) == 37
     assert task.split_columns == [f"split__seed{number}" for number in range(1, 6)]
-    multitask, per_column = task.models
+    multitask, per_column, chemeleon, chemeleon_per_column = task.models
     assert multitask == ChempropModel()
     assert per_column == ChempropModel(
         name="chemprop_per_column", target_fitting=TargetFitting.per_column
     )
+    # The stored predictions of the two from-scratch arms carry these.
+    assert multitask.identity() == (
+        "2a2d4e025ff6775139f5c4eae669fe5c81f9c9c2b64c117620b9707b62fd9860"
+    )
+    assert per_column.identity() == (
+        "ddba1028fa5f959828c3b61436a7399e7f8df6120b7e00aad7688327cbf5c900"
+    )
+    assert chemeleon == ChempropModel(
+        name="chemeleon_finetuned",
+        initial_weights=InitialWeights.chemeleon,
+        hidden_size=2048,
+        message_passing_steps=6,
+        aggregation="mean",
+        feed_forward_hidden_size=256,
+        early_stopping_patience=5,
+    )
+    assert chemeleon_per_column == chemeleon.model_copy(
+        update={
+            "name": "chemeleon_finetuned_per_column",
+            "target_fitting": TargetFitting.per_column,
+        }
+    )
+    # Everything the CheMeleon recipe does not set is the from-scratch arm's.
+    recipe = {
+        "name",
+        "initial_weights",
+        "hidden_size",
+        "message_passing_steps",
+        "aggregation",
+        "feed_forward_hidden_size",
+        "early_stopping_patience",
+    }
+    assert chemeleon.model_dump(exclude=recipe) == multitask.model_dump(exclude=recipe)
+    assert chemeleon.maximum_epochs == 50
 
 
 def test_the_graph_baseline_array_has_one_task_per_dataset() -> None:
