@@ -1,0 +1,99 @@
+# Every descriptor of the iridium luminescence benchmark with the measurement solvent
+# appended, and the solvent alone, on the lowest conformer over the three split families.
+# To compare with the same descriptors without the solvent (baselines.yaml,
+# baselines_mlp.yaml and the model configs, strategy lowest). The pairs are written by
+# configs/dataset_creation/ir_luminescence/table_descriptors_with_solvent.yaml.
+#   sbatch /dais/u/wedigs/descriptors/jobs/ir_luminescence_with_solvent.slurm
+model:
+  kind: precomputed
+  name: solvent
+  embeddings_root: /dais/fs/scratch/wedigs/remedi/benchmark_data_ensembles/descriptors
+output_root: /dais/fs/scratch/wedigs/remedi/eval_runs/ir_luminescence/with_solvent
+tasks:
+- kind: benchmark_panel
+  eval_root: /dais/fs/scratch/wedigs/remedi/benchmark_data_ensembles/datasets
+  dataset_ids:
+  - ir_luminescence
+  cell_workers: 32
+  conformer_filter:
+    maximum_relative_energy: 5.0
+    maximum_conformers: 10
+  conformer_strategies:
+  - kind: single
+    name: lowest
+    choose: lowest_energy
+  baseline_descriptors:
+  - kind: precomputed
+    name: rac_and_solvent
+    embeddings_root: /dais/fs/scratch/wedigs/remedi/benchmark_data_ensembles/descriptors
+  - kind: precomputed
+    name: ligand_ecfp_and_solvent
+    embeddings_root: /dais/fs/scratch/wedigs/remedi/benchmark_data_ensembles/descriptors
+  - kind: precomputed
+    name: mace_polar_layer1_mean_and_solvent
+    embeddings_root: /dais/fs/scratch/wedigs/remedi/benchmark_data_ensembles/descriptors
+  - kind: precomputed
+    name: tmc_tmqm_and_benchmark_conformers_and_solvent
+    embeddings_root: /dais/fs/scratch/wedigs/remedi/benchmark_data_ensembles/descriptors
+  - kind: precomputed
+    name: tmc_noise_median_4_and_solvent
+    embeddings_root: /dais/fs/scratch/wedigs/remedi/benchmark_data_ensembles/descriptors
+  - kind: precomputed
+    name: drug_like_1m_per_atom_256_and_solvent
+    embeddings_root: /dais/fs/scratch/wedigs/remedi/benchmark_data_ensembles/descriptors
+  learners:
+  - kind: linear
+    name: linear
+  - kind: lightgbm
+    name: lightgbm
+  - kind: mlp
+    name: mlp
+    device: cpu
+    allow_cpu_mlp: true
+  split_columns:
+  - split__random__r0f0
+  - split__random__r0f1
+  - split__random__r0f2
+  - split__random__r0f3
+  - split__random__r0f4
+  - split__random__r1f0
+  - split__random__r1f1
+  - split__random__r1f2
+  - split__random__r1f3
+  - split__random__r1f4
+  - split__random__r2f0
+  - split__random__r2f1
+  - split__random__r2f2
+  - split__random__r2f3
+  - split__random__r2f4
+  - split__unseen_ancillary_ligand__r0f0
+  - split__unseen_ancillary_ligand__r0f1
+  - split__unseen_ancillary_ligand__r0f2
+  - split__unseen_ancillary_ligand__r0f3
+  - split__unseen_ancillary_ligand__r0f4
+  - split__unseen_ancillary_ligand__r1f0
+  - split__unseen_ancillary_ligand__r1f1
+  - split__unseen_ancillary_ligand__r1f2
+  - split__unseen_ancillary_ligand__r1f3
+  - split__unseen_ancillary_ligand__r1f4
+  - split__unseen_ancillary_ligand__r2f0
+  - split__unseen_ancillary_ligand__r2f1
+  - split__unseen_ancillary_ligand__r2f2
+  - split__unseen_ancillary_ligand__r2f3
+  - split__unseen_ancillary_ligand__r2f4
+  - split__unseen_article__r0f0
+  - split__unseen_article__r0f1
+  - split__unseen_article__r0f2
+  - split__unseen_article__r0f3
+  - split__unseen_article__r0f4
+  - split__unseen_article__r1f0
+  - split__unseen_article__r1f1
+  - split__unseen_article__r1f2
+  - split__unseen_article__r1f3
+  - split__unseen_article__r1f4
+  - split__unseen_article__r2f0
+  - split__unseen_article__r2f1
+  - split__unseen_article__r2f2
+  - split__unseen_article__r2f3
+  - split__unseen_article__r2f4
+seed: 0

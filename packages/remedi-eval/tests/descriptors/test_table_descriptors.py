@@ -19,6 +19,7 @@ from remedi_eval.descriptors import PrecomputedEmbeddingsConfig
 from remedi_eval.descriptors.table_descriptors import (
     DatasetColumns,
     DatasetEmbeddingsTarget,
+    StoredEmbeddings,
     TableDescriptor,
     TableDescriptorsConfig,
     TableFileColumns,
@@ -93,15 +94,61 @@ def test_file_and_dataset_columns_are_joined_and_read_back(
     np.testing.assert_array_equal(matrix.values[:3, 3], 1.0)
 
 
+def test_dataset_columns_are_appended_to_a_stored_embedding(
+    dataset_directory: Path, tmp_path: Path
+) -> None:
+    file = _features_file(tmp_path / "features.csv", list(range(1, 13)))
+    stored = _config(
+        dataset_directory, [TableFileColumns(file=file, file_key_column="complex_id")]
+    )
+    (stored_metadata,) = write_table_descriptors(stored)
+    root = stored.datasets[0].embeddings_root
+    part = StoredEmbeddings(embeddings_root=root, descriptor_name="features")
+    combined = stored.model_copy(
+        update={
+            "descriptors": [
+                TableDescriptor(
+                    name="features_and_size",
+                    parts=[part, DatasetColumns(numeric=["atom_count"])],
+                )
+            ]
+        }
+    )
+    (metadata,) = write_table_descriptors(combined)
+
+    assert metadata.embedding_dimension == stored_metadata.embedding_dimension + 1
+    dataset = Dataset.open(dataset_directory)
+    matrix = PrecomputedEmbeddingsConfig(
+        name="features_and_size", embeddings_root=root
+    ).load_matrix(dataset, "tmc_polymerization", tmp_path)
+    np.testing.assert_array_equal(matrix.values[:, 0], np.arange(1, 13))
+    np.testing.assert_array_equal(matrix.values[:, 2], 3.0)
+
+    # The identity follows the stored descriptor, and a missing pair is refused.
+    descriptor = combined.descriptors[0]
+    before = descriptor.identity(dataset, "complex_id")
+    file.write_text(file.read_text().replace("10.0", "11.0"))
+    write_table_descriptors(stored)
+    assert descriptor.identity(dataset, "complex_id") != before
+    absent = StoredEmbeddings(embeddings_root=root, descriptor_name="absent")
+    with pytest.raises(FileNotFoundError, match="no embeddings"):
+        write_table_descriptors(
+            combined.model_copy(
+                update={"descriptors": [TableDescriptor(name="x", parts=[absent])]}
+            )
+        )
+
+
 def test_the_identity_follows_the_file_contents(
     dataset_directory: Path, tmp_path: Path
 ) -> None:
     file = _features_file(tmp_path / "features.csv", list(range(1, 13)))
     part = TableFileColumns(file=file, file_key_column="complex_id", columns=["first"])
     descriptor = TableDescriptor(name="features", parts=[part])
-    before = descriptor.identity("complex_id")
+    dataset = Dataset.open(dataset_directory)
+    before = descriptor.identity(dataset, "complex_id")
     file.write_text(file.read_text().replace("10.0", "11.0"))
-    assert descriptor.identity("complex_id") != before
+    assert descriptor.identity(dataset, "complex_id") != before
 
 
 def test_a_complex_without_a_row_is_refused(

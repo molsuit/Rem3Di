@@ -58,7 +58,7 @@ SHIPPED_CONFIG_MODELS: list[tuple[str, Any]] = [
     ("dataset_creation/*/prepare_ablations.yaml", StructurePreparationConfig),
     ("dataset_creation/*/conformer_store.yaml", TemplateConformerStoreConfig),
     ("dataset_creation/*/conformer_ensembles.yaml", ConformerEnsembleDatasetsConfig),
-    ("dataset_creation/*/table_descriptors.yaml", TableDescriptorsConfig),
+    ("dataset_creation/*/table_descriptors*.yaml", TableDescriptorsConfig),
     ("dataset_creation/qm9or/ohecc_descriptor.yaml", OheccDescriptorConfig),
     ("dataset_creation/build_*.yaml", DatasetBuildConfig),
     ("dataset_creation/cluster_molecules.yaml", MoleculeClusteringBatchConfig),
@@ -68,6 +68,8 @@ SHIPPED_CONFIG_MODELS: list[tuple[str, Any]] = [
     ("evaluation/arm_comparison/*.yaml", ComparisonConfig),
     ("evaluation/*.yaml", EvalManifest),
     ("evaluation/*/baselines*.yaml", EvalManifest),
+    # Stored descriptors with the covariates of the measurement appended.
+    ("evaluation/*/with_*.yaml", EvalManifest),
     ("evaluation/*/*.yaml", EmbedAndEvaluateConfig),
     ("finetuning/*/*.yaml", FinetuneConfig),
     ("training/**/architecture_config.yaml", ArchitectureConfig),

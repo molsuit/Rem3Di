@@ -8,8 +8,10 @@ tables to a dataset's rows and writes one embeddings pair per descriptor
 a ``precomputed`` descriptor like any model's embeddings.
 
 A descriptor is the concatenation of its parts, each a ``kind``-discriminated
-config: columns of a csv file joined through a key column of the dataset, or
-columns of the dataset's own table (numeric as they are, categorical one-hot).
+config: columns of a csv file joined through a key column of the dataset,
+columns of the dataset's own table (numeric as they are, categorical one-hot),
+or an embeddings pair that already exists for the dataset (a model's cached
+descriptor, to which the other parts are appended without embedding again).
 In a conformer-ensemble dataset every conformer of a molecule gets the
 molecule's row.
 """
@@ -30,7 +32,9 @@ from remedi_data.dataset import Dataset
 from remedi_data.format import sha256_of_file, structures_identity
 from remedi_eval.descriptors.embeddings_file import (
     EmbeddingsMetadata,
+    embeddings_aligned_to,
     producer_record,
+    read_embeddings,
     write_embeddings,
 )
 
@@ -57,19 +61,23 @@ class TableFileColumns(BaseModel):
             raise ValueError("give columns or exclude_columns, not both")
         return self
 
-    def identity(self) -> dict[str, object]:
+    def identity(self, dataset: Dataset) -> dict[str, object]:
+        del dataset
         return {
             **self.model_dump(mode="json", exclude={"file"}),
             "file_sha256": sha256_of_file(self.file),
         }
 
-    def features(self, table: pd.DataFrame, key_column: str) -> pd.DataFrame:
+    def features(
+        self, dataset: Dataset, table: pd.DataFrame, key_column: str
+    ) -> pd.DataFrame:
         """One row per row of ``table``, joined through ``key_column``.
 
         Raises:
             ValueError: if a column is missing, a key repeats in the file, or a
                 row of ``table`` has no row in the file.
         """
+        del dataset
         file_table = pd.read_csv(self.file, dtype={self.file_key_column: str})
         if self.file_key_column not in file_table.columns:
             raise ValueError(f"{self.file} has no column {self.file_key_column!r}")
@@ -114,16 +122,19 @@ class DatasetColumns(BaseModel):
             raise ValueError("a dataset_columns part needs a numeric or one_hot column")
         return self
 
-    def identity(self) -> dict[str, object]:
+    def identity(self, dataset: Dataset) -> dict[str, object]:
+        del dataset
         return self.model_dump(mode="json")
 
-    def features(self, table: pd.DataFrame, key_column: str) -> pd.DataFrame:
+    def features(
+        self, dataset: Dataset, table: pd.DataFrame, key_column: str
+    ) -> pd.DataFrame:
         """The numeric columns, then the indicator columns of every category.
 
         Raises:
             ValueError: if the dataset's table lacks a column.
         """
-        del key_column
+        del dataset, key_column
         missing = [
             column
             for column in [*self.numeric, *self.one_hot]
@@ -145,8 +156,60 @@ class DatasetColumns(BaseModel):
         return pd.concat(parts, axis=1)
 
 
+class StoredEmbeddings(BaseModel):
+    """An embeddings pair that exists for the dataset, taken as it is."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["stored_embeddings"] = "stored_embeddings"
+    #: The pair is ``<embeddings_root>/<dataset_id>/<descriptor_name>``.
+    embeddings_root: Path
+    descriptor_name: str = Field(min_length=1)
+
+    def identity(self, dataset: Dataset) -> dict[str, object]:
+        """The stored descriptor's own identity, not where it is stored.
+
+        Raises:
+            FileNotFoundError: if the dataset has no such pair.
+        """
+        stored = read_embeddings(
+            self.embeddings_root, dataset.spec.dataset_id, self.descriptor_name
+        )
+        return {
+            "kind": self.kind,
+            "descriptor_name": self.descriptor_name,
+            "descriptor_identity": stored.metadata.descriptor_identity,
+        }
+
+    def features(
+        self, dataset: Dataset, table: pd.DataFrame, key_column: str
+    ) -> pd.DataFrame:
+        """The stored embedding of every row of ``table``.
+
+        Raises:
+            FileNotFoundError: if the dataset has no such pair.
+            EmbeddingsFileError: if the pair was computed on other structures
+                than the dataset holds.
+        """
+        del key_column
+        stored = read_embeddings(
+            self.embeddings_root, dataset.spec.dataset_id, self.descriptor_name
+        )
+        embedding = embeddings_aligned_to(
+            stored, dataset.path, table["structure_id"].to_numpy(dtype=np.int64)
+        )
+        return pd.DataFrame(
+            embedding.astype(float),
+            columns=[
+                f"{self.descriptor_name}[{index}]"
+                for index in range(embedding.shape[1])
+            ],
+        )
+
+
 DescriptorPart = Annotated[
-    TableFileColumns | DatasetColumns, Field(discriminator="kind")
+    TableFileColumns | DatasetColumns | StoredEmbeddings,
+    Field(discriminator="kind"),
 ]
 
 
@@ -158,11 +221,12 @@ class TableDescriptor(BaseModel):
     name: str = Field(min_length=1)
     parts: list[DescriptorPart] = Field(min_length=1)
 
-    def identity(self, key_column: str) -> str:
-        """sha256 over the parts, the key column and the contents of the files."""
+    def identity(self, dataset: Dataset, key_column: str) -> str:
+        """sha256 over the parts, the key column, the contents of the files and
+        the identities of the stored embeddings of ``dataset``."""
         key = {
             "key_column": key_column,
-            "parts": [part.identity() for part in self.parts],
+            "parts": [part.identity(dataset) for part in self.parts],
         }
         return hashlib.sha256(json.dumps(key, sort_keys=True).encode()).hexdigest()
 
@@ -199,16 +263,22 @@ TableDescriptorsConfig.model_rebuild()
 
 
 def descriptor_features(
-    descriptor: TableDescriptor, table: pd.DataFrame, key_column: str
+    descriptor: TableDescriptor,
+    dataset: Dataset,
+    table: pd.DataFrame,
+    key_column: str,
 ) -> pd.DataFrame:
-    """The descriptor of every row of ``table``, one named column per feature.
+    """The descriptor of every row of ``table`` (the table of ``dataset``), one
+    named column per feature.
 
     Raises:
         ValueError: if a part cannot be joined, two parts share a feature
             name, or a value is missing or not finite.
+        FileNotFoundError: if a stored embeddings pair is missing.
     """
     features = pd.concat(
-        [part.features(table, key_column) for part in descriptor.parts], axis=1
+        [part.features(dataset, table, key_column) for part in descriptor.parts],
+        axis=1,
     )
     if features.columns.has_duplicates:
         repeated = sorted(set(features.columns[features.columns.duplicated()]))
@@ -230,6 +300,7 @@ def write_table_descriptors(
     Raises:
         ValueError: if a descriptor cannot be built for a dataset (see
             :func:`descriptor_features`) or the key column is missing.
+        FileNotFoundError: if a stored embeddings pair is missing.
     """
     written: list[EmbeddingsMetadata] = []
     producer = producer_record("remedi-eval")
@@ -241,12 +312,14 @@ def write_table_descriptors(
                 f"{target.dataset} has no column {config.key_column!r} to join on"
             )
         for descriptor in config.descriptors:
-            features = descriptor_features(descriptor, table, config.key_column)
+            features = descriptor_features(
+                descriptor, dataset, table, config.key_column
+            )
             metadata = write_embeddings(
                 target.embeddings_root,
                 dataset_id=dataset.spec.dataset_id,
                 descriptor_name=descriptor.name,
-                descriptor_identity=descriptor.identity(config.key_column),
+                descriptor_identity=descriptor.identity(dataset, config.key_column),
                 structures_sha256=structures_identity(target.dataset),
                 structure_id=table["structure_id"].to_numpy(dtype=np.int64),
                 embedding=features.to_numpy(dtype=np.float32),

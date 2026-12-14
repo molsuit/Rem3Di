@@ -1,0 +1,100 @@
+# Every descriptor of the TMC polymerization benchmark with the reaction conditions
+# appended, and the conditions alone, on the lowest conformer (the benchmark structure)
+# over the three k-fold split families. To compare with the same descriptors without the
+# conditions (baselines.yaml, baselines_mlp.yaml and the model configs, strategy lowest).
+# The pairs are written by
+# configs/dataset_creation/tmc_polymerization/table_descriptors_with_conditions.yaml.
+#   sbatch /dais/u/wedigs/descriptors/jobs/tmc_polymerization_with_conditions.slurm
+model:
+  kind: precomputed
+  name: conditions
+  embeddings_root: /dais/fs/scratch/wedigs/remedi/benchmark_data_ensembles/descriptors
+output_root: /dais/fs/scratch/wedigs/remedi/eval_runs/tmc_polymerization/with_conditions
+tasks:
+- kind: benchmark_panel
+  eval_root: /dais/fs/scratch/wedigs/remedi/benchmark_data_ensembles/datasets
+  dataset_ids:
+  - tmc_polymerization
+  cell_workers: 32
+  conformer_filter:
+    maximum_relative_energy: 5.0
+    maximum_conformers: 10
+  conformer_strategies:
+  - kind: single
+    name: lowest
+    choose: lowest_energy
+  baseline_descriptors:
+  - kind: precomputed
+    name: rac_and_conditions
+    embeddings_root: /dais/fs/scratch/wedigs/remedi/benchmark_data_ensembles/descriptors
+  - kind: precomputed
+    name: ligand_ecfp_and_conditions
+    embeddings_root: /dais/fs/scratch/wedigs/remedi/benchmark_data_ensembles/descriptors
+  - kind: precomputed
+    name: mace_polar_layer1_mean_and_conditions
+    embeddings_root: /dais/fs/scratch/wedigs/remedi/benchmark_data_ensembles/descriptors
+  - kind: precomputed
+    name: tmc_tmqm_and_benchmark_conformers_and_conditions
+    embeddings_root: /dais/fs/scratch/wedigs/remedi/benchmark_data_ensembles/descriptors
+  - kind: precomputed
+    name: tmc_noise_median_4_and_conditions
+    embeddings_root: /dais/fs/scratch/wedigs/remedi/benchmark_data_ensembles/descriptors
+  - kind: precomputed
+    name: drug_like_1m_per_atom_256_and_conditions
+    embeddings_root: /dais/fs/scratch/wedigs/remedi/benchmark_data_ensembles/descriptors
+  learners:
+  - kind: linear
+    name: linear
+  - kind: lightgbm
+    name: lightgbm
+  - kind: mlp
+    name: mlp
+    device: cpu
+    allow_cpu_mlp: true
+  split_columns:
+  - split__within_family__r0f0
+  - split__within_family__r0f1
+  - split__within_family__r0f2
+  - split__within_family__r0f3
+  - split__within_family__r0f4
+  - split__within_family__r1f0
+  - split__within_family__r1f1
+  - split__within_family__r1f2
+  - split__within_family__r1f3
+  - split__within_family__r1f4
+  - split__within_family__r2f0
+  - split__within_family__r2f1
+  - split__within_family__r2f2
+  - split__within_family__r2f3
+  - split__within_family__r2f4
+  - split__unseen_family__r0f0
+  - split__unseen_family__r0f1
+  - split__unseen_family__r0f2
+  - split__unseen_family__r0f3
+  - split__unseen_family__r0f4
+  - split__unseen_family__r1f0
+  - split__unseen_family__r1f1
+  - split__unseen_family__r1f2
+  - split__unseen_family__r1f3
+  - split__unseen_family__r1f4
+  - split__unseen_family__r2f0
+  - split__unseen_family__r2f1
+  - split__unseen_family__r2f2
+  - split__unseen_family__r2f3
+  - split__unseen_family__r2f4
+  - split__random__r0f0
+  - split__random__r0f1
+  - split__random__r0f2
+  - split__random__r0f3
+  - split__random__r0f4
+  - split__random__r1f0
+  - split__random__r1f1
+  - split__random__r1f2
+  - split__random__r1f3
+  - split__random__r1f4
+  - split__random__r2f0
+  - split__random__r2f1
+  - split__random__r2f2
+  - split__random__r2f3
+  - split__random__r2f4
+seed: 0

@@ -1,0 +1,54 @@
+# The descriptors of the iridium luminescence benchmark with the measurement solvent
+# appended (one-hot), and the solvent alone. The labels were measured in the given
+# solvent, so a descriptor of the structure alone is missing an input the label depends
+# on. The structural parts are the embeddings pairs that already exist for the
+# conformer-ensemble dataset (nothing is embedded again).
+#   uv run --no-sync python scripts/evaluation/write_table_descriptors.py \
+#       --config configs/dataset_creation/ir_luminescence/table_descriptors_with_solvent.yaml
+datasets:
+- dataset: /dais/fs/scratch/wedigs/remedi/benchmark_data_ensembles/datasets/ir_luminescence
+  embeddings_root: /dais/fs/scratch/wedigs/remedi/benchmark_data_ensembles/descriptors
+key_column: complex_id
+descriptors:
+- name: solvent
+  parts:
+  - &id001
+    kind: dataset_columns
+    one_hot:
+    - solvent
+- name: rac_and_solvent
+  parts:
+  - kind: stored_embeddings
+    embeddings_root: /dais/fs/scratch/wedigs/remedi/benchmark_data_ensembles/descriptors
+    descriptor_name: rac
+  - *id001
+- name: ligand_ecfp_and_solvent
+  parts:
+  - kind: stored_embeddings
+    embeddings_root: /dais/fs/scratch/wedigs/remedi/benchmark_data_ensembles/descriptors
+    descriptor_name: ligand_ecfp
+  - *id001
+- name: mace_polar_layer1_mean_and_solvent
+  parts:
+  - kind: stored_embeddings
+    embeddings_root: /dais/fs/scratch/wedigs/remedi/eval_runs/embeddings
+    descriptor_name: mace_polar_layer1_mean
+  - *id001
+- name: tmc_tmqm_and_benchmark_conformers_and_solvent
+  parts:
+  - kind: stored_embeddings
+    embeddings_root: /dais/fs/scratch/wedigs/remedi/eval_runs/embeddings
+    descriptor_name: tmc_tmqm_and_benchmark_conformers
+  - *id001
+- name: tmc_noise_median_4_and_solvent
+  parts:
+  - kind: stored_embeddings
+    embeddings_root: /dais/fs/scratch/wedigs/remedi/eval_runs/embeddings
+    descriptor_name: tmc_noise_median_4
+  - *id001
+- name: drug_like_1m_per_atom_256_and_solvent
+  parts:
+  - kind: stored_embeddings
+    embeddings_root: /dais/fs/scratch/wedigs/remedi/eval_runs/embeddings
+    descriptor_name: drug_like_1m_per_atom_256
+  - *id001

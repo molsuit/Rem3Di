@@ -1,0 +1,61 @@
+# The descriptors of the TMC polymerization benchmark with the reaction conditions
+# appended (co-catalyst one-hot; aluminium-to-metal ratio, temperature, pressure and
+# time), and the conditions alone. The activity is each complex's activity at its own
+# conditions, so a descriptor of the structure alone is missing an input the label
+# depends on. The structural parts are the embeddings pairs that already exist for the
+# conformer-ensemble dataset (nothing is embedded again): the table descriptors of
+# table_descriptors.yaml and the cached model descriptors of the evaluation runs.
+#   uv run --no-sync python scripts/evaluation/write_table_descriptors.py \
+#       --config configs/dataset_creation/tmc_polymerization/table_descriptors_with_conditions.yaml
+datasets:
+- dataset: /dais/fs/scratch/wedigs/remedi/benchmark_data_ensembles/datasets/tmc_polymerization
+  embeddings_root: /dais/fs/scratch/wedigs/remedi/benchmark_data_ensembles/descriptors
+key_column: complex_id
+descriptors:
+- name: conditions
+  parts:
+  - &id001
+    kind: dataset_columns
+    one_hot:
+    - co_catalyst
+    numeric:
+    - aluminium_to_metal_ratio
+    - temperature_celsius
+    - pressure_atm
+    - time_minutes
+- name: rac_and_conditions
+  parts:
+  - kind: stored_embeddings
+    embeddings_root: /dais/fs/scratch/wedigs/remedi/benchmark_data_ensembles/descriptors
+    descriptor_name: rac
+  - *id001
+- name: ligand_ecfp_and_conditions
+  parts:
+  - kind: stored_embeddings
+    embeddings_root: /dais/fs/scratch/wedigs/remedi/benchmark_data_ensembles/descriptors
+    descriptor_name: ligand_ecfp
+  - *id001
+- name: mace_polar_layer1_mean_and_conditions
+  parts:
+  - kind: stored_embeddings
+    embeddings_root: /dais/fs/scratch/wedigs/remedi/eval_runs/embeddings
+    descriptor_name: mace_polar_layer1_mean
+  - *id001
+- name: tmc_tmqm_and_benchmark_conformers_and_conditions
+  parts:
+  - kind: stored_embeddings
+    embeddings_root: /dais/fs/scratch/wedigs/remedi/eval_runs/embeddings
+    descriptor_name: tmc_tmqm_and_benchmark_conformers
+  - *id001
+- name: tmc_noise_median_4_and_conditions
+  parts:
+  - kind: stored_embeddings
+    embeddings_root: /dais/fs/scratch/wedigs/remedi/eval_runs/embeddings
+    descriptor_name: tmc_noise_median_4
+  - *id001
+- name: drug_like_1m_per_atom_256_and_conditions
+  parts:
+  - kind: stored_embeddings
+    embeddings_root: /dais/fs/scratch/wedigs/remedi/eval_runs/embeddings
+    descriptor_name: drug_like_1m_per_atom_256
+  - *id001
