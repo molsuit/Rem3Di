@@ -13,7 +13,9 @@
 #
 #   uv run --no-sync python scripts/dataset_creation/write_random_split_datasets.py \
 #       --config configs/dataset_creation/moleculenet_random_splits.yaml
-source_root: benchmark_data/datasets
+# Absolute, and read only: benchmark_data is not version controlled, so a
+# worktree does not have it, and the datasets there are what queued jobs read.
+source_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/datasets
 # On scratch, so the datasets the queued jobs read are never touched.
 output_root: /dais/fs/scratch/wedigs/remedi/benchmark_data_random_splits/datasets
 dataset_ids:
