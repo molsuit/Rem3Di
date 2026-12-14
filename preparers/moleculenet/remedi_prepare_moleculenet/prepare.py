@@ -32,6 +32,8 @@ from rdkit import rdBase
 
 from remedi_data.chemistry.splits import (
     fixed_test_seeded_split_columns,
+    random_split_columns,
+    random_split_notice,
     scaffold_test_mask,
 )
 from remedi_data.format import (
@@ -98,6 +100,12 @@ class MoleculeNetDataset(BaseModel):
     task_type: TaskType
     property_description: str = Field(min_length=1)
     labels: list[SourceLabel] = Field(min_length=1)
+    #: Also freeze seeded random split columns beside the scaffold ones. The
+    #: MoleculeNet paper recommends a random split for the regression sets, and
+    #: the published baselines on them are reported under one, so comparing
+    #: with those numbers needs this partition. The scaffold columns stay the
+    #: dataset's default; see :func:`random_split_columns`.
+    random_splits: bool = False
 
     @model_validator(mode="after")
     def check_labels(self) -> MoleculeNetDataset:
@@ -168,6 +176,10 @@ class MoleculeNetPreparerConfig(PreparerSettings):
     #: The valid share of the non-test rows in each seeded partition
     #: (1/9 of the remaining 90 % is 10 % of all rows).
     valid_fraction: float = Field(default=1.0 / 9.0, gt=0.0, lt=1.0)
+    #: The cut of the seeded random partition written for the datasets whose
+    #: catalog entry sets ``random_splits`` (the MoleculeNet paper's 80/10/10).
+    random_train_fraction: float = Field(default=0.8, gt=0.0, lt=1.0)
+    random_valid_fraction: float = Field(default=0.1, gt=0.0, lt=1.0)
 
     @model_validator(mode="after")
     def check_scaffold_fractions(self) -> MoleculeNetPreparerConfig:
@@ -175,7 +187,16 @@ class MoleculeNetPreparerConfig(PreparerSettings):
             raise ValueError(
                 "the scaffold train and valid fractions leave no test fold"
             )
+        if self.random_train_fraction + self.random_valid_fraction >= 1.0:
+            raise ValueError("the random train and valid fractions leave no test fold")
         return self
+
+    def random_split_columns_of(self, dataset: MoleculeNetDataset) -> list[str]:
+        """The random split column names of one dataset; empty unless it asks
+        for them."""
+        if not dataset.random_splits:
+            return []
+        return [f"split__random_seed{seed}" for seed in self.seeds]
 
     def dataset_ids(self) -> list[str]:
         return [dataset.dataset_id for dataset in self.catalog.datasets]
@@ -288,7 +309,14 @@ def build_spec(dataset: MoleculeNetDataset, split_columns: list[str]) -> Dataset
             "the source rows after the Rem3Di SMILES filter, one row per "
             "stereoisomer with replicate measurements aggregated; the "
             "deterministic DeepChem scaffold test fold plus five seeded "
-            "scaffold train/valid partitions are frozen as the split columns."
+            "scaffold train/valid partitions are frozen as the split columns"
+            + (
+                ", beside seeded random partitions (split__random_seed<seed>) "
+                "for comparison with the published baselines, which follow the "
+                "MoleculeNet paper's random split on this set."
+                if dataset.random_splits
+                else "."
+            )
         ),
         labels=[label.label_column(dataset.task_type) for label in dataset.labels],
         metrics=dataset.metrics(),
@@ -325,19 +353,38 @@ def prepare_dataset(
         config.scaffold_train_fraction,
         config.scaffold_valid_fraction,
     )
+    split_values = fixed_test_seeded_split_columns(
+        merged.isomeric_smiles, is_test, list(config.seeds), config.valid_fraction
+    )
+    notices = [config.split_notice()]
+    if dataset.random_splits:
+        split_values |= random_split_columns(
+            len(merged.isomeric_smiles),
+            list(config.seeds),
+            train_fraction=config.random_train_fraction,
+            valid_fraction=config.random_valid_fraction,
+        )
+        notices.append(
+            random_split_notice(
+                list(config.seeds),
+                config.random_train_fraction,
+                config.random_valid_fraction,
+            )
+        )
     return write_smiles_bundle(
-        spec=build_spec(dataset, config.split_columns()),
-        merged=merged,
-        split_values=fixed_test_seeded_split_columns(
-            merged.isomeric_smiles, is_test, list(config.seeds), config.valid_fraction
+        spec=build_spec(
+            dataset,
+            [*config.split_columns(), *config.random_split_columns_of(dataset)],
         ),
+        merged=merged,
+        split_values=split_values,
         settings=config,
         preparer=preparer,
         source=SourceRecord(
             files={dataset.source_file: source_hash},
             package_versions={"rdkit": rdBase.rdkitVersion},
         ),
-        notices=[config.split_notice()],
+        notices=notices,
     )
 
 

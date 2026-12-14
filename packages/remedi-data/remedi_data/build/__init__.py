@@ -9,7 +9,8 @@ turns a bundle's rows into one row per structure;
 per conformer of every molecule;
 :func:`write_template_conformer_store` writes the conformers it reads for the
 benchmarks built from template conformers (TMC polymerization, iridium
-luminescence).
+luminescence); :func:`write_random_split_datasets` writes a dataset again with
+seeded random split columns added, keeping its structures.
 """
 
 from remedi_data.build.build import (
@@ -38,6 +39,14 @@ from remedi_data.build.expansion import (
     ExpandedDataset,
     expand_to_structures,
 )
+from remedi_data.build.random_splits import (
+    RandomSplitDatasetsConfig,
+    RandomSplitFailure,
+    RandomSplitReport,
+    RandomSplitRunSummary,
+    write_random_split_dataset,
+    write_random_split_datasets,
+)
 from remedi_data.build.template_conformer_store import (
     TemplateConformerStoreConfig,
     TemplateConformerStoreSummary,
@@ -60,6 +69,10 @@ __all__ = [
     "ConformerStore",
     "DatasetBuildConfig",
     "ExpandedDataset",
+    "RandomSplitDatasetsConfig",
+    "RandomSplitFailure",
+    "RandomSplitReport",
+    "RandomSplitRunSummary",
     "TemplateConformerStoreConfig",
     "TemplateConformerStoreSummary",
     "VerifyDatasetTask",
@@ -69,5 +82,7 @@ __all__ = [
     "expand_to_structures",
     "write_conformer_ensemble_datasets",
     "write_dataset",
+    "write_random_split_dataset",
+    "write_random_split_datasets",
     "write_template_conformer_store",
 ]

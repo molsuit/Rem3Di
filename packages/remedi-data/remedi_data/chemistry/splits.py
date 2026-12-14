@@ -2,7 +2,10 @@
 
 The SMILES preparers freeze a fixed test fold (:func:`scaffold_test_mask` or a
 shipped one) plus seeded scaffold train/valid partitions
-(:func:`fixed_test_seeded_split_columns`).
+(:func:`fixed_test_seeded_split_columns`). :func:`random_split_columns` writes
+the seeded random partition the published MoleculeNet regression baselines use,
+as extra columns beside the scaffold ones; it is for comparison with those
+numbers, not the default.
 
 `deepchem_scaffold_split` is the genuinely valuable piece salvaged from the
 junior eval001 panel: a faithful, deterministic re-implementation of
@@ -179,6 +182,89 @@ def fixed_test_seeded_split_columns(
         values[pool[valid_idx]] = "valid"
         columns[f"split__seed{seed}"] = [str(value) for value in values]
     return {"split": list(columns[f"split__seed{seeds[0]}"]), **columns}
+
+
+def random_split_columns(
+    row_count: int,
+    seeds: list[int],
+    train_fraction: float = 0.8,
+    valid_fraction: float = 0.1,
+) -> dict[str, list[str]]:
+    """Split columns of a seeded random partition, with a new test fold per seed.
+
+    The MoleculeNet paper (Wu et al. 2018) recommends a random split for its
+    regression sets, and the published baselines on ESOL, FreeSolv and
+    Lipophilicity are reported under one, so a scaffold-split score cannot be
+    compared with them. This splitter exists for that comparison only; a
+    scaffold split is the harder and more honest test, because a random split
+    puts molecules of the same scaffold in train and test.
+
+    Unlike :func:`fixed_test_seeded_split_columns` the test fold is drawn anew
+    for every seed, so no two columns share one. A score averaged over these
+    columns therefore mixes split variance with seed variance, and a paired
+    comparison against another arm cannot assume a shared test fold.
+
+    Rows are drawn independently: this splitter keeps nothing together, so it
+    suits a dataset whose rows are one molecule each (the MoleculeNet
+    regression sets, where the preparer has already merged replicates). For
+    rows that must stay in one fold, such as the stereoisomers of a molecule,
+    use a grouped splitter instead (``packed_group_split`` of the QM9-OR
+    source).
+
+    Returns ``{"split__random_seed<s>": …}``, each a ``train``/``valid``/``test``
+    value per row (§4.5). The bare ``split`` column is not written, so a
+    dataset keeps whichever partition it already names as its default.
+
+    Raises:
+        ValueError: if ``row_count`` is too small to fill all three folds, the
+            fractions do not leave a positive test share, or ``seeds`` is empty
+            or holds a repeat.
+    """
+    if not seeds or len(set(seeds)) != len(seeds):
+        raise ValueError(f"seeds must be non-empty and unique, got {seeds}")
+    if train_fraction <= 0.0 or valid_fraction <= 0.0:
+        raise ValueError(
+            f"train and valid fractions must be positive, got "
+            f"{train_fraction} and {valid_fraction}"
+        )
+    test_fraction = 1.0 - train_fraction - valid_fraction
+    if test_fraction <= 0.0:
+        raise ValueError(
+            f"train {train_fraction} and valid {valid_fraction} leave no test "
+            "share; they must sum to less than 1"
+        )
+    valid_count = round(row_count * valid_fraction)
+    test_count = round(row_count * test_fraction)
+    if min(valid_count, test_count, row_count - valid_count - test_count) < 1:
+        raise ValueError(
+            f"{row_count} rows split {train_fraction}/{valid_fraction}/"
+            f"{test_fraction:.4g} leave an empty fold"
+        )
+    columns: dict[str, list[str]] = {}
+    for seed in seeds:
+        order = np.random.default_rng(seed).permutation(row_count)
+        values = np.full(row_count, "train", dtype=object)
+        values[order[:test_count]] = "test"
+        values[order[test_count : test_count + valid_count]] = "valid"
+        columns[f"split__random_seed{seed}"] = [str(value) for value in values]
+    return columns
+
+
+def random_split_notice(
+    seeds: list[int], train_fraction: float, valid_fraction: float
+) -> str:
+    """The provenance notice for :func:`random_split_columns`."""
+    test_fraction = 1.0 - train_fraction - valid_fraction
+    return (
+        "Random split columns (split__random_seed<seed>) for comparison with "
+        "published MoleculeNet baselines, which follow the random-split "
+        "recommendation of Wu et al. 2018 for the regression sets: rows are "
+        f"shuffled per seed ({', '.join(str(seed) for seed in seeds)}) and cut "
+        f"{train_fraction:.4g}/{valid_fraction:.4g}/{test_fraction:.4g} into "
+        "train, valid and test. The test fold differs between these columns "
+        "and from the scaffold test fold, so scores over them are not paired "
+        "with any other split column's."
+    )
 
 
 def scaffold_test_mask(

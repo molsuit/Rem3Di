@@ -27,7 +27,7 @@ from remedi_prepare_moleculenet.prepare import (
     run,
 )
 
-from remedi_data.chemistry.splits import scaffold_test_mask
+from remedi_data.chemistry.splits import random_split_notice, scaffold_test_mask
 from remedi_data.format import EvalMetric, read_bundle, sha256_of_file
 from remedi_data.preparation.smiles import (
     AGGREGATION_NOTICE,
@@ -350,4 +350,73 @@ def test_prepare_the_smallest_real_dataset(
     assert (
         bundle.provenance.source.files["SAMPL.csv"].sha256
         == (MOLECULENET_CATALOG.source_files["SAMPL.csv"])
+    )
+
+
+def test_run_adds_random_split_columns_only_where_the_catalog_asks(
+    tmp_path: Path,
+) -> None:
+    """A dataset with ``random_splits`` gets one extra column per seed, each a
+    full partition with its own test fold; the scaffold columns are untouched.
+
+    The three MoleculeNet regression sets carry the flag so their scores can be
+    compared with the published baselines, which follow the MoleculeNet paper's
+    random split (see ``random_split_columns``).
+    """
+    frame = pd.DataFrame(
+        {
+            "smiles": [*RING_MOLECULES, None],
+            "measured value": [float(index) for index in range(21)],
+        }
+    )
+    source_files = {
+        "regression.csv": _write_csv(tmp_path / "raw", "regression.csv", frame)
+    }
+    catalog = _catalog(
+        [
+            _dataset(
+                dataset_id="toy_random",
+                source_file="regression.csv",
+                source_rows=21,
+                labels=[{"name": "toy_value", "source_column": "measured value"}],
+                random_splits=True,
+            )
+        ],
+        source_files,
+    )
+    config = MoleculeNetPreparerConfig(
+        raw_root=tmp_path / "raw",
+        bundle_root=tmp_path / "bundles",
+        catalog=catalog,
+        seeds=[1, 2],
+    )
+
+    (report,) = run(config)
+    bundle = read_bundle(report.directory)
+    table = bundle.table
+
+    _assert_the_scaffold_test_fold_is_fixed(table, config)
+    random_columns = ["split__random_seed1", "split__random_seed2"]
+    assert bundle.spec.evaluation is not None
+    assert bundle.spec.evaluation.split_columns == [
+        "split",
+        "split__seed1",
+        "split__seed2",
+        *random_columns,
+    ]
+
+    test_folds = []
+    for column in random_columns:
+        values = list(table[column])
+        assert set(values) == {"train", "valid", "test"}
+        assert values.count("test") == 2
+        assert values.count("valid") == 2
+        test_folds.append({i for i, value in enumerate(values) if value == "test"})
+    assert test_folds[0] != test_folds[1], "the random test fold is redrawn per seed"
+    assert test_folds[0] != {
+        i for i, value in enumerate(table["split"]) if value == "test"
+    }, "the random test fold is not the scaffold one"
+
+    assert bundle.provenance.notices[-1] == random_split_notice(
+        [1, 2], config.random_train_fraction, config.random_valid_fraction
     )
