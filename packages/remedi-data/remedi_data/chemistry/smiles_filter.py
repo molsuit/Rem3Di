@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
+from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict
 from rdkit import Chem
@@ -78,38 +79,66 @@ def standardize_mol(
         return None
 
 
-def molecule_passes_filter(mol: Chem.Mol | None, config: SmilesFilterConfig) -> bool:
-    """Whether ``mol`` passes the size, element, charge, radical, isotope and
-    fragment gates of ``config``. Molecules with fewer than three atoms fail.
+class FilterRejection(StrEnum):
+    """The gate of the SMILES filter a molecule failed."""
+
+    unreadable = "unreadable"
+    too_few_atoms = "too_few_atoms"
+    too_many_atoms = "too_many_atoms"
+    multiple_fragments = "multiple_fragments"
+    charged = "charged"
+    element_not_allowed = "element_not_allowed"
+    radical = "radical"
+    isotope = "isotope"
+
+
+MINIMUM_ATOMS = 3
+
+
+def filter_rejection(
+    mol: Chem.Mol | None, config: SmilesFilterConfig
+) -> FilterRejection | None:
+    """The first gate of ``config`` that ``mol`` fails, or ``None`` if it passes.
+
+    The gates, in order: size (fewer than three atoms, or more than
+    ``max_atoms``), fragments, charge, then per atom the element set, radicals
+    and isotopes. A molecule RDKit cannot inspect is ``unreadable``.
     """
     try:
         if mol is None:
-            return False
+            return FilterRejection.unreadable
         number_of_atoms = mol.GetNumAtoms()
-        if number_of_atoms < 3:
-            return False
+        if number_of_atoms < MINIMUM_ATOMS:
+            return FilterRejection.too_few_atoms
         if config.max_atoms is not None and number_of_atoms > config.max_atoms:
-            return False
+            return FilterRejection.too_many_atoms
         if not config.allow_multifragment and len(Chem.GetMolFrags(mol)) > 1:
-            return False
+            return FilterRejection.multiple_fragments
         if not config.allow_charged and Chem.GetFormalCharge(mol) != 0:
-            return False
-        return _atoms_pass_filter(mol, config)
+            return FilterRejection.charged
+        return _atom_rejection(mol, config)
     except Exception:
-        return False
+        return FilterRejection.unreadable
 
 
-def _atoms_pass_filter(mol: Chem.Mol, config: SmilesFilterConfig) -> bool:
+def molecule_passes_filter(mol: Chem.Mol | None, config: SmilesFilterConfig) -> bool:
+    """Whether ``mol`` passes every gate of ``config`` (see :func:`filter_rejection`)."""
+    return filter_rejection(mol, config) is None
+
+
+def _atom_rejection(
+    mol: Chem.Mol, config: SmilesFilterConfig
+) -> FilterRejection | None:
     """The per-atom gates: element set, radicals, isotopes."""
     allowed_elements = allowed_element_symbols(config.element_set)
     for atom in mol.GetAtoms():
         if allowed_elements is not None and atom.GetSymbol() not in allowed_elements:
-            return False
+            return FilterRejection.element_not_allowed
         if not config.allow_radicals and atom.GetNumRadicalElectrons() != 0:
-            return False
+            return FilterRejection.radical
         if not config.allow_isotopes and atom.GetIsotope() != 0:
-            return False
-    return True
+            return FilterRejection.isotope
+    return None
 
 
 def _canonical_isomeric_smiles(mol: Chem.Mol) -> str:

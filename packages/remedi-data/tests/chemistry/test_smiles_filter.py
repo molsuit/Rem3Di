@@ -10,7 +10,9 @@ from rdkit import Chem
 
 from remedi_data.chemistry.elements import ElementSet
 from remedi_data.chemistry.smiles_filter import (
+    FilterRejection,
     SmilesFilterConfig,
+    filter_rejection,
     filter_smiles,
     molecule_passes_filter,
     standardized_smiles_for_structure,
@@ -28,29 +30,59 @@ OPEN = SmilesFilterConfig(
 
 
 @pytest.mark.parametrize(
-    ("smiles", "closed_gate"),
+    ("smiles", "closed_gate", "rejection"),
     [
-        pytest.param("CCCC", {"max_atoms": 3}, id="max-atoms"),
         pytest.param(
-            "C[Si](C)(C)C", {"element_set": ElementSet.mace_off}, id="element"
+            "CCCC", {"max_atoms": 3}, FilterRejection.too_many_atoms, id="max-atoms"
         ),
-        pytest.param("CC(=O)[O-]", {"allow_charged": False}, id="charged"),
-        pytest.param("CC[CH2]", {"allow_radicals": False}, id="radical"),
-        pytest.param("[13CH3]CO", {"allow_isotopes": False}, id="isotope"),
-        pytest.param("CCO.CCN", {"allow_multifragment": False}, id="fragments"),
+        pytest.param(
+            "C[Si](C)(C)C",
+            {"element_set": ElementSet.mace_off},
+            FilterRejection.element_not_allowed,
+            id="element",
+        ),
+        pytest.param(
+            "CC(=O)[O-]",
+            {"allow_charged": False},
+            FilterRejection.charged,
+            id="charged",
+        ),
+        pytest.param(
+            "CC[CH2]", {"allow_radicals": False}, FilterRejection.radical, id="radical"
+        ),
+        pytest.param(
+            "[13CH3]CO",
+            {"allow_isotopes": False},
+            FilterRejection.isotope,
+            id="isotope",
+        ),
+        pytest.param(
+            "CCO.CCN",
+            {"allow_multifragment": False},
+            FilterRejection.multiple_fragments,
+            id="fragments",
+        ),
     ],
 )
 def test_each_gate_drops_what_it_names(
-    smiles: str, closed_gate: dict[str, Any]
+    smiles: str, closed_gate: dict[str, Any], rejection: FilterRejection
 ) -> None:
     molecule = Chem.MolFromSmiles(smiles)
+    closed = OPEN.model_copy(update=closed_gate)
     assert molecule_passes_filter(molecule, OPEN)
-    assert not molecule_passes_filter(molecule, OPEN.model_copy(update=closed_gate))
+    assert filter_rejection(molecule, OPEN) is None
+    assert not molecule_passes_filter(molecule, closed)
+    assert filter_rejection(molecule, closed) is rejection
 
 
 def test_fewer_than_three_atoms_or_no_molecule_never_pass() -> None:
     assert not molecule_passes_filter(Chem.MolFromSmiles("CO"), OPEN)
     assert not molecule_passes_filter(None, OPEN)
+    assert (
+        filter_rejection(Chem.MolFromSmiles("CO"), OPEN)
+        is FilterRejection.too_few_atoms
+    )
+    assert filter_rejection(None, OPEN) is FilterRejection.unreadable
 
 
 def test_the_fragment_gate_counts_fragments_without_sanitising_them() -> None:

@@ -1,0 +1,43 @@
+# ChiralCat with ECFP that includes the tetrahedral tags (2048 bits), read from
+# the curated SMILES of each molecule: the dataset declares no SMILES in the
+# format's sense (184 frames cannot be mapped onto theirs), but the extra
+# column curated_smiles names every stereoisomer. The fingerprint sees central
+# chirality through the stereo tags; axial, helical and planar chirality are not
+# written in a SMILES. Same folds as baselines_e3fp.yaml. CPU only:
+#   uv run --no-sync python scripts/evaluation/run_eval.py \
+#       --config configs/evaluation/chiralcat/baselines_ecfp_chiral.yaml
+model:
+  kind: ecfp
+  name: ecfp_chiral_2048_curated_smiles
+  fingerprint_size: 2048
+  include_chirality: true
+  smiles_column: curated_smiles
+output_root: /dais/fs/scratch/wedigs/remedi/eval_runs/chiralcat/ecfp_chiral_2048
+descriptor_cache_dir: /dais/fs/scratch/wedigs/remedi/eval_runs/descriptor_cache
+tasks:
+- kind: benchmark_panel
+  eval_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/datasets
+  dataset_ids:
+  - chiralcat
+  split_columns:
+  - split__stratified_molecule__r0f0
+  - split__stratified_molecule__r0f1
+  - split__stratified_molecule__r0f2
+  - split__stratified_molecule__r0f3
+  - split__stratified_molecule__r0f4
+  - split__stratified_molecule__r1f0
+  - split__stratified_molecule__r1f1
+  - split__stratified_molecule__r1f2
+  - split__stratified_molecule__r1f3
+  - split__stratified_molecule__r1f4
+  - split__stratified_molecule__r2f0
+  - split__stratified_molecule__r2f1
+  - split__stratified_molecule__r2f2
+  - split__stratified_molecule__r2f3
+  - split__stratified_molecule__r2f4
+  learners:
+  - kind: linear
+    name: linear
+  - kind: lightgbm
+    name: lightgbm
+seed: 0

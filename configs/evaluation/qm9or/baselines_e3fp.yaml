@@ -1,0 +1,33 @@
+# QM9-OR with E3FP (the three-dimensional fingerprint, library defaults, 1024
+# bits, computed from the geometry) and LightGBM: the baseline QM9-OR shares
+# with ChiralCat (configs/evaluation/chiralcat/baselines_e3fp.yaml), where no
+# SMILES fingerprint can run. E3FP tells a structure from its mirror image.
+# Over the four scaffold and the four random splits. CPU only:
+#   uv run --no-sync python scripts/evaluation/run_eval.py \
+#       --config configs/evaluation/qm9or/baselines_e3fp.yaml
+model:
+  kind: e3fp
+  name: e3fp_1024
+  bits: 1024
+  workers: 30
+output_root: /dais/fs/scratch/wedigs/remedi/eval_runs/qm9or/baselines_e3fp
+descriptor_cache_dir: /dais/fs/scratch/wedigs/remedi/eval_runs/descriptor_cache
+tasks:
+  - kind: benchmark_panel
+    eval_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/datasets
+    dataset_ids:
+    - qm9or
+    cell_workers: 16
+    split_columns:
+    - split__scaffold_seed0
+    - split__scaffold_seed1
+    - split__scaffold_seed2
+    - split__scaffold_seed3
+    - split__random_seed42
+    - split__random_seed43
+    - split__random_seed44
+    - split__random_seed45
+    learners:
+    - kind: lightgbm
+      name: lightgbm
+seed: 0
