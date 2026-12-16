@@ -12,13 +12,19 @@ column, written as a run that reads like a benchmark panel run::
 One predictions file per split column holds all target columns: the fits of a
 dataset's units are stacked before it is written. A split column whose file
 exists is skipped, so a run that hit its time limit continues when it is
-started again.
+started again. Several processes may fit disjoint shards of the split columns
+into the same run directory at once (:func:`split_column_shard`): the tables
+all of them rewrite (``fits.csv``, ``index.csv``, ``results.csv``) are written
+under a file lock.
 """
 
 from __future__ import annotations
 
+import fcntl
 import logging
 import os
+from collections.abc import Generator, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 
 import numpy as np
@@ -28,6 +34,12 @@ from safetensors.torch import save_file
 from torch.utils.data import DataLoader, Subset
 
 from remedi.finetuning.config import FinetuneConfig
+from remedi.finetuning.covariates import (
+    COVARIATE_MEAN,
+    COVARIATE_SCALE,
+    Covariates,
+    covariate_table,
+)
 from remedi.finetuning.loop import (
     FitLoaders,
     FitResult,
@@ -70,21 +82,53 @@ logger = logging.getLogger(__name__)
 FINETUNE_CONFIG_FILENAME = "finetune_config.yaml"
 FITS_FILENAME = "fits.csv"
 ADAPTERS_DIRECTORY = "adapters"
+LOCK_FILENAME = ".tables.lock"
+
+
+def split_column_shard(
+    split_columns: Sequence[str], shard_index: int, shard_count: int
+) -> list[str]:
+    """The ``shard_index``-th of ``shard_count`` contiguous, near-equal parts of
+    ``split_columns``; the parts are disjoint and cover every split column.
+
+    Raises:
+        ValueError: unless ``0 <= shard_index < shard_count <= len(split_columns)``.
+    """
+    if not 0 <= shard_index < shard_count <= len(split_columns):
+        raise ValueError(
+            f"shard {shard_index} of {shard_count} does not exist for "
+            f"{len(split_columns)} split columns"
+        )
+    parts = np.array_split(np.arange(len(split_columns)), shard_count)
+    return [split_columns[int(index)] for index in parts[shard_index]]
+
+
+@contextmanager
+def _tables_lock(run_directory: Path) -> Generator[None]:
+    """Exclusive lock for rewriting the run's tables, across processes and nodes."""
+    with (run_directory / LOCK_FILENAME).open("w") as lock_file:
+        fcntl.flock(lock_file, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(lock_file, fcntl.LOCK_UN)
 
 
 def _check_snapshot(run_directory: Path, config: FinetuneConfig) -> None:
     """Write the run's config, or check that the run was started with the same
     fit: predictions of two configs must not share a run directory."""
     path = run_directory / FINETUNE_CONFIG_FILENAME
-    if not path.is_file():
-        write_model(path, config)
-        return
-    previous = read_model(path, FinetuneConfig)
+    with _tables_lock(run_directory):
+        if not path.is_file():
+            write_model(path, config)
+            return
+        previous = read_model(path, FinetuneConfig)
     if (
         previous.learner_identity() != config.learner_identity()
         or previous.model != config.model
         or previous.name != config.name
         or previous.seed != config.seed
+        or previous.data.covariates != config.data.covariates
     ):
         raise ValueError(
             f"{run_directory} holds a run of another config ({path}); give the "
@@ -130,7 +174,10 @@ def _write_predictions(run_directory: Path, predictions: CellPredictions) -> Non
 
 
 def _save_trained_state(
-    path: Path, result: FitResult, objective: UnitObjective
+    path: Path,
+    result: FitResult,
+    objective: UnitObjective,
+    covariates: Covariates | None,
 ) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tensors = {name: state.contiguous() for name, state in result.trained_state.items()}
@@ -138,6 +185,9 @@ def _save_trained_state(
     tensors[TARGET_STANDARD_DEVIATION] = (
         objective.target_standard_deviation.detach().cpu().reshape(1)
     )
+    if covariates is not None:
+        tensors[COVARIATE_MEAN] = covariates.covariate_mean.detach().cpu()
+        tensors[COVARIATE_SCALE] = covariates.covariate_scale.detach().cpu()
     temporary = path.with_name(f"{path.name}.tmp")
     save_file(tensors, str(temporary))
     os.replace(temporary, path)
@@ -178,6 +228,17 @@ def _fit_split(
         device,
         f"{benchmark.dataset_id} {split_column}",
     )
+    covariate_values: np.ndarray | None = None
+    if config.data.covariates is not None:
+        covariate_values, covariate_names = covariate_table(
+            benchmark, config.data.covariates
+        )
+        logger.info(
+            "%s: the head reads %d covariates: %s",
+            benchmark.dataset_id,
+            len(covariate_names),
+            ", ".join(covariate_names),
+        )
     predictions: list[np.ndarray] = []
     rows: list[dict[str, object]] = []
     for unit in units:
@@ -188,11 +249,19 @@ def _fit_split(
         np.random.seed(seed)
         folds = unit_folds(benchmark, unit, partition)
         objective = UnitObjective(benchmark, unit, folds.train).to(device)
+        covariates = (
+            None
+            if covariate_values is None or config.data.covariates is None
+            else Covariates(
+                covariate_values, len(config.data.covariates.numeric), folds.train
+            )
+        )
         fit = fit_model(
             starting,
             config.adaptation,
             config.head,
             unit.output_width,
+            covariates=covariates,
             compile_encoder=config.compile,
         )
         graphs_before = compiled_graph_count()
@@ -243,6 +312,7 @@ def _fit_split(
                 / f"{unit.name}.safetensors",
                 result,
                 objective,
+                covariates,
             )
         predictions.append(result.predictions)
         rows.append(
@@ -286,10 +356,16 @@ def run_dataset(
     *,
     device: str | torch.device,
     starting: StartingModel | None = None,
+    split_columns: Sequence[str] | None = None,
 ) -> pd.DataFrame:
     """Fine-tune on one dataset of ``config`` and return its results table
     (``benchmark/results.csv``: the headline metric of every test fold, scored
     by ``remedi_eval``).
+
+    ``split_columns`` restricts the call to some of the config's split columns
+    (all of them by default); each keeps the seed of its position in the
+    config, so that shards fitted by separate processes give the same run as
+    one process.
 
     ``starting`` is the config's starting model on ``device``, for a caller
     that runs several datasets in one process and loads it once
@@ -297,9 +373,11 @@ def run_dataset(
     is read from the training run otherwise. No fit changes it.
 
     Raises:
-        ValueError: if ``dataset_id`` is not one of the config's datasets, the
+        ValueError: if ``dataset_id`` is not one of the config's datasets,
+            ``split_columns`` names a column the config does not have, the
             dataset is a conformer ensemble, ``compile`` is set without
-            cuequivariance's kernels (no CUDA device), a fold has no label of a unit, the
+            cuequivariance's kernels (no CUDA device), a fold has no label of a unit,
+            a covariate column is missing or not finite, the
             run directory belongs to another config, or the adapters do not fit
             the architecture.
         FileNotFoundError: if the dataset or the starting model is missing.
@@ -311,6 +389,10 @@ def run_dataset(
             f"{dataset_id!r} is not one of the config's datasets "
             f"{config.data.dataset_ids}"
         )
+    chosen = set(config.data.split_columns if split_columns is None else split_columns)
+    unknown = sorted(chosen - set(config.data.split_columns))
+    if unknown:
+        raise ValueError(f"not split columns of the config: {unknown}")
     benchmark = load_benchmark(config.data.eval_root / dataset_id)
     if benchmark.spec.conformer_ensemble is not None:
         raise ValueError(
@@ -343,16 +425,17 @@ def run_dataset(
     pending = [
         (split_column, config.seed + index)
         for index, split_column in enumerate(config.data.split_columns)
-        if not is_fitted(split_column, config.seed + index)
+        if split_column in chosen and not is_fitted(split_column, config.seed + index)
     ]
     logger.info(
         "%s: %d of %d split columns to fit",
         dataset_id,
         len(pending),
-        len(config.data.split_columns),
+        len(chosen),
     )
     if not pending:
-        return write_run_tables(run_directory, benchmark)
+        with _tables_lock(run_directory):
+            return write_run_tables(run_directory, benchmark)
 
     if starting is None:
         starting = load_starting_model(config.model, device, config.seed)
@@ -381,8 +464,9 @@ def run_dataset(
         _write_predictions(
             run_directory, CellPredictions.from_partition(metadata, partition, stacked)
         )
-        _append_fit_rows(run_directory, split_column, rows)
-        results = write_run_tables(run_directory, benchmark)
+        with _tables_lock(run_directory):
+            _append_fit_rows(run_directory, split_column, rows)
+            results = write_run_tables(run_directory, benchmark)
         scored = results[results["split_column"] == split_column]
         logger.info(
             "%s %s test %s: %s",

@@ -142,7 +142,9 @@ def _validation_loss(
     for samples in loader:
         structure_ids = _structure_ids(samples, device)
         samples.to_(device)
-        batch_sum, batch_count = objective.loss_terms(model(samples), structure_ids)
+        batch_sum, batch_count = objective.loss_terms(
+            model(samples, structure_ids), structure_ids
+        )
         loss_sum += batch_sum
         label_count += batch_count
     if float(label_count) == 0.0:
@@ -163,9 +165,12 @@ def _predict(
     structure_ids: list[np.ndarray] = []
     predictions: list[np.ndarray] = []
     for samples in loader:
-        structure_ids.append(_structure_ids(samples, "cpu").numpy())
+        batch_structure_ids = _structure_ids(samples, device)
+        structure_ids.append(batch_structure_ids.cpu().numpy())
         samples.to_(device)
-        predictions.append(objective.predictions(model(samples)).cpu().numpy())
+        predictions.append(
+            objective.predictions(model(samples, batch_structure_ids)).cpu().numpy()
+        )
     found = np.concatenate(structure_ids)
     stacked = np.concatenate(predictions, axis=0)
     if not np.array_equal(np.sort(found), np.sort(predicted)):
@@ -249,7 +254,9 @@ def fit_unit(
         for samples in loaders.train:
             structure_ids = _structure_ids(samples, device)
             samples.to_(device)
-            batch_sum, batch_count = objective.loss_terms(model(samples), structure_ids)
+            batch_sum, batch_count = objective.loss_terms(
+                model(samples, structure_ids), structure_ids
+            )
             loss = batch_sum / batch_count
             optimizer.zero_grad()
             loss.backward()

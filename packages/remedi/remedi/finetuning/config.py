@@ -103,9 +103,10 @@ AdaptationConfig = Annotated[
 
 
 class HeadConfig(StrictBaseModel):
-    """The prediction head on the flat molecular descriptor: a LayerNorm, the
-    hidden blocks (linear, LayerNorm, activation, dropout) and a final linear
-    layer of the unit's output width."""
+    """The prediction head on the flat molecular descriptor: a LayerNorm on the
+    descriptor, the hidden blocks (linear, LayerNorm, activation, dropout) and
+    a final linear layer of the unit's output width. Covariates
+    (``data.covariates``) are appended to the normalised descriptor."""
 
     hidden_dimensions: list[int] = Field(default_factory=lambda: [256])
     dropout: float = Field(default=0.1, ge=0.0, lt=1.0)
@@ -119,6 +120,25 @@ class HeadConfig(StrictBaseModel):
         return widths
 
 
+class CovariatesConfig(StrictBaseModel):
+    """Columns of the benchmark's table the head reads next to the descriptor:
+    what the label depends on besides the molecule (reaction conditions)."""
+
+    #: Standardised with the train fold of every fit.
+    numeric: list[str] = Field(default_factory=list)
+    #: Categorical columns, one indicator per value.
+    one_hot: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _names_some_column(self) -> Self:
+        columns = [*self.numeric, *self.one_hot]
+        if not columns:
+            raise ValueError("covariates need a numeric or a one_hot column")
+        if len(set(columns)) != len(columns):
+            raise ValueError(f"covariate columns repeat: {columns}")
+        return self
+
+
 class FinetuneDataConfig(StrictBaseModel):
     #: Where the benchmark datasets live (one directory per ``dataset_id``).
     eval_root: Path
@@ -126,6 +146,9 @@ class FinetuneDataConfig(StrictBaseModel):
     dataset_ids: list[str] = Field(min_length=1)
     #: The i-th split column runs with seed ``seed + i``, as in the panel.
     split_columns: list[str] = Field(min_length=1)
+    #: Table columns of every dataset that the head gets as inputs; ``None``
+    #: gives the head the molecular descriptor alone.
+    covariates: CovariatesConfig | None = None
     dataloader: DataLoaderConfig
 
     @model_validator(mode="after")
@@ -195,24 +218,29 @@ class FinetuneConfig(StrictBaseModel):
     def learner_identity(self) -> str:
         """sha256 over everything that changes a fit except the starting model
         (the predictions' descriptor identity): no paths, no dataset list, and
-        nothing about how batches are loaded beyond how they are formed."""
+        nothing about how batches are loaded beyond how they are formed. A
+        config without covariates keeps the identity it had before they
+        existed."""
+        data_exclusions: dict[str, bool | set[str]] = {
+            "eval_root": True,
+            "dataset_ids": True,
+            "split_columns": True,
+            "dataloader": {
+                "num_workers",
+                "prefetch_factor",
+                "persistent_workers",
+                "pin_memory",
+            },
+        }
+        if self.data.covariates is None:
+            data_exclusions["covariates"] = True
         content = self.model_dump_json(
             exclude={
                 "model": True,
                 "output_root": True,
                 "save_trained_state": True,
                 "compile": True,
-                "data": {
-                    "eval_root": True,
-                    "dataset_ids": True,
-                    "split_columns": True,
-                    "dataloader": {
-                        "num_workers",
-                        "prefetch_factor",
-                        "persistent_workers",
-                        "pin_memory",
-                    },
-                },
+                "data": data_exclusions,
             }
         )
         return hashlib.sha256(content.encode()).hexdigest()
