@@ -16,13 +16,10 @@ import numpy as np
 import pandas as pd
 from scipy.stats import spearmanr
 
-from remedi_data.format import read_table
+from remedi_data.format import EvalMetric, read_table
 from remedi_eval.benchmark.grouped_metrics import concordance_within, r2_within
-from remedi_eval.predictions import (
-    PREDICTIONS_DIRECTORY,
-    PredictedFold,
-    read_predictions,
-)
+from remedi_eval.benchmark.metrics import metric_for
+from remedi_eval.predictions import find_predictions, read_predictions
 from remedi_eval.protocol import load_benchmark
 
 _K_FOLD_COLUMN = re.compile(r"^split__(?P<family>.+)__r(?P<repeat>\d+)f(?P<fold>\d+)$")
@@ -30,73 +27,84 @@ CELL_COLUMNS = ["descriptor", "conformer_strategy", "learner", "split_family"]
 
 
 def _plain_scores(targets: np.ndarray, predictions: np.ndarray) -> dict[str, float]:
-    residual = float(np.sum((targets - predictions) ** 2))
-    total = float(np.sum((targets - targets.mean()) ** 2))
+    """R2 and RMSE as the panel scores them; Spearman is 0.0 for a constant
+    input, where :func:`remedi_eval.benchmark.metrics.spearman` gives NaN."""
     constant = np.ptp(predictions) == 0 or np.ptp(targets) == 0
     return {
-        "R2": 1.0 - residual / total if total > 0 else float("nan"),
+        "R2": metric_for(EvalMetric.r2)(targets, predictions),
         "Spearman": 0.0 if constant else float(spearmanr(targets, predictions)[0]),
-        "RMSE": float(np.sqrt(residual / len(targets))),
+        "RMSE": metric_for(EvalMetric.rmse)(targets, predictions),
     }
 
 
 def fold_scores(
-    run_root: Path, dataset_directory: Path, group_columns: list[str]
+    run_root: Path,
+    dataset_directory: Path,
+    group_columns: list[str],
+    *,
+    same_structures: bool = True,
 ) -> pd.DataFrame:
     """One row per predictions file of ``run_root`` for the dataset and metric.
 
+    ``dataset_directory`` is the dataset with one structure per molecule, the
+    rows predictions are keyed by; ``same_structures=False`` also takes
+    predictions made on other structures of its rows, such as those of a run
+    on its conformer ensembles (:func:`check_predictions`).
+
     Raises:
         FileNotFoundError: if the run holds no predictions for the dataset.
+        PredictionsError: if a predictions file does not belong to the dataset.
         ValueError: if the dataset has more than one label, lacks a group
             column, or a predictions file is not of a k-fold split column.
     """
     benchmark = load_benchmark(dataset_directory)
     if len(benchmark.target_columns) != 1:
         raise ValueError("within-group scores are defined for one label")
-    groups = benchmark.conformers()
     table = read_table(dataset_directory)
     missing = [column for column in group_columns if column not in table.columns]
     if missing:
         raise ValueError(f"{dataset_directory} has no columns {missing}")
-    first_rows = groups.first_row[:-1]
     group_values = {
-        column: table[column].to_numpy()[first_rows].astype(str)
-        for column in group_columns
+        column: table[column].to_numpy().astype(str) for column in group_columns
     }
-    molecule_targets = benchmark.molecule_targets()[:, 0]
-    files = sorted(
-        (Path(run_root) / PREDICTIONS_DIRECTORY).glob(f"{benchmark.dataset_id}__*.npz")
-    )
+    files = [
+        stored
+        for stored in find_predictions(run_root)
+        if stored.metadata.dataset_id == benchmark.dataset_id
+    ]
     if not files:
         raise FileNotFoundError(
             f"no predictions for {benchmark.dataset_id} under {run_root}"
         )
     rows: list[dict[str, object]] = []
-    for file in files:
-        cell = read_predictions(file)
-        match = _K_FOLD_COLUMN.match(cell.metadata.split_column)
+    for stored in files:
+        metadata = stored.metadata
+        match = _K_FOLD_COLUMN.match(metadata.split_column)
         if match is None:
             raise ValueError(
-                f"{file.name}: {cell.metadata.split_column} is not a k-fold split column"
+                f"{stored.path.name}: {metadata.split_column} is not a k-fold "
+                "split column"
             )
-        structure_id, predictions = cell.of_fold(PredictedFold.test)
-        molecules = np.searchsorted(groups.molecule_key, structure_id)
-        targets = molecule_targets[molecules]
-        predictions = np.asarray(predictions, dtype=float).reshape(len(targets))
+        test_fold = read_predictions(stored.path).test_labels(
+            benchmark, same_structures=same_structures
+        )
+        targets = test_fold.labels[:, 0]
+        predictions = test_fold.predictions[:, 0]
+        test_ids = test_fold.partition.test
         scores = _plain_scores(targets, predictions)
         for column, values in group_values.items():
             scores[f"concordance_within[{column}]"] = concordance_within(
-                targets, predictions, values[molecules]
+                targets, predictions, values[test_ids]
             )
             scores[f"r2_within[{column}]"] = r2_within(
-                targets, predictions, values[molecules]
+                targets, predictions, values[test_ids]
             )
         for metric, value in scores.items():
             rows.append(
                 {
-                    "descriptor": cell.metadata.descriptor_name,
-                    "conformer_strategy": cell.metadata.conformer_strategy,
-                    "learner": cell.metadata.learner_name,
+                    "descriptor": metadata.descriptor_name,
+                    "conformer_strategy": metadata.conformer_strategy,
+                    "learner": metadata.learner_name,
                     "split_family": match["family"],
                     "repeat": int(match["repeat"]),
                     "fold": int(match["fold"]),

@@ -18,16 +18,15 @@ molecule's row.
 
 from __future__ import annotations
 
-import hashlib
-import json
 import logging
 from pathlib import Path
 from typing import Annotated, Literal
 
 import numpy as np
 import pandas as pd
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import Field, model_validator
 
+from remedi_data.config_models import StrictModel, payload_identity, require_unique
 from remedi_data.dataset import Dataset
 from remedi_data.format import sha256_of_file, structures_identity
 from remedi_eval.descriptors.embeddings_file import (
@@ -41,10 +40,8 @@ from remedi_eval.descriptors.embeddings_file import (
 logger = logging.getLogger(__name__)
 
 
-class TableFileColumns(BaseModel):
+class TableFileColumns(StrictModel):
     """Numeric columns of a csv file with one row per key."""
-
-    model_config = ConfigDict(extra="forbid")
 
     kind: Literal["table_file"] = "table_file"
     file: Path
@@ -106,10 +103,8 @@ class TableFileColumns(BaseModel):
         return file_table.loc[keys, columns].astype(float).reset_index(drop=True)
 
 
-class DatasetColumns(BaseModel):
+class DatasetColumns(StrictModel):
     """Columns of the dataset's own table."""
-
-    model_config = ConfigDict(extra="forbid")
 
     kind: Literal["dataset_columns"] = "dataset_columns"
     numeric: list[str] = Field(default_factory=list)
@@ -156,10 +151,8 @@ class DatasetColumns(BaseModel):
         return pd.concat(parts, axis=1)
 
 
-class StoredEmbeddings(BaseModel):
+class StoredEmbeddings(StrictModel):
     """An embeddings pair that exists for the dataset, taken as it is."""
-
-    model_config = ConfigDict(extra="forbid")
 
     kind: Literal["stored_embeddings"] = "stored_embeddings"
     #: The pair is ``<embeddings_root>/<dataset_id>/<descriptor_name>``.
@@ -213,10 +206,8 @@ DescriptorPart = Annotated[
 ]
 
 
-class TableDescriptor(BaseModel):
+class TableDescriptor(StrictModel):
     """One descriptor: its name and the parts it concatenates."""
-
-    model_config = ConfigDict(extra="forbid")
 
     name: str = Field(min_length=1)
     parts: list[DescriptorPart] = Field(min_length=1)
@@ -228,13 +219,11 @@ class TableDescriptor(BaseModel):
             "key_column": key_column,
             "parts": [part.identity(dataset) for part in self.parts],
         }
-        return hashlib.sha256(json.dumps(key, sort_keys=True).encode()).hexdigest()
+        return payload_identity(key)
 
 
-class TableDescriptorsConfig(BaseModel):
+class TableDescriptorsConfig(StrictModel):
     """One run: which descriptors are written for which datasets."""
-
-    model_config = ConfigDict(extra="forbid")
 
     #: Dataset directories; each gets ``<embeddings_root>/<dataset_id>/<name>``.
     datasets: list[DatasetEmbeddingsTarget] = Field(min_length=1)
@@ -244,16 +233,14 @@ class TableDescriptorsConfig(BaseModel):
 
     @model_validator(mode="after")
     def check_unique_names(self) -> TableDescriptorsConfig:
-        names = [descriptor.name for descriptor in self.descriptors]
-        if len(set(names)) != len(names):
-            raise ValueError(f"descriptor names repeat in {names}")
+        require_unique(
+            "descriptor names", [descriptor.name for descriptor in self.descriptors]
+        )
         return self
 
 
-class DatasetEmbeddingsTarget(BaseModel):
+class DatasetEmbeddingsTarget(StrictModel):
     """A dataset and the embeddings root its descriptors are written under."""
-
-    model_config = ConfigDict(extra="forbid")
 
     dataset: Path
     embeddings_root: Path

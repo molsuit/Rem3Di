@@ -33,7 +33,6 @@ bitbirch:
     sample_size: null
     sampling: uniform
     projection:
-      kind: umap
       n_neighbors: 30
       min_dist: 0.1
       metric: jaccard

@@ -13,7 +13,9 @@ from fractions import Fraction
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import Field, model_validator
+
+from remedi_data.config_models import StrictModel, require_unique
 
 #: Selection and cluster names become file names.
 NAME_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9_.-]*$"
@@ -23,10 +25,8 @@ class SelectionError(ValueError):
     """A selection cannot be made or read as configured."""
 
 
-class _SizedDraw(BaseModel):
+class _SizedDraw(StrictModel):
     """A draw of ``count`` molecules or a ``fraction`` of them; exactly one is set."""
-
-    model_config = ConfigDict(extra="forbid")
 
     count: int | None = Field(default=None, gt=0)
     fraction: float | None = Field(default=None, gt=0.0, le=1.0)
@@ -90,7 +90,7 @@ class HierarchicalClusters(_SizedDraw):
     cluster_weighting: ClusterWeighting = "square_root"
 
 
-class ConformersPerMolecule(BaseModel):
+class ConformersPerMolecule(StrictModel):
     """Keep the best conformers of each group, ranked by a table column.
 
     ``group_by`` names what a "molecule" is: for GEOM-Drugs it is
@@ -98,8 +98,6 @@ class ConformersPerMolecule(BaseModel):
     different stereo and so different ``stereoisomer_id``s. Rows with a ``null``
     rank are dropped. Ties are broken by ``structure_id``.
     """
-
-    model_config = ConfigDict(extra="forbid")
 
     kind: Literal["conformers_per_molecule"] = "conformers_per_molecule"
     rank_by: str
@@ -121,7 +119,7 @@ class ConformersPerMolecule(BaseModel):
 OverlapKey = Literal["nonisomeric_smiles", "murcko_scaffold"]
 
 
-class ExcludeOverlap(BaseModel):
+class ExcludeOverlap(StrictModel):
     """Drop molecules that also appear in other datasets (the benchmark pool).
 
     Each path in ``datasets`` is a dataset directory or a directory whose direct
@@ -131,21 +129,17 @@ class ExcludeOverlap(BaseModel):
     on its ``nonisomeric_smiles`` instead.
     """
 
-    model_config = ConfigDict(extra="forbid")
-
     kind: Literal["exclude_overlap"] = "exclude_overlap"
     datasets: list[Path] = Field(min_length=1)
     match_on: OverlapKey = "nonisomeric_smiles"
 
 
-class Filter(BaseModel):
+class Filter(StrictModel):
     """Keep the rows where a SQL expression over table columns holds.
 
     Besides the table's own columns the expression can use ``atom_count``.
     Example: ``atom_count <= 50 AND total_charge = 0``.
     """
-
-    model_config = ConfigDict(extra="forbid")
 
     kind: Literal["filter"] = "filter"
     expression: str = Field(min_length=1)
@@ -161,20 +155,16 @@ SelectionStep = Annotated[
 ]
 
 
-class SelectionConfig(BaseModel):
+class SelectionConfig(StrictModel):
     """One named selection of one dataset."""
-
-    model_config = ConfigDict(extra="forbid")
 
     name: str = Field(pattern=NAME_PATTERN)
     description: str = ""
     steps: list[SelectionStep] = Field(min_length=1)
 
 
-class StepCounts(BaseModel):
+class StepCounts(StrictModel):
     """Rows and molecules before and after one step."""
-
-    model_config = ConfigDict(extra="forbid")
 
     kind: str
     structures_in: int
@@ -183,19 +173,15 @@ class StepCounts(BaseModel):
     molecules_out: int
 
 
-class SelectionInput(BaseModel):
+class SelectionInput(StrictModel):
     """A file a step read besides the dataset, with the hash it had."""
-
-    model_config = ConfigDict(extra="forbid")
 
     path: Path
     content_sha256: str
 
 
-class SelectionRecord(BaseModel):
+class SelectionRecord(StrictModel):
     """``selections/<name>.yaml``: how a selection was made and what it saw."""
-
-    model_config = ConfigDict(extra="forbid")
 
     name: str
     dataset_id: str
@@ -213,27 +199,22 @@ class SelectionRecord(BaseModel):
     elapsed_seconds: float
 
 
-class CorpusSelections(BaseModel):
+class CorpusSelections(StrictModel):
     """Every selection to make of one dataset."""
-
-    model_config = ConfigDict(extra="forbid")
 
     dataset: Path
     selections: list[SelectionConfig] = Field(min_length=1)
 
     @model_validator(mode="after")
     def _unique_names(self) -> CorpusSelections:
-        names = [selection.name for selection in self.selections]
-        duplicates = sorted({name for name in names if names.count(name) > 1})
-        if duplicates:
-            raise ValueError(f"selection names repeat: {duplicates}")
+        require_unique(
+            "selection names", [selection.name for selection in self.selections]
+        )
         return self
 
 
-class SelectionBatchConfig(BaseModel):
+class SelectionBatchConfig(StrictModel):
     """The yaml of ``scripts/dataset_creation/select_structures.py``."""
-
-    model_config = ConfigDict(extra="forbid")
 
     corpora: list[CorpusSelections] = Field(min_length=1)
     #: Processes for the Murcko scaffolds of ``exclude_overlap``.

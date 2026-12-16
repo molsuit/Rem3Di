@@ -14,9 +14,10 @@ import numpy as np
 import pandas as pd
 import pydantic
 import pytest
-import yaml
 
 from remedi_data.format import EvalMetric, LabelColumn, TaskType
+from remedi_data.runs.task_runner import STATUS_FILENAME, RunReport
+from remedi_data.yaml_io import read_model
 from remedi_eval.benchmark.learners import Learner, LinearLearner
 from remedi_eval.descriptors import DescriptorConfig, EcfpConfig
 from remedi_eval.framework import (
@@ -24,6 +25,7 @@ from remedi_eval.framework import (
     EvalManifest,
     run_manifest,
 )
+from remedi_eval.protocol import cell_seed
 from testing import (
     ACHIRAL_TEN_SMILES,
     TEN_ROW_SPLIT,
@@ -99,9 +101,10 @@ def run_panel(
         return pd.DataFrame()
 
 
-def failures_text(tmp_path: Path) -> str:
-    failures = tmp_path / "eval_out" / "benchmark" / "failures.yaml"
-    return failures.read_text() if failures.exists() else ""
+def recorded_failures(tmp_path: Path) -> list[dict[str, object]]:
+    """The failures the panel recorded in the run's ``status.yaml``."""
+    status = read_model(tmp_path / "eval_out" / STATUS_FILENAME, RunReport)
+    return [failure for task in status.statuses for failure in task.failures]
 
 
 def _with_nan_holes(targets: np.ndarray) -> np.ndarray:
@@ -137,9 +140,9 @@ def test_panel_cross_product_and_cell_identity(tmp_path: Path) -> None:
     assert set(rows["learner_name"]) == {"ridge_weak", "ridge_strong"}
     identity = ["dataset_id", "learner_kind", "split_column", "seed"]
     counts = ["n_train", "n_val", "n_test"]
-    # The spec's own default_split, and the manifest's seed.
+    # The spec's own default_split, with the manifest's seed as the offset.
     assert rows[identity].drop_duplicates().values.tolist() == [
-        ["toy_reg", "linear", "split", 7]
+        ["toy_reg", "linear", "split", cell_seed(7, "split")]
     ]
     assert rows[counts].drop_duplicates().values.tolist() == [[6, 2, 2]]
 
@@ -180,7 +183,7 @@ def test_panel_scores_one_row_per_target(
     assert target_columns == expected_target_columns
     assert set(rows["metric_name"]) == {metric.value}
     assert np.isfinite(rows["metric_value"]).all()
-    assert failures_text(tmp_path) == ""
+    assert recorded_failures(tmp_path) == []
 
 
 def test_a_missing_label_in_the_test_fold_is_left_out_of_its_score(
@@ -201,7 +204,7 @@ def test_a_missing_label_in_the_test_fold_is_left_out_of_its_score(
 
     assert sorted(rows["target_col"]) == ["y0", "y1"]
     assert np.isfinite(rows["metric_value"]).all()
-    assert failures_text(tmp_path) == ""
+    assert recorded_failures(tmp_path) == []
 
 
 # ------------------------------------------------------------- split columns
@@ -209,7 +212,7 @@ def test_a_missing_label_in_the_test_fold_is_left_out_of_its_score(
 
 def test_split_column_selection(tmp_path: Path) -> None:
     """Every split column comes from the table, and
-    an unknown column fails that benchmark into ``failures.yaml``."""
+    an unknown column fails that benchmark into ``status.yaml``."""
     build_dataset(
         tmp_path,
         splits={"split": list(TEN_ROW_SPLIT), "split__seed1": ALTERNATIVE_SPLIT},
@@ -220,20 +223,20 @@ def test_split_column_selection(tmp_path: Path) -> None:
     assert row["split_column"] == "split__seed1"
 
     assert run_panel(tmp_path, split_columns=["split__nope"]).empty
-    assert "split__nope" in failures_text(tmp_path)
+    assert "split__nope" in str(recorded_failures(tmp_path))
 
 
 def test_every_split_column_is_a_cell_with_its_own_seed(tmp_path: Path) -> None:
-    """Several split columns: one row per split, the i-th fitted with seed
-    ``manifest seed + i``."""
+    """Several split columns: one row per split, each fitted with the manifest
+    seed plus the column's own seed."""
     build_dataset(
         tmp_path,
-        splits={"split": list(TEN_ROW_SPLIT), "split__seed1": ALTERNATIVE_SPLIT},
+        splits={"split": list(TEN_ROW_SPLIT), "split__seed3": ALTERNATIVE_SPLIT},
     )
-    rows = run_panel(tmp_path, split_columns=["split", "split__seed1"], seed=7)
+    rows = run_panel(tmp_path, split_columns=["split", "split__seed3"], seed=7)
     assert rows[["split_column", "seed"]].values.tolist() == [
-        ["split", 7],
-        ["split__seed1", 8],
+        ["split", cell_seed(7, "split")],
+        ["split__seed3", 10],
     ]
     assert rows[["n_train", "n_val", "n_test"]].values.tolist() == [
         [6, 2, 2],
@@ -241,8 +244,24 @@ def test_every_split_column_is_a_cell_with_its_own_seed(tmp_path: Path) -> None:
     ]
 
 
+def test_a_split_column_keeps_its_seed_whatever_the_list_around_it(
+    tmp_path: Path,
+) -> None:
+    """Re-running one split column on its own, or reordering the list, fits
+    the same model as the full run."""
+    build_dataset(
+        tmp_path,
+        splits={"split": list(TEN_ROW_SPLIT), "split__seed3": ALTERNATIVE_SPLIT},
+    )
+    both = run_panel(tmp_path, split_columns=["split", "split__seed3"])
+    alone = run_panel(tmp_path, split_columns=["split__seed3"])
+
+    columns = ["split_column", "seed", "metric_value"]
+    assert alone[columns].values.tolist() == both[columns].values.tolist()[1:]
+
+
 def test_split_columns_must_not_repeat() -> None:
-    with pytest.raises(ValueError, match="repeat"):
+    with pytest.raises(ValueError, match="occur more than once"):
         BenchmarkPanelConfig(
             eval_root=Path("datasets"),
             learners=[LinearLearner()],
@@ -254,7 +273,7 @@ def test_split_columns_must_not_repeat() -> None:
 
 
 def test_panel_keeps_going_when_one_benchmark_fails(tmp_path: Path) -> None:
-    """A mixed-task-type benchmark is recorded in failures.yaml and skipped."""
+    """A mixed-task-type benchmark is recorded in status.yaml and skipped."""
     build_dataset(tmp_path, "toy_ok")
     build_dataset(
         tmp_path,
@@ -269,7 +288,7 @@ def test_panel_keeps_going_when_one_benchmark_fails(tmp_path: Path) -> None:
     rows = run_panel(tmp_path)
 
     assert set(rows["dataset_id"]) == {"toy_ok"}
-    assert "toy_mixed" in failures_text(tmp_path)
+    assert "toy_mixed" in str(recorded_failures(tmp_path))
 
 
 def test_discovery_scores_only_benchmarks(tmp_path: Path) -> None:
@@ -284,7 +303,7 @@ def test_discovery_scores_only_benchmarks(tmp_path: Path) -> None:
     rows = run_panel(tmp_path)
 
     assert set(rows["dataset_id"]) == {"toy_reg"}
-    assert failures_text(tmp_path) == ""
+    assert recorded_failures(tmp_path) == []
 
 
 # ------------------------------------------------------------ learner names
@@ -296,6 +315,120 @@ def test_learner_names_must_be_unique_across_the_panel(tmp_path: Path) -> None:
             eval_root=tmp_path,
             learners=[LinearLearner(), LinearLearner(ridge_alpha=2.0)],
         )
+
+
+# ------------------------------------------------------- a strict panel config
+
+
+def _panel_yaml(tmp_path: Path, **update: object) -> dict[str, object]:
+    return {
+        "kind": "benchmark_panel",
+        "eval_root": str(tmp_path),
+        "learners": [{"kind": "linear"}],
+        **update,
+    }
+
+
+def test_an_unknown_panel_key_is_refused(tmp_path: Path) -> None:
+    """A mistyped ``dataset_id:`` used to be ignored: the panel then scored
+    every dataset under ``eval_root``."""
+    with pytest.raises(pydantic.ValidationError, match="dataset_id"):
+        BenchmarkPanelConfig.model_validate(
+            _panel_yaml(tmp_path, dataset_id=["toy_reg"])
+        )
+    with pytest.raises(pydantic.ValidationError, match="split_column"):
+        EvalManifest.model_validate(
+            {
+                "model": {"kind": "ecfp", "name": "ecfp_128"},
+                "output_root": str(tmp_path / "out"),
+                "tasks": [_panel_yaml(tmp_path, split_column="split__seed1")],
+            }
+        )
+
+
+@pytest.mark.parametrize(
+    ("update", "message"),
+    [
+        ({"dataset_ids": ["toy_reg", "toy_reg"]}, "dataset_ids .'toy_reg'. occur"),
+        ({"dataset_ids": []}, "dataset_ids"),
+        ({"split_columns": ["split", "split"]}, "split_columns .'split'. occur"),
+        (
+            {"baseline_descriptors": [{"kind": "ecfp"}, {"kind": "ecfp"}]},
+            "baseline descriptor names .'ecfp'. occur",
+        ),
+        ({"dataset_ids": ["sub/toy_reg"]}, "dataset_ids .'sub/toy_reg'. cannot"),
+        ({"split_columns": ["../split"]}, "split_columns .'../split'. cannot"),
+        (
+            {"learners": [{"kind": "linear", "name": "ridge/weak"}]},
+            "learner names .'ridge/weak'. cannot",
+        ),
+        (
+            {"conformer_strategies": [{"kind": "single", "name": "a/b"}]},
+            "conformer strategy names .'a/b'. cannot",
+        ),
+        (
+            {"baseline_descriptors": [{"kind": "ecfp", "name": "ecfp/64"}]},
+            "baseline descriptor names .'ecfp/64'. cannot",
+        ),
+    ],
+)
+def test_names_that_become_file_names_are_checked(
+    tmp_path: Path, update: dict[str, object], message: str
+) -> None:
+    with pytest.raises(pydantic.ValidationError, match=message):
+        BenchmarkPanelConfig.model_validate(_panel_yaml(tmp_path, **update))
+
+
+@pytest.mark.parametrize(
+    ("model_name", "message"),
+    [
+        ("ecfp_128", "descriptor names .the model and the baseline descriptors. "),
+        ("run/ecfp", "descriptor names .'run/ecfp'. cannot"),
+    ],
+)
+def test_the_model_name_is_checked_with_the_baseline_names(
+    tmp_path: Path, model_name: str, message: str
+) -> None:
+    """The model's predictions files sit beside the baselines' ones."""
+    with pytest.raises(pydantic.ValidationError, match=message):
+        EvalManifest(
+            model=EcfpConfig(name=model_name, fingerprint_size=128),
+            output_root=tmp_path / "out",
+            tasks=[
+                BenchmarkPanelConfig(
+                    eval_root=tmp_path,
+                    learners=[LinearLearner()],
+                    baseline_descriptors=[EcfpConfig(name="ecfp_128")],
+                )
+            ],
+        )
+
+
+# ------------------------------------------------------------- the tables
+
+
+def test_the_tables_are_written_once_per_benchmark_not_per_cell(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Rewriting ``results.csv`` after every cell is quadratic in the cells."""
+    from remedi_data.runs.results import TableResult
+
+    build_dataset(tmp_path, "toy_a")
+    build_dataset(tmp_path, "toy_b")
+    original = TableResult.serialize_to
+    written: list[tuple[str, int]] = []
+
+    def recording(self: TableResult, directory: Path) -> dict[str, object]:
+        written.append((str(self.file_name), len(self.frame)))
+        return original(self, directory)
+
+    monkeypatch.setattr(TableResult, "serialize_to", recording)
+    rows = run_panel(
+        tmp_path, learners=[LinearLearner(name="first"), LinearLearner(name="second")]
+    )
+
+    assert len(rows) == 4
+    assert [rows for name, rows in written if name.endswith("results.csv")] == [2, 4]
 
 
 # ----------------------------------------------------- failures, incrementally
@@ -323,7 +456,9 @@ def test_failures_are_written_before_the_panel_finishes(
     with pytest.raises(SystemExit):
         run_panel(tmp_path)
 
-    assert "toy_a cell broke" in failures_text(tmp_path)
+    assert "toy_a cell broke" in str(recorded_failures(tmp_path))
+    (panel,) = read_model(tmp_path / "eval_out" / STATUS_FILENAME, RunReport).statuses
+    assert panel.state == "running"
 
 
 def test_a_failing_cell_does_not_lose_the_other_cells_of_its_dataset(
@@ -351,11 +486,21 @@ def test_a_failing_cell_does_not_lose_the_other_cells_of_its_dataset(
     )
 
     assert list(rows["learner_name"]) == ["fine"]
-    failures = yaml.safe_load(failures_text(tmp_path))["failures"]
+    failures = recorded_failures(tmp_path)
     assert [
-        (failure["dataset_id"], failure["descriptor_name"], failure["learner_name"])
+        (
+            failure["dataset_id"],
+            failure["descriptor_name"],
+            failure["conformer_strategy"],
+            failure["learner_name"],
+            failure["split_column"],
+            failure["seed"],
+        )
         for failure in failures
-    ] == [("toy_reg", "ecfp_128", "broken")]
+    ] == [("toy_reg", "ecfp_128", "single", "broken", "split", cell_seed(0, "split"))]
+    status = read_model(tmp_path / "eval_out" / STATUS_FILENAME, RunReport)
+    assert (status.n_failed_tasks, status.n_recorded_failures) == (0, 1)
+    assert not status.succeeded
 
 
 # --------------------------------------------------------------- the protocol
@@ -400,4 +545,4 @@ def test_without_keep_going_the_first_failure_is_recorded_and_raised(
 
     with pytest.raises(ValueError, match="split__nope"):
         run_manifest(manifest)
-    assert "split__nope" in failures_text(tmp_path)
+    assert "split__nope" in str(recorded_failures(tmp_path))

@@ -105,7 +105,7 @@ DECLARED_TWICE = "declared more than once"
     [
         pytest.param(
             {"labels": [{"name": "y", "task_type": "regression"}] * 2},
-            "duplicate label names",
+            r"label names \[.y.\] occur more than once",
             id="duplicate-labels",
         ),
         pytest.param(

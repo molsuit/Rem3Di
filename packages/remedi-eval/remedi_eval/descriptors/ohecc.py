@@ -20,8 +20,8 @@ import hashlib
 from pathlib import Path
 
 import numpy as np
-from pydantic import BaseModel, ConfigDict
 
+from remedi_data.config_models import StrictModel
 from remedi_data.dataset import Dataset
 from remedi_data.format import sha256_of_file, structures_identity
 from remedi_data.preparation.structures.sources.qm9or import (
@@ -37,10 +37,8 @@ from remedi_eval.descriptors.embeddings_file import (
 )
 
 
-class OheccDescriptorConfig(BaseModel):
+class OheccDescriptorConfig(StrictModel):
     """Where the QM9-OR dataset and raw file are and where the pair is written."""
-
-    model_config = ConfigDict(extra="forbid")
 
     dataset: Path
     #: The directory that holds the pinned ``qm9-or.npy``.

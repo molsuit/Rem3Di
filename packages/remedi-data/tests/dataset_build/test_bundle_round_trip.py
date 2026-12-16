@@ -103,7 +103,7 @@ def round_trip(tmp_path_factory: pytest.TempPathFactory) -> tuple[pd.DataFrame, 
             n_workers=1,
         )
     )
-    assert report.n_failed == 0
+    assert report.succeeded
     bundle_table = read_bundle(root / "bundles" / DATASET_ID).table
     return bundle_table, root / "datasets" / DATASET_ID
 

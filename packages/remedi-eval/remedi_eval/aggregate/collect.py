@@ -1,11 +1,11 @@
 """Find every arm's predictions files across panel runs.
 
-Each panel run keeps ``predictions/index.csv`` (one row per cell). An arm is a
-(descriptor, conformer strategy, learner) triple; for every dataset it has one predictions file per
-split column. One arm may be spread over several runs as long as every dataset
-comes from one of them (fine-tuning and the graph baselines write one run per
-dataset); an arm with one dataset in two runs is ambiguous and must be pinned to
-one run in the config.
+Every predictions file of a run (:func:`find_predictions`) is one cell. An arm
+is a (descriptor, conformer strategy, learner) triple; for every dataset it has
+one predictions file per split column. An arm may be spread over several runs
+(an array job writes one run root per task, fine-tuning one per dataset); only
+two files for one split column of one dataset are ambiguous, and such an arm
+must be pinned to one run in the config. A run root may be a glob pattern.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from pathlib import Path
 import pandas as pd
 
 from remedi_eval.aggregate.config import ArmConfig, ComparisonConfig
-from remedi_eval.predictions import INDEX_FILE_NAME, PREDICTIONS_DIRECTORY
+from remedi_eval.predictions import find_predictions
 
 
 @dataclass(frozen=True)
@@ -30,10 +30,10 @@ class Arm:
 
 @dataclass(frozen=True)
 class ArmPredictions:
-    """One arm's predictions files on one dataset, by split column."""
+    """One arm's predictions files on one dataset, by split column; the files
+    may come from different runs."""
 
     arm: Arm
-    run_root: Path
     files: dict[str, Path]
 
 
@@ -45,27 +45,28 @@ class CollectedPredictions:
     by_dataset: dict[str, list[ArmPredictions]]
 
 
-def read_index(run_root: Path) -> pd.DataFrame:
-    """One run's predictions index with absolute file paths and its run root.
+def _cells_of(run_root: Path) -> pd.DataFrame:
+    """One row per predictions file of a run: its cell, its run root and its path.
 
     Raises:
-        FileNotFoundError: if the run has no predictions index (a run made
-            before predictions were written, or not a panel run).
+        FileNotFoundError: if the run holds no predictions file.
+        PredictionsError: if a file's metadata does not validate.
     """
     run_root = Path(run_root).resolve()
-    index_path = run_root / PREDICTIONS_DIRECTORY / INDEX_FILE_NAME
-    if not index_path.exists():
-        raise FileNotFoundError(
-            f"{run_root} has no {PREDICTIONS_DIRECTORY / INDEX_FILE_NAME}; re-run its "
-            "benchmark panel with a version that writes predictions"
-        )
-    index = pd.read_csv(index_path)
-    if "conformer_strategy" not in index.columns:
-        # A run made before conformer strategies existed.
-        index["conformer_strategy"] = "single"
-    index["run_root"] = run_root
-    index["path"] = [run_root / name for name in index["file_name"]]
-    return index
+    return pd.DataFrame(
+        [
+            {
+                "dataset_id": stored.metadata.dataset_id,
+                "descriptor_name": stored.metadata.descriptor_name,
+                "conformer_strategy": stored.metadata.conformer_strategy,
+                "learner_name": stored.metadata.learner_name,
+                "split_column": stored.metadata.split_column,
+                "run_root": run_root,
+                "path": stored.path,
+            }
+            for stored in find_predictions(run_root)
+        ]
+    )
 
 
 def _rows_of(index: pd.DataFrame, arm: ArmConfig) -> pd.DataFrame:
@@ -80,14 +81,28 @@ def _rows_of(index: pd.DataFrame, arm: ArmConfig) -> pd.DataFrame:
         raise ValueError(
             f"arm {arm.display_label} has no predictions in the comparison's runs"
         )
-    for dataset_id, dataset_rows in rows.groupby("dataset_id", sort=True):
-        runs = sorted({str(run) for run in dataset_rows["run_root"]})
-        if len(runs) > 1:
-            raise ValueError(
-                f"arm {arm.display_label} has predictions for {dataset_id} in several "
-                f"runs ({runs}); list it under arms with the run_root to use"
-            )
     return rows
+
+
+def _check_one_file_per_split_column(
+    arm_label: str, dataset_id: str, dataset_rows: pd.DataFrame
+) -> None:
+    """Raise if the arm has two files for one split column of the dataset.
+
+    Raises:
+        ValueError: naming the split columns and the runs the files are in.
+    """
+    duplicated = dataset_rows[dataset_rows["split_column"].duplicated(keep=False)]
+    if duplicated.empty:
+        return
+    collisions = "; ".join(
+        f"{split_column} in {sorted({str(run) for run in rows['run_root']})}"
+        for split_column, rows in duplicated.groupby("split_column", sort=True)
+    )
+    raise ValueError(
+        f"arm {arm_label} has two predictions files for one split column of "
+        f"{dataset_id} ({collisions}); list it under arms with the run_root to use"
+    )
 
 
 def expand_run_roots(run_roots: list[Path]) -> list[Path]:
@@ -95,6 +110,7 @@ def expand_run_roots(run_roots: list[Path]) -> list[Path]:
 
     Raises:
         FileNotFoundError: if a pattern matches no directory.
+        ValueError: if a run root is listed more than once.
     """
     expanded: list[Path] = []
     for run_root in run_roots:
@@ -118,13 +134,14 @@ def collect_predictions(config: ComparisonConfig) -> CollectedPredictions:
     """Every selected arm's files per dataset.
 
     Raises:
-        FileNotFoundError: if a run has no predictions index, or a run root
+        FileNotFoundError: if a run holds no predictions file, or a run root
             pattern matches nothing.
-        ValueError: if an arm is not found, has one dataset in several runs, or
-            has two files for one split column of a dataset.
+        PredictionsError: if a predictions file's metadata does not validate.
+        ValueError: if an arm is not found, has two files for one split column
+            of a dataset, or a run root is listed twice.
     """
     index = pd.concat(
-        [read_index(run_root) for run_root in expand_run_roots(config.run_roots)],
+        [_cells_of(run_root) for run_root in expand_run_roots(config.run_roots)],
         ignore_index=True,
     )
     if config.dataset_ids is not None:
@@ -158,16 +175,11 @@ def collect_predictions(config: ComparisonConfig) -> CollectedPredictions:
         arms.append(arm)
         rows = _rows_of(index, arm_config)
         for dataset_id, dataset_rows in rows.groupby("dataset_id", sort=True):
+            _check_one_file_per_split_column(arm.label, str(dataset_id), dataset_rows)
             split_columns = dataset_rows["split_column"].tolist()
-            if len(set(split_columns)) != len(split_columns):
-                raise ValueError(
-                    f"arm {arm.label} has two predictions files for one split column "
-                    f"of {dataset_id}"
-                )
             by_dataset.setdefault(str(dataset_id), []).append(
                 ArmPredictions(
                     arm=arm,
-                    run_root=Path(dataset_rows["run_root"].iloc[0]),
                     files=dict(
                         zip(split_columns, dataset_rows["path"].tolist(), strict=True)
                     ),

@@ -1,6 +1,6 @@
 # Paired bootstrap comparison of the drug_like_small panels (issue 32): every
 # (descriptor, learner) arm against every other on the 37 benchmarks. The runs
-# must have been made with predictions (predictions/index.csv); re-run their
+# must have been made with predictions (predictions/*.npz); re-run their
 # panels first if they predate it. Run from the repository root:
 #
 #   uv run --no-sync python scripts/evaluation/compare_arms.py \

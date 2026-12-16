@@ -10,7 +10,9 @@ from __future__ import annotations
 from enum import StrEnum
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import Field, model_validator
+
+from remedi_data.config_models import StrictModel, require_unique
 
 
 class ResamplingUnit(StrEnum):
@@ -26,10 +28,8 @@ class ResamplingUnit(StrEnum):
     scaffold = "scaffold"
 
 
-class BootstrapConfig(BaseModel):
+class BootstrapConfig(StrictModel):
     """How replicates of a test fold are drawn and summarised."""
-
-    model_config = ConfigDict(extra="forbid")
 
     n_resamples: int = Field(2000, ge=100)
     random_seed: int = 0
@@ -49,11 +49,14 @@ class BootstrapConfig(BaseModel):
         return self.resampling_units.get(dataset_id, self.default_resampling_unit)
 
 
-class ArmConfig(BaseModel):
-    """One arm to compare. ``run_root`` is needed only when the arm's
-    predictions for one dataset exist in more than one of the comparison's runs."""
+class ArmConfig(StrictModel):
+    """One arm to compare.
 
-    model_config = ConfigDict(extra="forbid")
+    An arm may be spread over several of the comparison's runs (an array job
+    writes one run root per task). ``run_root`` restricts the arm to one run;
+    it is needed only to resolve a genuine duplicate, two predictions files for
+    one split column of one dataset in different runs.
+    """
 
     descriptor_name: str
     learner_name: str
@@ -75,13 +78,12 @@ class ArmConfig(BaseModel):
         return " + ".join(parts)
 
 
-class ComparisonConfig(BaseModel):
+class ComparisonConfig(StrictModel):
     """Which runs, arms and datasets to compare, and where to write the result."""
 
-    model_config = ConfigDict(extra="forbid")
-
-    #: Output roots, each holding ``predictions/index.csv``. An entry may be a
-    #: glob pattern (``finetune_runs/lora_rank_8/*``: one run root per dataset).
+    #: Output roots, each holding predictions files (``predictions/*.npz``). An
+    #: entry may be a glob pattern (``finetune_runs/panel/*/*``: fine-tuning
+    #: writes one run root per dataset).
     run_roots: list[Path] = Field(min_length=1)
     #: Where the benchmark datasets live (one directory per ``dataset_id``).
     eval_root: Path
@@ -94,6 +96,12 @@ class ComparisonConfig(BaseModel):
     arms: list[ArmConfig] | None = None
     #: Restrict to these datasets; every dataset with predictions by default.
     dataset_ids: list[str] | None = None
+    #: Compare every arm on exactly these split columns: extra columns of an
+    #: arm are ignored, and an arm lacking one fails that dataset. By default
+    #: every arm of a dataset must have the same split columns, whichever they
+    #: are. Pinning makes a comparison independent of what else is on disk;
+    #: it never shrinks to the columns the arms happen to share.
+    split_columns: list[str] | None = Field(None, min_length=1)
     bootstrap: BootstrapConfig = Field(default_factory=BootstrapConfig)
     #: Benjamini-Hochberg level over the datasets of one arm pair.
     false_discovery_rate: float = Field(0.05, gt=0.0, lt=1.0)
@@ -103,10 +111,7 @@ class ComparisonConfig(BaseModel):
     keep_going: bool = True
 
     @model_validator(mode="after")
-    def _arm_labels_are_unique(self) -> ComparisonConfig:
-        if self.arms is not None:
-            labels = [arm.display_label for arm in self.arms]
-            repeated = sorted({label for label in labels if labels.count(label) > 1})
-            if repeated:
-                raise ValueError(f"arm labels {repeated} repeat; give each a label")
+    def _arm_labels_and_split_columns_are_unique(self) -> ComparisonConfig:
+        require_unique("arm labels", [arm.display_label for arm in self.arms or []])
+        require_unique("split_columns", self.split_columns or [])
         return self

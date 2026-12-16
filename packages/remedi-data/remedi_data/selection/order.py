@@ -24,8 +24,9 @@ from pathlib import Path
 
 import numpy as np
 import polars as pl
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import Field
 
+from remedi_data.config_models import StrictModel
 from remedi_data.selection.config import ClusterWeighting, SelectionError
 from remedi_data.yaml_io import read_model, write_model
 
@@ -37,10 +38,8 @@ _FINE_CLUSTER_STREAM = 1
 _COARSE_CLUSTER_STREAM = 2
 
 
-class ClusterRecord(BaseModel):
+class ClusterRecord(StrictModel):
     """``clusters/<name>.yaml``: how a two-level clustering was made."""
-
-    model_config = ConfigDict(extra="forbid")
 
     name: str
     dataset_id: str

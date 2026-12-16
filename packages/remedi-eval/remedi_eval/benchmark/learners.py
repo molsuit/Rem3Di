@@ -47,12 +47,13 @@ from typing import Annotated, ClassVar, Literal
 import numpy as np
 import torch
 from lightgbm import LGBMClassifier, LGBMRegressor, early_stopping, log_evaluation
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict, Field
 from scipy.special import expit
 from sklearn.linear_model import LogisticRegression, Ridge
 from sklearn.preprocessing import StandardScaler
 from torch import nn
 
+from remedi_data.config_models import StrictModel
 from remedi_eval.benchmark.losses import FocalLoss
 
 
@@ -244,7 +245,7 @@ def _align_proba(
     return out
 
 
-class LearnerBase(BaseModel):
+class LearnerBase(StrictModel):
     """One model family, four task-type methods.
 
     The public ``fit_predict_*`` methods drop molecules without a label,
@@ -256,7 +257,7 @@ class LearnerBase(BaseModel):
     validates that the names are unique.
     """
 
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(frozen=True)
 
     #: The objectives this learner can fit when molecules have several rows.
     #: Every learner fits folds with one row per molecule.
@@ -748,7 +749,7 @@ class MlpLearner(LearnerBase):
 
     kind: Literal["mlp"] = "mlp"
     name: str = "mlp"
-    hidden_dims: list[int] = [256, 128]
+    hidden_dims: list[int] = Field(default_factory=lambda: [256, 128])
     dropout: float = 0.2
     lr: float = 1e-3
     weight_decay: float = 1e-4

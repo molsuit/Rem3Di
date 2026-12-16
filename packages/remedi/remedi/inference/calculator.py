@@ -24,7 +24,7 @@ from typing import Literal, Self
 import numpy as np
 import torch
 from ase import Atoms
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import ConfigDict, Field, model_validator
 from torch.utils.data import DataLoader
 from torch.utils.data import Dataset as TorchDataset
 
@@ -41,6 +41,7 @@ from remedi.training.data.training_dataset import (
     atoms_getitem,
 )
 from remedi.training.data.util import worker_init_fn
+from remedi_data.config_models import StrictModel
 from remedi_data.dataset import Dataset
 
 logger = logging.getLogger(__name__)
@@ -52,11 +53,11 @@ Output = Literal["descriptor", "mace_mean"]
 _PREFETCHED_BATCHES_PER_WORKER = 4
 
 
-class InferenceSettings(BaseModel):
+class InferenceSettings(StrictModel):
     """How a calculator runs. Nothing here changes the descriptor beyond
     float32 rounding, so nothing here is part of a model's identity."""
 
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(frozen=True)
 
     device: Literal["cuda", "cpu"] = "cuda"
     #: The batch budget: structures of similar atom count are packed until

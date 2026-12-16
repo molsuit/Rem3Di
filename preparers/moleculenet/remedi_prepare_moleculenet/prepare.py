@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pandas as pd
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import ConfigDict, Field, model_validator
 from rdkit import rdBase
 
 from remedi_data.chemistry.splits import (
@@ -36,6 +36,7 @@ from remedi_data.chemistry.splits import (
     random_split_notice,
     scaffold_test_mask,
 )
+from remedi_data.config_models import StrictModel, require_unique
 from remedi_data.format import (
     DatasetSpec,
     EvalMetric,
@@ -51,7 +52,6 @@ from remedi_data.preparation.smiles import (
     PreparationError,
     PreparerSettings,
     SourceLabel,
-    check_unique,
     ensure_pinned_file,
     merge_source_rows,
     preparer_main,
@@ -85,10 +85,10 @@ class MoleculeNetPreparationError(PreparationError):
 # ------------------------------------------------------------- the catalog
 
 
-class MoleculeNetDataset(BaseModel):
+class MoleculeNetDataset(StrictModel):
     """One MoleculeNet bundle: which file, which columns."""
 
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(frozen=True)
 
     dataset_id: str = Field(min_length=1)
     #: A key of :attr:`MoleculeNetCatalog.source_files`.
@@ -113,8 +113,8 @@ class MoleculeNetDataset(BaseModel):
             raise ValueError(
                 f"{self.dataset_id}: {self.task_type.value} is not supported"
             )
-        check_unique([label.name for label in self.labels], "label names")
-        check_unique([label.column for label in self.labels], "label source columns")
+        require_unique("label names", [label.name for label in self.labels])
+        require_unique("label source columns", [label.column for label in self.labels])
         return self
 
     def metrics(self) -> list[EvalMetric]:
@@ -124,10 +124,10 @@ class MoleculeNetDataset(BaseModel):
         )
 
 
-class MoleculeNetCatalog(BaseModel):
+class MoleculeNetCatalog(StrictModel):
     """``datasets.yaml``: the pinned source files and every dataset, in run order."""
 
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(frozen=True)
 
     #: ``--download`` fetches ``<base_url><file name>``.
     base_url: str = Field(min_length=1)
@@ -137,8 +137,8 @@ class MoleculeNetCatalog(BaseModel):
 
     @model_validator(mode="after")
     def check_consistency(self) -> MoleculeNetCatalog:
-        check_unique(
-            [dataset.dataset_id for dataset in self.datasets], "dataset_id values"
+        require_unique(
+            "dataset_id values", [dataset.dataset_id for dataset in self.datasets]
         )
         unpinned = sorted(
             {dataset.source_file for dataset in self.datasets} - set(self.source_files)

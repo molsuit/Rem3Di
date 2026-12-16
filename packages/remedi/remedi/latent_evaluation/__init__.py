@@ -2,5 +2,5 @@
 
 :mod:`remedi.latent_evaluation.mace_invariant_stats` is MACE-specific, so it
 stays here; the model-agnostic descriptor analyses are
-:mod:`remedi_eval.framework.tasks.descriptor_analysis`.
+:mod:`remedi_eval.descriptor_analysis`.
 """

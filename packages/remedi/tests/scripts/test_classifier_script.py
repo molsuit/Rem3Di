@@ -26,8 +26,12 @@ from remedi.model.checkpoint import (
 )
 from remedi_data.format import EvalMetric, LabelColumn, TaskType
 from remedi_eval.benchmark.cells import score_predictions
-from remedi_eval.predictions import check_predictions, read_predictions
-from remedi_eval.protocol import load_benchmark
+from remedi_eval.predictions import (
+    check_predictions,
+    find_predictions,
+    read_predictions,
+)
+from remedi_eval.protocol import cell_seed, load_benchmark
 from testing import write_small_dataset
 
 # Each launch builds the MACE featurizer: tens of seconds on the CPU.
@@ -220,22 +224,24 @@ def test_the_script_trains_one_model_per_split_and_scores_like_the_panel(
     )
     assert results["target_col"].tolist() == ["long_chain"] * 2
     assert results["metric_name"].tolist() == ["accuracy"] * 2
-    assert results["seed"].to_dict() == {"split": 0, "split__other": 1}
+    assert results["seed"].to_dict() == {
+        "split": cell_seed(0, "split"),
+        "split__other": cell_seed(0, "split__other"),
+    }
     # Structure 7 has no label: it is in the validation fold of ``split`` and
     # in the training fold of ``split__other``.
     counts = results[["n_train", "n_val", "n_test"]]
     assert counts.loc["split"].tolist() == [6, 2, 3]
     assert counts.loc["split__other"].tolist() == [5, 3, 3]
 
-    index = pd.read_csv(run_directory / "predictions" / "index.csv")
-    assert index["learner_name"].tolist() == ["end_to_end"] * 2
-    assert index["descriptor_name"].tolist() == ["smoke"] * 2
-    assert index["learner_identity"].nunique() == 1
+    stored = find_predictions(run_directory)
+    assert [file.metadata.learner_name for file in stored] == ["end_to_end"] * 2
+    assert [file.metadata.descriptor_name for file in stored] == ["smoke"] * 2
+    assert len({file.metadata.learner_identity for file in stored}) == 1
     benchmark = load_benchmark(tmp_path / "benchmark")
-    for file_name, split_column in zip(
-        index["file_name"], index["split_column"], strict=True
-    ):
-        predictions = read_predictions(run_directory / file_name)
+    for file in stored:
+        split_column = file.metadata.split_column
+        predictions = read_predictions(file.path)
         # Every structure of the two folds is predicted, labelled or not.
         partition = check_predictions(predictions, benchmark)
         assert partition.split_column == split_column
@@ -270,11 +276,9 @@ def test_a_multiclass_label_is_trained_with_one_probability_per_class(
     assert results["target_col"].tolist() == ["long_chain"] * 2
     assert results["metric_name"].tolist() == ["balanced-accuracy"] * 2
     benchmark = load_benchmark(tmp_path / "benchmark")
-    index = pd.read_csv(run_directory / "predictions" / "index.csv")
-    for file_name, split_column in zip(
-        index["file_name"], index["split_column"], strict=True
-    ):
-        predictions = read_predictions(run_directory / file_name)
+    for file in find_predictions(run_directory):
+        split_column = file.metadata.split_column
+        predictions = read_predictions(file.path)
         check_predictions(predictions, benchmark)
         assert predictions.metadata.prediction_columns == CLASS_NAMES
         assert predictions.y_pred.shape == (6, 3)

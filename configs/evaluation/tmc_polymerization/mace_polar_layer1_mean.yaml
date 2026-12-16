@@ -8,8 +8,8 @@
 #       configs/evaluation/tmc_polymerization/mace_polar_layer1_mean.yaml
 #   uv run --no-sync python scripts/evaluation/score_within_groups.py \
 #       --run /dais/fs/scratch/wedigs/remedi/eval_runs/tmc_polymerization/mace_polar_layer1_mean \
-#       --dataset /dais/fs/scratch/wedigs/remedi/benchmark_data_ensembles/datasets/tmc_polymerization \
-#       --group-columns condition_group scheme_id
+#       --dataset /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/datasets/tmc_polymerization \
+#       --group-columns condition_group scheme_id --other-structures
 embedding:
   kind: mace_mean
   name: mace_polar_layer1_mean

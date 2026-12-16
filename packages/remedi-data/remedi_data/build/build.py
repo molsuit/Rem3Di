@@ -23,7 +23,7 @@ from typing import Literal
 import numpy as np
 import rdkit
 from ase import Atoms
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import Field
 from rdkit import Chem
 
 from remedi_data.build.expansion import ENANTIOMER_PARTNER_FAILED, expand_to_structures
@@ -38,6 +38,7 @@ from remedi_data.chemistry.conformers import (
 )
 from remedi_data.chemistry.elements import ElementSet
 from remedi_data.chemistry.geometry import GeometryLimits, frame_geometry_violations
+from remedi_data.config_models import StrictModel
 from remedi_data.dataset.structures import Structures
 from remedi_data.format import (
     Bundle,
@@ -87,10 +88,8 @@ DEFAULT_GEOMETRY_LIMITS = GeometryLimits(
 )
 
 
-class DatasetBuildConfig(BaseModel):
+class DatasetBuildConfig(StrictModel):
     """One build run: which bundles, where the datasets go, how to embed."""
-
-    model_config = ConfigDict(extra="forbid")
 
     #: Where the SMILES bundles are read.
     bundle_root: Path
@@ -123,10 +122,8 @@ class DatasetBuildConfig(BaseModel):
         return [path.relative_to(root).as_posix() for path in discover_bundles(root)]
 
 
-class BuildSummary(BaseModel):
+class BuildSummary(StrictModel):
     """What one dataset's build did: the task's artifact."""
-
-    model_config = ConfigDict(extra="forbid")
 
     dataset_id: str
     dataset_path: Path
@@ -250,10 +247,8 @@ def _already_built(
     )
 
 
-class BuildDatasetTask(BaseModel):
+class BuildDatasetTask(StrictModel):
     """Build one dataset from one SMILES bundle."""
-
-    model_config = ConfigDict(extra="forbid")
 
     kind: Literal["build_dataset"] = "build_dataset"
     dataset_id: str
@@ -369,10 +364,8 @@ class BuildDatasetTask(BaseModel):
         )
 
 
-class VerifyDatasetTask(BaseModel):
+class VerifyDatasetTask(StrictModel):
     """Re-check one dataset directory: table, structures and recorded hashes."""
-
-    model_config = ConfigDict(extra="forbid")
 
     kind: Literal["verify_dataset"] = "verify_dataset"
     dataset_path: Path

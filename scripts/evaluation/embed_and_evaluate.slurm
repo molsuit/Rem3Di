@@ -14,9 +14,10 @@
 #SBATCH --output=/dais/fs/scratch/wedigs/remedi/logs/%x_%j.out
 #
 # Embed every dataset a manifest needs with one Rem3Di checkpoint, then run the
-# manifest (benchmark panels, descriptor analyses) on one H200 or B200:
+# manifest (the benchmark panel) on one H200 or B200:
 #     sbatch --time=00:45:00 scripts/evaluation/embed_and_evaluate.slurm <config.yaml>
-# Pass a --time that fits the run (see configs/evaluation/descriptor_analysis/).
+# Pass a --time that fits the run. The descriptor-space analyses have their own job,
+# run_descriptor_analysis.slurm.
 set -euo pipefail
 
 if [ "$#" -ne 1 ]; then
@@ -26,7 +27,7 @@ fi
 
 module load gcc/15
 export CXX="$(which g++)"
-# The CPU half (UMAP, HDBSCAN, learners) uses every allocated core.
+# The CPU half (the learners) uses every allocated core.
 export OMP_NUM_THREADS="${SLURM_CPUS_PER_TASK}"
 export NUMBA_NUM_THREADS="${SLURM_CPUS_PER_TASK}"
 # The MACE foundation models are full pickles.

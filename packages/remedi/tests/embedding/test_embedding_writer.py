@@ -15,10 +15,12 @@ import pytest
 from pydantic import ValidationError
 
 from remedi.embedding import (
+    EmbedAndAnalyseConfig,
     EmbedAndEvaluateConfig,
     EmbeddingReport,
     MaceMeanConfig,
     RemediConfig,
+    embed_and_analyse,
     embed_and_evaluate,
     embed_datasets,
 )
@@ -183,7 +185,7 @@ def test_embed_and_evaluate_scores_the_written_embeddings(
     embedding_report, run_report = embed_and_evaluate(config)
 
     assert embedding_report.written == ["toy_a", "toy_b"]
-    assert run_report.n_failed == 0
+    assert run_report.succeeded
     results = pd.read_csv(tmp_path / "eval_out" / "benchmark" / "results.csv")
     assert set(results.dataset_id) == {"toy_a", "toy_b"}
     assert set(results.descriptor_name) == {"remedi_test"}
@@ -216,29 +218,57 @@ def test_the_pipeline_embeds_only_the_selected_datasets(tmp_path: Path) -> None:
     assert [path.name for path in config.dataset_dirs()] == ["toy_b"]
 
 
-def test_embed_and_evaluate_runs_descriptor_analyses_on_the_embeddings(
+def _analysis_config(
+    tmp_path: Path, model_directory: Path, corpus: Path, model_name: str
+) -> dict:
+    return {
+        "embedding": _pipeline_config(tmp_path, model_directory)["embedding"],
+        "analysis": {
+            "descriptor": {
+                "kind": "precomputed",
+                "name": model_name,
+                "embeddings_root": str(tmp_path / "emb"),
+            },
+            "dataset_path": str(corpus),
+            "output_root": str(tmp_path / "analysis_out"),
+            "analyses": [{"kind": "capacity_diagnostic"}],
+        },
+    }
+
+
+def test_embed_and_analyse_runs_descriptor_analyses_on_the_embeddings(
     tmp_path: Path, stub_encoder: list[str]
 ) -> None:
-    """A ``descriptor_analysis`` task gets its dataset embedded and analysed in one run."""
+    """The analysed dataset gets embedded and analysed in one run."""
     (corpus,) = _datasets(tmp_path, ["corpus"])
-    raw = _pipeline_config(tmp_path, _model(tmp_path))
-    raw["manifest"]["tasks"] = [
-        {
-            "kind": "descriptor_analysis",
-            "dataset_path": str(corpus),
-            "tasks": [{"kind": "capacity_diagnostic"}],
-        }
-    ]
-    config = EmbedAndEvaluateConfig.model_validate(raw)
-    assert config.dataset_dirs() == [corpus]
+    config = EmbedAndAnalyseConfig.model_validate(
+        _analysis_config(tmp_path, _model(tmp_path), corpus, "remedi_test")
+    )
 
-    embedding_report, run_report = embed_and_evaluate(config)
+    embedding_report, run_report = embed_and_analyse(config)
 
+    assert embedding_report is not None
     assert embedding_report.written == ["corpus"]
     assert stub_encoder == ["corpus"]
-    assert run_report.n_failed == 0
-    output = tmp_path / "eval_out" / "descriptor_analysis" / "capacity_diagnostic.yaml"
-    assert output.exists()
+    assert run_report.succeeded
+    output = tmp_path / "analysis_out"
+    assert (output / "capacity_diagnostic.yaml").is_file()
+    assert (output / "embedding_status.yaml").is_file()
+
+
+def test_the_analysis_must_read_the_embeddings_it_configures(tmp_path: Path) -> None:
+    (corpus,) = _datasets(tmp_path, ["corpus"])
+    model_directory = _model(tmp_path)
+    with pytest.raises(ValidationError, match=r"differs from embedding\.name"):
+        EmbedAndAnalyseConfig.model_validate(
+            _analysis_config(tmp_path, model_directory, corpus, "other")
+        )
+    without_embedding = _analysis_config(
+        tmp_path, model_directory, corpus, "remedi_test"
+    )
+    del without_embedding["embedding"]
+    without_embedding["analysis"]["descriptor"] = {"kind": "ecfp", "name": "ecfp"}
+    assert EmbedAndAnalyseConfig.model_validate(without_embedding).embedding is None
 
 
 def test_the_remedi_identity_is_the_identity_the_model_records(

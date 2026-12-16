@@ -25,7 +25,14 @@ import numpy as np
 import pandas as pd
 from pydantic import BaseModel
 
-from remedi_data.format import DatasetSpec, EvalMetric, TaskType, discover_datasets
+from remedi_data.format import (
+    DatasetSpec,
+    EvalMetric,
+    TaskType,
+    discover_datasets,
+    structures_identity,
+)
+from remedi_data.runs.task import TaskFailure
 from remedi_eval.benchmark.conformers import MoleculeRows
 from remedi_eval.benchmark.learners import ConformerObjective, Fold, Learner
 from remedi_eval.benchmark.metrics import (
@@ -37,16 +44,21 @@ from remedi_eval.benchmark.metrics import (
 from remedi_eval.benchmark.pairwise import pair_ranking_accuracy
 from remedi_eval.descriptors.embeddings_file import ProducerRecord
 from remedi_eval.predictions import (
-    INDEX_FILE_NAME,
-    PREDICTIONS_DIRECTORY,
     CellPredictions,
     PredictedFold,
     PredictionsMetadata,
-    check_predictions,
+    find_predictions,
     learner_identity,
     read_predictions,
+    results_table,
 )
-from remedi_eval.protocol import Benchmark, ConformerGroups, Partition, TaskKind
+from remedi_eval.protocol import (
+    Benchmark,
+    ConformerGroups,
+    Partition,
+    TaskKind,
+    cell_seed,
+)
 
 
 class BenchmarkResultRow(BaseModel):
@@ -183,20 +195,22 @@ class CellEvaluation:
     report: MulticlassReport | None = None
 
 
-class BenchmarkFailure(BaseModel):
-    """One part of the panel that raised (recorded, not fatal).
+class BenchmarkFailure(TaskFailure):
+    """One part of the panel that raised (recorded in ``status.yaml``, not fatal).
 
-    The scope is as narrow as what failed: ``descriptor_name`` and
-    ``learner_name`` are both ``None`` when the benchmark itself could not be
-    opened, ``learner_name`` alone is ``None`` when the descriptor matrix could
-    not be loaded, and both are set for one failed (descriptor x learner) cell.
+    The scope is as narrow as what failed: ``descriptor_name`` and the cell
+    fields are ``None`` when the benchmark itself could not be opened, the cell
+    fields alone when the descriptor matrix could not be loaded, and all are
+    set for one failed cell (descriptor x strategy x learner x split column),
+    which ``split_column`` and ``seed`` make re-runnable on its own.
     """
 
     dataset_id: str
     descriptor_name: str | None = None
     conformer_strategy: str | None = None
     learner_name: str | None = None
-    error: str
+    split_column: str | None = None
+    seed: int | None = None
 
 
 @dataclass(frozen=True)
@@ -454,9 +468,8 @@ def score_predictions(
         PredictionsError: if the predictions do not belong to the benchmark.
         ValueError: if a multilabel benchmark's predictions lack a target column.
     """
-    partition = check_predictions(
-        predictions, benchmark, same_structures=same_structures
-    )
+    test_fold = predictions.test_labels(benchmark, same_structures=same_structures)
+    partition = test_fold.partition
     metadata = predictions.metadata
     kind = benchmark.task_kind
     if kind == "multilabel" and metadata.target_columns != benchmark.target_columns:
@@ -468,12 +481,11 @@ def score_predictions(
     test_stereoisomers = None
     if is_pairwise(benchmark.headline_metric):
         test_stereoisomers = benchmark.stereoisomers().iloc[partition.test]
-    _, test_predictions = predictions.of_fold(PredictedFold.test)
     scores = _score_test_fold(
         kind,
         benchmark.headline_metric,
-        benchmark.targets(partition.test)[:, columns],
-        test_predictions,
+        test_fold.labels,
+        test_fold.predictions,
         metadata.target_columns,
         test_stereoisomers,
     )
@@ -490,40 +502,85 @@ def score_predictions(
     )
 
 
-#: Where a run keeps the scores of its predictions files.
-RUN_RESULTS_FILE_NAME = Path("benchmark") / "results.csv"
-
-
 def write_run_tables(run_directory: Path, benchmark: Benchmark) -> pd.DataFrame:
-    """Rewrite ``predictions/index.csv`` and ``benchmark/results.csv`` of a run
-    made outside the panel from every predictions file it holds, so that the
-    run is read like a panel run; returns the results.
+    """Rewrite ``benchmark/results.csv`` of a run made outside the panel from
+    every predictions file it holds, so that the run is read like a panel run;
+    returns the results.
 
     Raises:
+        FileNotFoundError: if the run holds no predictions file.
         PredictionsError: if a predictions file does not belong to ``benchmark``.
     """
-    run_directory = Path(run_directory)
-    index_rows = []
     result_rows = []
-    for path in sorted((run_directory / PREDICTIONS_DIRECTORY).glob("*.npz")):
-        predictions = read_predictions(path)
-        index_rows.append(predictions.index_row())
-        result_rows.extend(
-            row.model_dump() for row in score_predictions(predictions, benchmark)
-        )
-    pd.DataFrame(index_rows).to_csv(
-        run_directory / PREDICTIONS_DIRECTORY / INDEX_FILE_NAME, index=False
-    )
-    results = pd.DataFrame(result_rows)
-    results_path = run_directory / RUN_RESULTS_FILE_NAME
-    results_path.parent.mkdir(parents=True, exist_ok=True)
-    results.to_csv(results_path, index=False)
-    return results
+    for stored in find_predictions(run_directory):
+        result_rows.extend(score_predictions(read_predictions(stored.path), benchmark))
+    results = results_table(result_rows)
+    results.serialize_to(run_directory)
+    return results.frame
 
 
 def discover_benchmarks(root: Path) -> list[tuple[Path, DatasetSpec]]:
     """Every dataset directly under ``root`` that declares an evaluation block."""
     return [(path, spec) for path, spec in discover_datasets(root) if spec.evaluation]
+
+
+def select_benchmarks(
+    eval_root: Path, dataset_ids: list[str] | None
+) -> list[tuple[Path, DatasetSpec]]:
+    """The ``(dataset_path, spec)`` pairs a task scores, in discovery order:
+    the benchmarks under ``eval_root`` named by ``dataset_ids``, or all of them
+    for ``None``.
+
+    Raises:
+        ValueError: if ``eval_root`` holds no benchmark, or a requested
+            dataset id is not under it.
+    """
+    discovered = discover_benchmarks(eval_root)
+    if not discovered:
+        raise ValueError(f"{eval_root} holds no benchmark")
+    if dataset_ids is None:
+        return discovered
+    available = {spec.dataset_id for _, spec in discovered}
+    missing = sorted(set(dataset_ids) - available)
+    if missing:
+        raise ValueError(f"dataset ids {missing} have no benchmark under {eval_root}")
+    wanted = set(dataset_ids)
+    return [(path, spec) for path, spec in discovered if spec.dataset_id in wanted]
+
+
+def benchmark_cells(
+    benchmark: Benchmark, split_columns: list[str] | None, run_seed: int
+) -> list[tuple[Partition, BenchmarkCell]]:
+    """The partition and the cell identity of every split column a task scores
+    ``benchmark`` on; ``None`` is the benchmark's own ``default_split``, once.
+
+    The cell's seed is ``cell_seed(run_seed, split column)``, whichever task
+    fits it, so the cells of a descriptor panel and of a graph-baseline panel
+    over one split column carry the same seed.
+
+    Raises:
+        ValueError: if a split column is not in the benchmark's table.
+    """
+    structures_sha256 = structures_identity(benchmark.path)
+    n_classes, class_names = multiclass_labelling(benchmark.spec)
+    cells = []
+    for split_column in split_columns or [None]:
+        partition = benchmark.partition(split_column)
+        cells.append(
+            (
+                partition,
+                BenchmarkCell(
+                    dataset_id=benchmark.dataset_id,
+                    structures_sha256=structures_sha256,
+                    metric=benchmark.headline_metric,
+                    split_column=partition.split_column,
+                    seed=cell_seed(run_seed, partition.split_column),
+                    n_classes=n_classes,
+                    class_names=class_names,
+                ),
+            )
+        )
+    return cells
 
 
 def multiclass_labelling(

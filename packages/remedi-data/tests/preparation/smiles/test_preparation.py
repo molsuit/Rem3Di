@@ -91,7 +91,7 @@ def test_settings_default_to_five_seeds_and_a_filter_without_dedupe() -> None:
     ("overrides", "message"),
     [
         ({"only": ["third"]}, "unknown dataset ids"),
-        ({"seeds": [1, 1]}, r"duplicate seeds \['1'\]"),
+        ({"seeds": [1, 1]}, r"seeds \['1'\] occur more than once"),
     ],
 )
 def test_settings_reject_unknown_ids_and_duplicate_seeds(

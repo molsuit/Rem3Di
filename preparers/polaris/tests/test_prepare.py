@@ -193,8 +193,11 @@ def _entry(**overrides: object) -> dict[str, object]:
 @pytest.mark.parametrize(
     ("datasets", "message"),
     [
-        ([_entry(), _entry()], "duplicate dataset_id"),
-        ([_entry(labels=[{"name": "y"}, {"name": "y"}])], "duplicate label names"),
+        ([_entry(), _entry()], "dataset_id values .* occur more than once"),
+        (
+            [_entry(labels=[{"name": "y"}, {"name": "y"}])],
+            "label names .* occur more than once",
+        ),
         (
             [
                 _entry(
@@ -420,7 +423,4 @@ def test_label_names_with_spaces_and_parentheses_round_trip(tmp_path: Path) -> N
         "pIC50 (MERS-CoV Mpro)",
         "pIC50 (SARS-CoV-2 Mpro)",
     ]
-    assert [task.name for task in bundle.spec.task_set().system_cols] == (
-        bundle.spec.label_names()
-    )
     assert "pIC50 (MERS-CoV Mpro)" in bundle.table.columns

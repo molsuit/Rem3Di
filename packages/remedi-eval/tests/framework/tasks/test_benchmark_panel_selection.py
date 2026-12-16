@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-import remedi_eval.framework.tasks.benchmark as benchmark_module
+import remedi_eval.benchmark.cells as benchmark_module
 from remedi_data.format import (
     DatasetSpec,
     EvalMetric,

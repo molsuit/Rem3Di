@@ -54,7 +54,9 @@ from datasets import load_dataset
 from huggingface_hub import hf_hub_download
 from ase.io import read
 
-table = load_dataset("steffen-wedig/tmc-property-benchmarks", "ir_luminescence")["train"]
+table = load_dataset("steffen-wedig/tmc-property-benchmarks", "ir_luminescence")[
+    "train"
+]
 path = hf_hub_download(
     "steffen-wedig/tmc-property-benchmarks",
     "ir_luminescence/structures.extxyz",
@@ -114,7 +116,9 @@ import pandas as pd
 
 table = pd.read_parquet("ir_luminescence/table.parquet")
 splits = pd.read_parquet("ir_luminescence/splits.parquet")
-fold = splits.query("split_family == 'unseen_ancillary_ligand' and repeat == 0 and fold == 0")
+fold = splits.query(
+    "split_family == 'unseen_ancillary_ligand' and repeat == 0 and fold == 0"
+)
 train = table[table.complex_id.isin(fold[fold.role == "train"].complex_id)]
 test = table[table.complex_id.isin(fold[fold.role == "test"].complex_id)]
 ```

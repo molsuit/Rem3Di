@@ -7,6 +7,10 @@ concordance and R2 inside the column's groups; writes
 ``within_group_scores.csv`` (per split family) into the run's ``benchmark``
 directory and prints the family table.
 
+``--dataset`` is the dataset with one structure per molecule, which the
+predictions are keyed by and checked against; for a run on its conformer
+ensembles add ``--other-structures``.
+
 Usage::
 
     uv run python scripts/evaluation/score_within_groups.py \
@@ -33,8 +37,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--run", type=Path, required=True)
     parser.add_argument("--dataset", type=Path, required=True)
     parser.add_argument("--group-columns", nargs="+", required=True)
+    parser.add_argument(
+        "--other-structures",
+        action="store_true",
+        help="the predictions were made on other structures of the dataset's rows",
+    )
     arguments = parser.parse_args(argv)
-    scores = fold_scores(arguments.run, arguments.dataset, arguments.group_columns)
+    scores = fold_scores(
+        arguments.run,
+        arguments.dataset,
+        arguments.group_columns,
+        same_structures=not arguments.other_structures,
+    )
     summary = family_scores(scores)
     output = arguments.run / "benchmark"
     output.mkdir(parents=True, exist_ok=True)

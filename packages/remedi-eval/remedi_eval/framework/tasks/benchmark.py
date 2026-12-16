@@ -18,17 +18,19 @@ strategy) also adds a row to ``conformer_statistics.csv``.
 
 Failures are isolated as narrowly as they happen: a benchmark that cannot be
 opened, a descriptor matrix that cannot be loaded for one benchmark, and one
-(descriptor x learner) cell that raises are each recorded in ``failures.yaml``
-and the panel continues with everything else (with the manifest's
-``keep_going: false`` the first failure is recorded and re-raised instead).
-``results.csv`` is yielded (and so rewritten once) after every cell and
-``failures.yaml`` after every failure, so a job killed by its wall-clock limit
-keeps what it did.
+cell that raises are each yielded as a :class:`BenchmarkFailure`, which the
+runner records in the task's ``status.yaml`` entry at once, and the panel
+continues with everything else (with the manifest's ``keep_going: false`` the
+first failure is recorded and re-raised instead). A run with a recorded failure
+does not succeed: ``run_eval.py`` exits non-zero. ``results.csv`` and
+``conformer_statistics.csv`` are written once per benchmark (each atomically),
+so a job killed by its wall-clock limit keeps every benchmark it finished and
+every failure.
 
-Every cell also writes its validation and test predictions
-(:mod:`remedi_eval.predictions`) to ``predictions/<cell>.npz`` and rewrites
-``predictions/index.csv``, so any metric and any statistic over test molecules
-can be computed later without refitting.
+Every cell writes its validation and test predictions
+(:mod:`remedi_eval.predictions`) to ``predictions/<cell>.npz`` as soon as it is
+scored, so any metric and any statistic over test molecules can be computed
+later without refitting.
 
 A multiclass cell also carries a :class:`MulticlassReport`; this task is what
 serialises it, under
@@ -39,7 +41,7 @@ serialises it, under
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Literal
@@ -47,24 +49,25 @@ from typing import Literal
 import numpy as np
 import pandas as pd
 from joblib import Parallel, delayed, parallel_config
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import Field, model_validator
 
-from remedi_data.format import DatasetSpec, structures_identity
-from remedi_data.runs.results import (
-    EvalResult,
-    PydanticResult,
-    TableResult,
+from remedi_data.config_models import (
+    StrictModel,
+    require_file_name_parts,
+    require_unique,
 )
+from remedi_data.format import DatasetSpec
+from remedi_data.runs.results import EvalResult, TableResult
 from remedi_eval.benchmark.cells import (
     BenchmarkCell,
     BenchmarkFailure,
     BenchmarkResultRow,
+    benchmark_cells,
     cell_folds,
-    discover_benchmarks,
     evaluate_cell,
     is_pairwise,
     molecule_partition,
-    multiclass_labelling,
+    select_benchmarks,
 )
 from remedi_eval.benchmark.conformers import (
     ConformerFilter,
@@ -77,7 +80,6 @@ from remedi_eval.benchmark.conformers import (
     strategy_identity,
 )
 from remedi_eval.benchmark.learners import Learner
-from remedi_eval.benchmark.metrics import MulticlassReport
 from remedi_eval.descriptors import (
     DescriptorConfig,
     DescriptorMatrix,
@@ -85,9 +87,9 @@ from remedi_eval.descriptors import (
     producer_record,
 )
 from remedi_eval.framework.context import EvalContext
+from remedi_eval.framework.tasks.cell_record import CellRecord
 from remedi_eval.predictions import (
-    INDEX_FILE_NAME,
-    PREDICTIONS_DIRECTORY,
+    BENCHMARK_DIRECTORY,
     CellPredictions,
 )
 from remedi_eval.protocol import (
@@ -100,22 +102,20 @@ from remedi_eval.protocol import (
 
 logger = logging.getLogger(__name__)
 
-RESULTS_FILE_NAME = "results.csv"
 CONFORMER_STATISTICS_FILE_NAME = "conformer_statistics.csv"
-FAILURES_FILE_NAME = "failures.yaml"
-
-
-class _FailureBundle(BaseModel):
-    failures: list[BenchmarkFailure]
 
 
 def _lowest_conformer_only() -> list[ConformerStrategy]:
     return [SingleConformer()]
 
 
-class BenchmarkPanelConfig(BaseModel):
+class BenchmarkPanelConfig(StrictModel):
     """Property-prediction panel: every benchmark dataset x descriptor x
-    conformer strategy x learner."""
+    conformer strategy x learner.
+
+    Every name below becomes part of a predictions file name
+    (:attr:`CellPredictions.file_name`), so none may hold a path separator.
+    """
 
     kind: Literal["benchmark_panel"] = "benchmark_panel"
     eval_root: Path
@@ -127,8 +127,9 @@ class BenchmarkPanelConfig(BaseModel):
     baseline_descriptors: list[DescriptorConfig] = Field(default_factory=list)
     # The split columns of the bundle table to score on, each a separate cell
     # (e.g. ``split__seed1`` .. ``split__seed5``: a fixed test fold with five
-    # train/valid partitions). The learner fitted on the i-th split runs with
-    # seed ``manifest seed + i``, so the cells vary split and model seed
+    # train/valid partitions). The learner fitted on a split runs with the seed
+    # ``cell_seed(manifest seed, split column)``, which depends on the column's
+    # name, not its place in this list, so the cells vary split and model seed
     # together. ``None`` scores each benchmark's own ``default_split`` once; a
     # name here must exist in every benchmark under ``eval_root``.
     split_columns: list[str] | None = Field(default=None, min_length=1)
@@ -146,36 +147,24 @@ class BenchmarkPanelConfig(BaseModel):
     cell_workers: int = Field(default=1, ge=1)
     # Restrict the panel to these dataset ids; ``None`` scores every benchmark
     # under ``eval_root``. An id with no dataset under ``eval_root`` is an error.
-    dataset_ids: list[str] | None = None
-
-    @field_validator("split_columns")
-    @classmethod
-    def _split_columns_are_unique(cls, columns: list[str] | None) -> list[str] | None:
-        if columns is not None and len(set(columns)) != len(columns):
-            raise ValueError(f"split_columns {columns} repeat a column")
-        return columns
-
-    @field_validator("learners")
-    @classmethod
-    def _learner_names_are_unique(cls, learners: list[Learner]) -> list[Learner]:
-        names = [learner.name for learner in learners]
-        duplicates = sorted({name for name in names if names.count(name) > 1})
-        if duplicates:
-            raise ValueError(
-                f"learner names {duplicates} are used more than once; give each "
-                "learner config a distinct `name`"
-            )
-        return learners
+    dataset_ids: list[str] | None = Field(default=None, min_length=1)
 
     @model_validator(mode="after")
-    def _strategies_are_named_once_and_fitted(self) -> BenchmarkPanelConfig:
-        names = [strategy.name for strategy in self.conformer_strategies]
-        duplicates = sorted({name for name in names if names.count(name) > 1})
-        if duplicates:
-            raise ValueError(
-                f"conformer strategy names {duplicates} are used more than once; "
-                "give each strategy a distinct `name`"
-            )
+    def _names_are_unique_and_strategies_fitted(self) -> BenchmarkPanelConfig:
+        names = {
+            "dataset_ids": self.dataset_ids or [],
+            "split_columns": self.split_columns or [],
+            "learner names": [learner.name for learner in self.learners],
+            "conformer strategy names": [
+                strategy.name for strategy in self.conformer_strategies
+            ],
+            "baseline descriptor names": [
+                descriptor.name for descriptor in self.baseline_descriptors
+            ],
+        }
+        for kind, kind_names in names.items():
+            require_unique(kind, kind_names)
+            require_file_name_parts(kind, kind_names)
         unfitted = [
             strategy.name
             for strategy in self.conformer_strategies
@@ -198,84 +187,86 @@ class BenchmarkPanelConfig(BaseModel):
         ]
 
     def selected_benchmarks(self) -> list[tuple[Path, DatasetSpec]]:
-        """The ``(dataset_path, spec)`` pairs this panel scores, in discovery order.
+        """The ``(dataset_path, spec)`` pairs this panel scores, in discovery
+        order (:func:`select_benchmarks`)."""
+        return select_benchmarks(self.eval_root, self.dataset_ids)
 
-        Raises:
-            ValueError: if a requested dataset id is not under ``eval_root``.
-        """
-        discovered = list(discover_benchmarks(self.eval_root))
-        if self.dataset_ids is None:
-            return discovered
-        available = {spec.dataset_id for _, spec in discovered}
-        missing = sorted(set(self.dataset_ids) - available)
-        if missing:
-            raise ValueError(
-                f"dataset ids {missing} have no benchmark under {self.eval_root}"
-            )
-        wanted = set(self.dataset_ids)
-        return [(path, spec) for path, spec in discovered if spec.dataset_id in wanted]
-
-    def run(self, ctx: EvalContext) -> Iterator[EvalResult]:
+    def run(self, ctx: EvalContext) -> Iterator[EvalResult | BenchmarkFailure]:
+        if ctx.model is None:
+            raise ValueError("a benchmark_panel task needs the manifest's model")
         record = _PanelRecord(keep_going=ctx.keep_going)
         descriptors = [ctx.model, *self.baseline_descriptors]
         producer = producer_record("remedi-eval")
-
         for dataset_path, spec in self.selected_benchmarks():
             logger.info("--- %s @ %s ---", spec.dataset_id, dataset_path)
+            yield from self._score_benchmark(
+                ctx, record, descriptors, producer, dataset_path, spec
+            )
+            yield from record.tables()
+
+    def _score_benchmark(
+        self,
+        ctx: EvalContext,
+        record: _PanelRecord,
+        descriptors: list[DescriptorConfig],
+        producer: ProducerRecord,
+        dataset_path: Path,
+        spec: DatasetSpec,
+    ) -> Iterator[EvalResult | BenchmarkFailure]:
+        """Every cell of one benchmark into ``record``, yielding each cell's
+        predictions file and multiclass tables, and every failure."""
+        try:
+            opened = self._open_benchmark(ctx, dataset_path, spec)
+        except Exception as error:
+            yield from record.fail(
+                BenchmarkFailure(dataset_id=spec.dataset_id, error=repr(error)),
+                error,
+            )
+            return
+        for descriptor in descriptors:
             try:
-                opened = self._open_benchmark(ctx, dataset_path, spec)
+                features = ctx.descriptor_matrix(
+                    descriptor,
+                    opened.benchmark.dataset,
+                    opened.benchmark.dataset_id,
+                )
+                prepared = self._prepare_strategies(opened, features)
             except Exception as error:
                 yield from record.fail(
-                    BenchmarkFailure(dataset_id=spec.dataset_id, error=repr(error)),
+                    BenchmarkFailure(
+                        dataset_id=spec.dataset_id,
+                        descriptor_name=descriptor.name,
+                        error=repr(error),
+                    ),
                     error,
                 )
                 continue
-            for descriptor in descriptors:
-                try:
-                    features = ctx.descriptor_matrix(
-                        descriptor,
-                        opened.benchmark.dataset,
-                        opened.benchmark.dataset_id,
-                    )
-                    prepared = self._prepare_strategies(opened, features)
-                except Exception as error:
+            record.statistics.extend(strategy.statistics for strategy in prepared)
+            context = _CellContext.of(opened, features, producer)
+            cells = [
+                _Cell(strategy=strategy, learner=learner, split=split)
+                for strategy in prepared
+                for learner in strategy.learners
+                for split in opened.splits
+            ]
+            for cell, outcome in _evaluate_cells(context, cells, self.cell_workers):
+                if isinstance(outcome, Exception):
                     yield from record.fail(
                         BenchmarkFailure(
                             dataset_id=spec.dataset_id,
                             descriptor_name=descriptor.name,
-                            error=repr(error),
+                            conformer_strategy=cell.strategy.name,
+                            learner_name=cell.learner.name,
+                            split_column=cell.split.cell.split_column,
+                            seed=cell.split.cell.seed,
+                            error=repr(outcome),
                         ),
-                        error,
+                        outcome,
                     )
                     continue
-                yield record.add_statistics(
-                    [strategy.statistics for strategy in prepared]
-                )
-                context = _CellContext.of(opened, features, producer)
-                cells = [
-                    _Cell(strategy=strategy, learner=learner, split=split)
-                    for strategy in prepared
-                    for learner in strategy.learners
-                    for split in opened.splits
-                ]
-                for cell, outcome in _evaluate_cells(context, cells, self.cell_workers):
-                    if isinstance(outcome, Exception):
-                        yield from record.fail(
-                            BenchmarkFailure(
-                                dataset_id=spec.dataset_id,
-                                descriptor_name=descriptor.name,
-                                conformer_strategy=cell.strategy.name,
-                                learner_name=cell.learner.name,
-                                error=repr(outcome),
-                            ),
-                            outcome,
-                        )
-                        continue
-                    rows, predictions, results = outcome
-                    yield from record.add(rows, predictions)
-                    yield from results
-        if not record.rows:
-            yield record.table()
+                rows, predictions, results = outcome
+                yield record.add(rows, predictions)
+                yield from results
 
     def _prepare_strategies(
         self, opened: _OpenedBenchmark, descriptor: DescriptorMatrix
@@ -316,26 +307,13 @@ class BenchmarkPanelConfig(BaseModel):
         unknown split column, mixed task types) before any cell is fitted.
         """
         benchmark = load_benchmark(dataset_path)
-        structures_sha256 = structures_identity(dataset_path)
-        n_classes, class_names = multiclass_labelling(spec)
         all_groups = benchmark.conformers()
-        splits = []
-        for index, split_column in enumerate(self.split_columns or [None]):
-            partition = benchmark.partition(split_column)
-            cell = BenchmarkCell(
-                dataset_id=benchmark.dataset_id,
-                structures_sha256=structures_sha256,
-                metric=benchmark.headline_metric,
-                split_column=partition.split_column,
-                seed=ctx.seed + index,
-                n_classes=n_classes,
-                class_names=class_names,
+        splits = [
+            _ScoredSplit(molecules=molecule_partition(partition, all_groups), cell=cell)
+            for partition, cell in benchmark_cells(
+                benchmark, self.split_columns, ctx.seed
             )
-            splits.append(
-                _ScoredSplit(
-                    molecules=molecule_partition(partition, all_groups), cell=cell
-                )
-            )
+        ]
         pairwise = is_pairwise(benchmark.headline_metric)
         kept_rows = self.conformer_filter.rows(all_groups)
         stereoisomers = None
@@ -395,69 +373,20 @@ class _PreparedStrategy:
 
 
 @dataclass
-class _PanelRecord:
-    """The rows and failures so far.
+class _PanelRecord(CellRecord):
+    """The rows and conformer statistics so far."""
 
-    Every change comes back as the artifacts to yield, so the runner rewrites
-    ``results.csv`` and the predictions index, or ``failures.yaml``, once per
-    new cell or failure.
-    """
-
-    keep_going: bool
-    rows: list[BenchmarkResultRow] = field(default_factory=list)
-    prediction_index: list[dict[str, object]] = field(default_factory=list)
     statistics: list[ConformerStatistics] = field(default_factory=list)
-    failures: list[BenchmarkFailure] = field(default_factory=list)
 
-    def table(self) -> TableResult:
-        return TableResult(
-            file_name=Path("benchmark") / RESULTS_FILE_NAME,
-            frame=pd.DataFrame([row.model_dump() for row in self.rows]),
-        )
-
-    def add(
-        self, rows: list[BenchmarkResultRow], predictions: CellPredictions
-    ) -> Iterator[EvalResult]:
-        """One cell's predictions file, then ``results.csv`` and the index.
-
-        The predictions file is yielded before the index that names it, so an
-        index row always points at a file that was written.
-        """
-        self.rows.extend(rows)
-        self.prediction_index.append(predictions.index_row())
-        yield predictions.to_result()
-        yield self.table()
-        yield TableResult(
-            file_name=PREDICTIONS_DIRECTORY / INDEX_FILE_NAME,
-            frame=pd.DataFrame(self.prediction_index),
-        )
-
-    def add_statistics(self, statistics: list[ConformerStatistics]) -> TableResult:
-        """``conformer_statistics.csv`` with one descriptor's strategies added."""
-        self.statistics.extend(statistics)
-        return TableResult(
-            file_name=Path("benchmark") / CONFORMER_STATISTICS_FILE_NAME,
-            frame=pd.DataFrame([row.model_dump() for row in self.statistics]),
-        )
-
-    def fail(self, failure: BenchmarkFailure, error: Exception) -> Iterator[EvalResult]:
-        """Record ``failure`` and yield ``failures.yaml``; then re-raise
-        ``error`` unless the run keeps going."""
-        logger.error(
-            "benchmark %s (descriptor %s, strategy %s, learner %s) failed; recording",
-            failure.dataset_id,
-            failure.descriptor_name,
-            failure.conformer_strategy,
-            failure.learner_name,
-            exc_info=error,
-        )
-        self.failures.append(failure)
-        yield PydanticResult(
-            file_name=Path("benchmark") / FAILURES_FILE_NAME,
-            obj=_FailureBundle(failures=self.failures),
-        )
-        if not self.keep_going:
-            raise error
+    def tables(self) -> list[TableResult]:
+        """``results.csv`` and ``conformer_statistics.csv`` of everything so far."""
+        return [
+            *super().tables(),
+            TableResult(
+                file_name=BENCHMARK_DIRECTORY / CONFORMER_STATISTICS_FILE_NAME,
+                frame=pd.DataFrame([row.model_dump() for row in self.statistics]),
+            ),
+        ]
 
 
 @dataclass(frozen=True)
@@ -469,7 +398,7 @@ class _Cell:
     split: _ScoredSplit
 
 
-_CellOutcome = tuple[list[BenchmarkResultRow], CellPredictions, list[EvalResult]]
+_CellOutcome = tuple[list[BenchmarkResultRow], CellPredictions, Sequence[EvalResult]]
 
 
 @dataclass(frozen=True)
@@ -571,43 +500,10 @@ def _evaluate_one_cell(context: _CellContext, cell: _Cell) -> _CellOutcome:
     return (
         evaluation.rows,
         evaluation.predictions,
-        _multiclass_artifacts(
-            evaluation.report,
-            context.dataset_id,
-            context.descriptor_name,
-            strategy.name,
-            learner.name,
-            benchmark_cell.split_column,
+        evaluation.report.tables(
+            BENCHMARK_DIRECTORY
+            / context.dataset_id
+            / f"{context.descriptor_name}__{strategy.name}__{learner.name}"
+            / benchmark_cell.split_column
         ),
     )
-
-
-def _multiclass_artifacts(
-    report: MulticlassReport,
-    dataset_id: str,
-    descriptor_name: str,
-    strategy_name: str,
-    learner_name: str,
-    split_column: str,
-) -> list[EvalResult]:
-    """The two per-cell artifacts of a multiclass cell's report.
-
-    They land under
-    ``benchmark/<dataset_id>/<descriptor>__<strategy>__<learner name>/<split column>/`` so
-    one panel run can hold a report per cell without any of them colliding. The
-    confusion-matrix CSV carries a leading ``true_class`` column and one column
-    per predicted class.
-    """
-    out_rel = (
-        Path("benchmark")
-        / dataset_id
-        / f"{descriptor_name}__{strategy_name}__{learner_name}"
-        / split_column
-    )
-    names = report.class_names
-    confusion_frame = pd.DataFrame(report.confusion_matrix, columns=names)
-    confusion_frame.insert(0, "true_class", names)
-    return [
-        TableResult(file_name=out_rel / "per_class.csv", frame=report.per_class),
-        TableResult(file_name=out_rel / "confusion_matrix.csv", frame=confusion_frame),
-    ]

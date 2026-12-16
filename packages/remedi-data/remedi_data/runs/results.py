@@ -1,7 +1,11 @@
 """Run artifacts: what a task yields and the runner serialises.
 
-Torch- and matplotlib-free. The matplotlib figure artifact lives with the
-evaluation code (``remedi_eval.results.FigureResult``).
+Every artifact file is written atomically (:func:`write_atomically`): a job
+killed while it rewrites ``results.csv`` leaves the previous version, not a
+truncated one.
+
+Torch- and matplotlib-free. The matplotlib figure artifact is in
+:mod:`remedi_data.runs.figure`, which needs matplotlib.
 """
 
 from __future__ import annotations
@@ -16,6 +20,7 @@ import numpy as np
 import pandas as pd
 from pydantic import BaseModel, ConfigDict
 
+from remedi_data.atomic_write import write_atomically
 from remedi_data.yaml_io import write_model
 
 
@@ -53,17 +58,16 @@ class ChemiscopeResult(EvalResult):
 
     def serialize_to(self, directory: Path) -> dict[str, Any]:
         output_path = directory / self.file_name
-        output_path.parent.mkdir(parents=True, exist_ok=True)
+        write_atomically(output_path, self._write)
+        return self._manifest_entry()
 
-        if ".gz" in output_path.suffixes:
-            with gzip.open(
-                output_path, mode="wt", encoding="utf-8", compresslevel=9
-            ) as file:
+    def _write(self, path: Path) -> None:
+        if ".gz" in path.suffixes:
+            with gzip.open(path, mode="wt", encoding="utf-8", compresslevel=9) as file:
                 json.dump(self.data, file)
         else:
-            with output_path.open("w", encoding="utf-8") as file:
+            with path.open("w", encoding="utf-8") as file:
                 json.dump(self.data, file, indent=2)
-        return self._manifest_entry()
 
 
 class PydanticResult(EvalResult):
@@ -82,9 +86,10 @@ class TableResult(EvalResult):
     frame: pd.DataFrame
 
     def serialize_to(self, directory: Path) -> dict[str, Any]:
-        output_path = directory / self.file_name
-        output_path.parent.mkdir(parents=True, exist_ok=True)
-        self.frame.to_csv(output_path, index=False)
+        write_atomically(
+            directory / self.file_name,
+            lambda path: self.frame.to_csv(path, index=False),
+        )
         return self._manifest_entry()
 
     @classmethod
@@ -103,12 +108,13 @@ class ArrayResult(EvalResult):
     arrays: dict[str, np.ndarray]
 
     def serialize_to(self, directory: Path) -> dict[str, Any]:
-        output_path = directory / self.file_name
-        output_path.parent.mkdir(parents=True, exist_ok=True)
+        write_atomically(directory / self.file_name, self._write)
+        return self._manifest_entry()
+
+    def _write(self, path: Path) -> None:
         # ty matches `**dict` against savez's named `allow_pickle: bool` param —
         # a false positive; the values are all ndarrays.
-        np.savez_compressed(output_path, **self.arrays)  # ty: ignore[invalid-argument-type]
-        return self._manifest_entry()
+        np.savez_compressed(path, **self.arrays)  # ty: ignore[invalid-argument-type]
 
     @classmethod
     def load(cls, path: Path) -> dict[str, np.ndarray]:

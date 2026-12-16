@@ -85,8 +85,8 @@ def test_the_catalog_lists_22_endpoints_in_run_order() -> None:
 @pytest.mark.parametrize(
     ("second", "message"),
     [
-        (("A", "b"), "duplicate dataset_id"),
-        (("B", "a"), "duplicate label_name"),
+        (("A", "b"), "dataset_id values .* occur more than once"),
+        (("B", "a"), "label_name values .* occur more than once"),
     ],
 )
 def test_the_catalog_rejects_a_duplicate_name(

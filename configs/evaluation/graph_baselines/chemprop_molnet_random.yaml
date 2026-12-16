@@ -1,0 +1,43 @@
+# D-MPNN (chemprop 2.3.1 defaults) on the three MoleculeNet regression sets under the RANDOM
+# split of Wu et al. 2018, the protocol the published MoleculeNet regression numbers use.
+#
+# Why this run exists. The scaffold-split chemprop panel
+# (configs/evaluation/graph_baselines/chemprop.yaml) shows that published MoleculeNet
+# *classification* numbers are not comparable with ours: D-MPNN reports ClinTox 0.906 and BBBP
+# 0.710, while the same architecture on our scaffold folds gives 0.531 and 0.632. For the
+# *regression* sets no such check exists, and the split is the only variable that differs. This
+# run supplies it: if chemprop here reproduces its published ESOL 1.050 and FreeSolv 2.082, then
+# the published regression literature is a legitimate comparison target for the two endpoints
+# that carry the paper's 3D-physics argument, and Rem3Di can be quoted beside GEM, Uni-Mol and
+# GROVER on them. If it does not reproduce them, those columns must be dropped as well.
+#
+# The datasets are the ones written by write_random_split_datasets.py: the same rows and
+# structures as benchmark_data/datasets, with split__random_seed1..5 added. The test fold
+# differs per seed and from the scaffold fold, so these scores are not paired with any
+# scaffold-split result.
+#
+# Three datasets, so the array range is 0-2:
+#
+#   sbatch --array=0-2 --job-name=chemprop_molnet_random \
+#       scripts/evaluation/run_graph_baselines.slurm \
+#       configs/evaluation/graph_baselines/chemprop_molnet_random.yaml \
+#       /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemprop_molnet_random
+output_root: /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemprop_molnet_random
+tasks:
+  - kind: graph_baseline_panel
+    eval_root: /dais/fs/scratch/wedigs/remedi/benchmark_data_random_splits/datasets
+    dataset_ids:
+      - esol
+      - freesolv
+      - lipophilicity
+    split_columns:
+      - split__random_seed1
+      - split__random_seed2
+      - split__random_seed3
+      - split__random_seed4
+      - split__random_seed5
+    models:
+      - kind: chemprop
+        name: chemprop
+        target_fitting: multitask
+seed: 0

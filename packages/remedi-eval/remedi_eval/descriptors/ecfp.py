@@ -11,15 +11,15 @@ stale matrix is never served.
 
 from __future__ import annotations
 
-import hashlib
 from pathlib import Path
 from typing import Literal
 
 import numpy as np
 import polars as pl
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import Field
 
 from remedi_data.chemistry.fingerprints import morgan_fingerprints
+from remedi_data.config_models import StrictModel, config_identity
 from remedi_data.dataset import Dataset
 from remedi_eval.descriptors.embeddings_file import ensure_embeddings, producer_record
 from remedi_eval.descriptors.matrix import DescriptorMatrix
@@ -41,10 +41,8 @@ def smiles_per_structure(
     return table.sort("structure_id")[smiles_column].to_list()
 
 
-class EcfpConfig(BaseModel):
+class EcfpConfig(StrictModel):
     """Morgan bits as a descriptor; radius 2 is ECFP4."""
-
-    model_config = ConfigDict(extra="forbid")
 
     kind: Literal["ecfp"] = "ecfp"
     # Human-readable identifier used in the cache filename. Change this if you
@@ -73,9 +71,7 @@ class EcfpConfig(BaseModel):
         excluded = set() if self.include_chirality else {"include_chirality"}
         if self.smiles_column == "isomeric_smiles":
             excluded.add("smiles_column")
-        return hashlib.sha256(
-            self.model_dump_json(exclude=excluded).encode()
-        ).hexdigest()
+        return config_identity(self, exclude=excluded)
 
     def calculate(self, dataset: Dataset) -> np.ndarray:
         """``(N, fingerprint_size)`` float32 bits, one row per structure."""

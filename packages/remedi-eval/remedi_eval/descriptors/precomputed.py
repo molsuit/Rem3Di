@@ -8,14 +8,12 @@ model's own package (for Rem3Di, ``remedi.embedding``) with
 
 from __future__ import annotations
 
-import hashlib
-import json
 from pathlib import Path
 from typing import Literal
 
 import numpy as np
-from pydantic import BaseModel, ConfigDict
 
+from remedi_data.config_models import StrictModel, payload_identity
 from remedi_data.dataset import Dataset
 from remedi_eval.descriptors.embeddings_file import (
     embeddings_aligned_to,
@@ -24,10 +22,8 @@ from remedi_eval.descriptors.embeddings_file import (
 from remedi_eval.descriptors.matrix import DescriptorMatrix
 
 
-class PrecomputedEmbeddingsConfig(BaseModel):
+class PrecomputedEmbeddingsConfig(StrictModel):
     """Read ``<embeddings_root>/<dataset_id>/<name>.{npz,yaml}`` for each dataset."""
-
-    model_config = ConfigDict(extra="forbid")
 
     kind: Literal["precomputed"] = "precomputed"
     name: str
@@ -39,7 +35,7 @@ class PrecomputedEmbeddingsConfig(BaseModel):
             "name": self.name,
             "embeddings_root": str(self.embeddings_root.resolve()),
         }
-        return hashlib.sha256(json.dumps(key, sort_keys=True).encode()).hexdigest()
+        return payload_identity(key)
 
     def load_matrix(
         self, dataset: Dataset, dataset_id: str, cache_root: Path

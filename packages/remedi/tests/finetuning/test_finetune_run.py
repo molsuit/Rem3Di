@@ -300,11 +300,10 @@ def test_shards_of_the_split_columns_give_the_run_of_one_call(
             split_columns=split_column_shard(SPLIT_COLUMNS, shard_index, 2),
         )
 
-    for name in ("predictions/index.csv", "benchmark/results.csv"):
-        pd.testing.assert_frame_equal(
-            pd.read_csv(whole.output_root / "two_labels" / name),
-            pd.read_csv(sharded.output_root / "two_labels" / name),
-        )
+    pd.testing.assert_frame_equal(
+        pd.read_csv(whole.output_root / "two_labels" / "benchmark/results.csv"),
+        pd.read_csv(sharded.output_root / "two_labels" / "benchmark/results.csv"),
+    )
     fits = pd.read_csv(sharded.output_root / "two_labels" / FITS_FILENAME)
     assert sorted(fits["split_column"]) == sorted(SPLIT_COLUMNS)
 

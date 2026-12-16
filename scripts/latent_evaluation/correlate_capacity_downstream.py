@@ -5,9 +5,11 @@ Reads, for every model run under an eval root (one directory per eval manifest
 
 - ``manifest.yaml``: the run's model, whose rows of the panel are used;
 - ``benchmark/results.csv``: the benchmark panel;
-- ``descriptor_analysis/<capacity file>``: the capacity diagnostics a
-  ``descriptor_analysis`` task wrote (``kind: capacity_diagnostic``) on a fixed
-  corpus, one file per variant (e.g. raw and L2-normalised).
+- ``descriptor_analysis/<capacity file>``: the capacity diagnostics
+  (``kind: capacity_diagnostic``) of a descriptor analysis of the same model on a
+  fixed corpus, run by ``scripts/evaluation/run_descriptor_analysis.py`` with
+  ``output_root: <run>/descriptor_analysis``, one file per variant (e.g. raw and
+  L2-normalised).
 
 and reports (a) the across-model Spearman correlation of every capacity metric
 (effective dimension ``d_eff``, total marginal entropy ``H_tot``, per capacity
@@ -40,10 +42,11 @@ from remedi_data.runs.task_runner import MANIFEST_FILENAME
 from remedi_data.yaml_io import read_model, read_yaml, write_model
 from remedi_eval.benchmark.metrics import higher_is_better
 from remedi_eval.framework import EvalManifest
+from remedi_eval.predictions import BENCHMARK_DIRECTORY, RESULTS_FILE_NAME
 
 logger = logging.getLogger(__name__)
 
-RESULTS_PATH = Path("benchmark") / "results.csv"
+RESULTS_PATH = BENCHMARK_DIRECTORY / RESULTS_FILE_NAME
 ANALYSIS_DIRECTORY = Path("descriptor_analysis")
 #: Columns that identify one panel cell across models.
 CELL_COLUMNS = ["dataset_id", "target_col", "learner_name", "metric_name"]
@@ -76,7 +79,8 @@ def model_runs(eval_root: Path, capacity_files: list[str]) -> dict[str, Path]:
         ]
         if all(path.is_file() for path in needed):
             manifest = read_model(directory / MANIFEST_FILENAME, EvalManifest)
-            runs[manifest.model.name] = directory
+            if manifest.model is not None:
+                runs[manifest.model.name] = directory
     if not runs:
         raise FileNotFoundError(
             f"no run under {eval_root} has {RESULTS_PATH} and "

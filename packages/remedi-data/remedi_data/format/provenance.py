@@ -16,17 +16,16 @@ import subprocess
 from datetime import datetime
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict, Field
 
 from remedi_data.chemistry.conformers import ConformerEmbeddingConfig
 from remedi_data.chemistry.geometry import GeometryLimits
 from remedi_data.chemistry.smiles_filter import SmilesFilterConfig
+from remedi_data.config_models import StrictModel
 
 
-class FileHash(BaseModel):
+class FileHash(StrictModel):
     """The sha256 of one pinned source file."""
-
-    model_config = ConfigDict(extra="forbid")
 
     sha256: str
 
@@ -51,10 +50,8 @@ def git_head_sha(directory: Path) -> str | None:
     return completed.stdout.strip() or None
 
 
-class PreparerRecord(BaseModel):
+class PreparerRecord(StrictModel):
     """Which script in which repository produced this bundle."""
-
-    model_config = ConfigDict(extra="forbid")
 
     repo: str
     script: str
@@ -74,10 +71,8 @@ class PreparerRecord(BaseModel):
         return cls(repo=repo, script=script, git_sha=git_head_sha(repository_root))
 
 
-class SourceRecord(BaseModel):
+class SourceRecord(StrictModel):
     """What the preparer read."""
-
-    model_config = ConfigDict(extra="forbid")
 
     #: filename -> sha256 of the pinned raw inputs.
     files: dict[str, FileHash] = Field(default_factory=dict)
@@ -87,7 +82,7 @@ class SourceRecord(BaseModel):
     package_versions: dict[str, str] = Field(default_factory=dict)
 
 
-class TableOutputRecord(BaseModel):
+class TableOutputRecord(StrictModel):
     """The two hashes of ``table.parquet`` (§4.7).
 
     ``file_sha256`` is a *writer* hash — compression and row-group size change
@@ -95,17 +90,15 @@ class TableOutputRecord(BaseModel):
     downstream comparability check uses.
     """
 
-    model_config = ConfigDict(extra="forbid")
-
     file_sha256: str
     content_sha256: str
     rows: int
 
 
-class BundleOutputs(BaseModel):
+class BundleOutputs(StrictModel):
     """The ``outputs:`` block: what the writer wrote, as hashes."""
 
-    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    model_config = ConfigDict(populate_by_name=True)
 
     table_parquet: TableOutputRecord = Field(alias="table.parquet")
     #: sha256 over the pointer, ``atomic_numbers`` and ``positions`` of
@@ -114,13 +107,11 @@ class BundleOutputs(BaseModel):
     structures_sha256: str | None = None
 
 
-class ConformerGenerationRecord(BaseModel):
+class ConformerGenerationRecord(StrictModel):
     """Present only on a dataset with ``geometry_origin: etkdg_mmff``.
 
     Descriptive, not a reproduction contract: no ETKDG seed is pinned (§4.7).
     """
-
-    model_config = ConfigDict(extra="forbid")
 
     rdkit_version: str
     settings: ConformerEmbeddingConfig
@@ -128,10 +119,8 @@ class ConformerGenerationRecord(BaseModel):
     parent_bundle_content_sha256: str
 
 
-class BundleCounts(BaseModel):
+class BundleCounts(StrictModel):
     """The ``counts:`` block. Everything a reviewer wants without opening the table."""
-
-    model_config = ConfigDict(extra="forbid")
 
     #: Rows the preparer started from, before any filtering.
     source_molecules: int = 0
@@ -144,10 +133,10 @@ class BundleCounts(BaseModel):
     per_label_non_null: dict[str, int] = Field(default_factory=dict)
 
 
-class BundleProvenance(BaseModel):
+class BundleProvenance(StrictModel):
     """``provenance.yaml`` in full (§4.7)."""
 
-    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    model_config = ConfigDict(populate_by_name=True)
 
     dataset_id: str
     prepared_at: datetime | None = None

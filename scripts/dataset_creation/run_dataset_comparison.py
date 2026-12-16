@@ -15,12 +15,12 @@ import argparse
 import logging
 from pathlib import Path
 
-from remedi_data.logging_setup import setup_logging
-from remedi_data.yaml_io import read_model
-from remedi_eval.dataset_analysis.comparison import DatasetComparison
-from remedi_eval.dataset_analysis.config import (
+from remedi_data.dataset_analysis.comparison import DatasetComparison
+from remedi_data.dataset_analysis.config import (
     DatasetComparisonConfig,
 )
+from remedi_data.logging_setup import setup_logging
+from remedi_data.yaml_io import read_model
 
 
 def main() -> None:

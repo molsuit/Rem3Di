@@ -17,14 +17,15 @@ and the split columns of the dataset's ``table.parquet`` (``label_column`` /
 :meth:`remedi_eval.protocol.Benchmark.classification_task`); structures without
 the label are left out of the fit.
 
-One model is trained per split column, the i-th with seed ``seed + i``, like
-the cells of the evaluation's benchmark panel. The run directory holds::
+One model is trained per split column, with the seed
+:func:`remedi_eval.protocol.cell_seed` gives it, like the cells of the
+evaluation's benchmark panel. The run directory holds::
 
     <split column>/                 the checkpoint with the best validation balanced
                                     accuracy (:mod:`remedi.model.checkpoint`) and
                                     ``training_losses.yaml``
     predictions/<cell>.npz          that checkpoint's validation and test predictions
-    predictions/index.csv           (:mod:`remedi_eval.predictions`)
+                                    (:mod:`remedi_eval.predictions`)
     benchmark/results.csv           the benchmark's headline metric on each test fold
     benchmark/<split column>/       for a label with more than two classes: the
                                     per-class precision, recall, F1 and support
@@ -43,12 +44,10 @@ Run with:
 from __future__ import annotations
 
 import argparse
-import hashlib
 import logging
 from pathlib import Path
 
 import numpy as np
-import pandas as pd
 import torch
 from torch.utils.data import DataLoader, Subset
 
@@ -72,10 +71,11 @@ from remedi.training.data.training_dataset import (
 )
 from remedi.training.optimization import ParameterGroups, parameter_groups
 from remedi.training.telemetry import TrainingTelemetry
+from remedi_data.config_models import config_identity
 from remedi_data.format import structures_identity
 from remedi_data.logging_setup import setup_logging
 from remedi_data.yaml_io import read_model, write_model
-from remedi_eval.benchmark.cells import RUN_RESULTS_FILE_NAME, write_run_tables
+from remedi_eval.benchmark.cells import write_run_tables
 from remedi_eval.benchmark.losses import (
     FocalLoss,
     inverse_frequency_alpha,
@@ -89,6 +89,7 @@ from remedi_eval.benchmark.metrics import (
 )
 from remedi_eval.descriptors import producer_record
 from remedi_eval.predictions import (
+    BENCHMARK_DIRECTORY,
     PREDICTIONS_DIRECTORY,
     CellPredictions,
     PredictedFold,
@@ -98,6 +99,7 @@ from remedi_eval.protocol import (
     MISSING_CLASS,
     Benchmark,
     ClassificationTask,
+    cell_seed,
     load_benchmark,
 )
 
@@ -167,10 +169,6 @@ def classification_metrics(
     }
 
 
-def _identity(config, exclude: set[str] | None = None) -> str:
-    return hashlib.sha256(config.model_dump_json(exclude=exclude).encode()).hexdigest()
-
-
 def predictions_metadata(
     benchmark: Benchmark,
     task: ClassificationTask,
@@ -188,12 +186,12 @@ def predictions_metadata(
         dataset_id=benchmark.dataset_id,
         structures_sha256=structures_identity(benchmark.path),
         descriptor_name=training_config.training_name,
-        descriptor_identity=_identity(architecture_config),
+        descriptor_identity=config_identity(architecture_config),
         learner_name=END_TO_END,
         learner_kind=END_TO_END,
         # Where a run writes does not change what it fits; nor do the other
         # split columns of the run.
-        learner_identity=_identity(
+        learner_identity=config_identity(
             training_config,
             exclude={
                 "output_base",
@@ -223,12 +221,8 @@ def write_multiclass_report(
         task.class_count,
         task.class_names,
     )
-    directory = run_directory / RUN_RESULTS_FILE_NAME.parent / task.split_column
-    directory.mkdir(parents=True, exist_ok=True)
-    report.per_class.to_csv(directory / "per_class.csv", index=False)
-    confusion = pd.DataFrame(report.confusion_matrix, columns=report.class_names)
-    confusion.insert(0, "true_class", report.class_names)
-    confusion.to_csv(directory / "confusion_matrix.csv", index=False)
+    for table in report.tables(BENCHMARK_DIRECTORY / task.split_column):
+        table.serialize_to(run_directory)
 
 
 def train_split(
@@ -443,8 +437,8 @@ def main() -> None:
     logger.info("training dir: %s", run_directory)
     (run_directory / PREDICTIONS_DIRECTORY).mkdir(exist_ok=True)
 
-    for index, task in enumerate(tasks):
-        seed = training_config.seed + index
+    for task in tasks:
+        seed = cell_seed(training_config.seed, task.split_column)
         metadata = predictions_metadata(
             benchmark, task, training_config, architecture_config, seed
         )

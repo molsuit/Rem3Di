@@ -13,8 +13,9 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import Field
 
+from remedi_data.config_models import StrictModel
 from remedi_data.dataset.dataset import Dataset
 from remedi_data.dataset.structure_file import READ_CHUNK_STRUCTURES
 from remedi_data.format.invariants import structure_problems
@@ -26,10 +27,8 @@ from remedi_data.format.table import (
 )
 
 
-class VerifyReport(BaseModel):
+class VerifyReport(StrictModel):
     """What verifying one dataset found."""
-
-    model_config = ConfigDict(extra="forbid")
 
     dataset_path: Path
     dataset_id: str | None = None

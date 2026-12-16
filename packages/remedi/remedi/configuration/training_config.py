@@ -4,17 +4,16 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 import torch
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import Field, model_validator
 
 from remedi.configuration.dataloader_config import DataLoaderConfig
 from remedi.training.data.mixture import PretrainingDataConfig
 from remedi.training.optimization import PlannedLearningRateSchedule, WarmUpThenDecay
+from remedi_data.config_models import StrictModel
 
 
-class CompileConfig(BaseModel):
+class CompileConfig(StrictModel):
     """torch.compile + shape-stability knobs."""
-
-    model_config = ConfigDict(extra="forbid")
 
     enabled: bool = True
     # Round padded atom count up to this multiple to bound the inductor graph
@@ -25,10 +24,8 @@ class CompileConfig(BaseModel):
     dynamo_cache_size_limit: int = Field(default=16, gt=0)
 
 
-class FixedNoiseLevelConfig(BaseModel):
+class FixedNoiseLevelConfig(StrictModel):
     """The same noise level for every molecule."""
-
-    model_config = ConfigDict(extra="forbid")
 
     kind: Literal["fixed"] = "fixed"
     level: float = Field(gt=0)
@@ -44,7 +41,7 @@ class FixedNoiseLevelConfig(BaseModel):
         return torch.full((count,), self.level, device=device)
 
 
-class LogNormalNoiseLevelConfig(BaseModel):
+class LogNormalNoiseLevelConfig(StrictModel):
     """A log-normal noise level, drawn per molecule.
 
     Levels are in units of the standardised descriptors' deviation (1). The
@@ -53,8 +50,6 @@ class LogNormalNoiseLevelConfig(BaseModel):
     defaults leave the decoder little reason to use the molecular descriptor
     (decoder ablation, 2026-11-18).
     """
-
-    model_config = ConfigDict(extra="forbid")
 
     kind: Literal["log_normal"] = "log_normal"
     median: float = Field(default=0.5, gt=0)
@@ -74,12 +69,10 @@ class LogNormalNoiseLevelConfig(BaseModel):
         )
 
 
-class LogUniformNoiseLevelConfig(BaseModel):
+class LogUniformNoiseLevelConfig(StrictModel):
     """A noise level drawn per molecule, uniform in its logarithm between
     ``minimum`` and ``maximum``: every factor of ten in that range is drawn
     equally often."""
-
-    model_config = ConfigDict(extra="forbid")
 
     kind: Literal["log_uniform"] = "log_uniform"
     minimum: float = Field(gt=0)
@@ -113,12 +106,10 @@ NoiseLevelConfig = Annotated[
 ]
 
 
-class WarmUpCosineScheduleConfig(BaseModel):
+class WarmUpCosineScheduleConfig(StrictModel):
     """Linear warm-up from ``learning_rate / warm_up_steps`` to ``learning_rate``
     over the first ``warm_up_fraction`` of the run's steps, then a cosine decay to
     ``final_learning_rate_fraction * learning_rate`` at the last step."""
-
-    model_config = ConfigDict(extra="forbid")
 
     kind: Literal["warm_up_cosine"] = "warm_up_cosine"
     warm_up_fraction: float = Field(default=0.05, ge=0.0, lt=1.0)
@@ -138,11 +129,9 @@ class WarmUpCosineScheduleConfig(BaseModel):
         )
 
 
-class ConstantScheduleConfig(BaseModel):
+class ConstantScheduleConfig(StrictModel):
     """``learning_rate`` throughout, after an optional linear warm-up over the
     first ``warm_up_fraction`` of the run's steps."""
-
-    model_config = ConfigDict(extra="forbid")
 
     kind: Literal["constant"] = "constant"
     warm_up_fraction: float = Field(default=0.0, ge=0.0, lt=1.0)
@@ -167,7 +156,7 @@ LearningRateScheduleConfig = Annotated[
 ]
 
 
-class ProbeConfig(BaseModel):
+class ProbeConfig(StrictModel):
     """Frozen diagnostic linear probes on the molecular descriptor.
 
     Every ``every_n_steps`` training steps, a fixed set of ``n_probe_molecules``
@@ -177,8 +166,6 @@ class ProbeConfig(BaseModel):
     e.g. the PCQM4Mv2 HOMO-LUMO gap) are. The probe never backprops into the
     encoder.
     """
-
-    model_config = ConfigDict(extra="forbid")
 
     enabled: bool = False
     every_n_steps: int = Field(default=500, gt=0)
@@ -192,14 +179,12 @@ class ProbeConfig(BaseModel):
     seed: int = 0
 
 
-class ClassificationConfig(BaseModel):
+class ClassificationConfig(StrictModel):
     """Supervised single-label classification objective knobs.
 
     Only consumed by the classification trainer (a regression architecture whose
     head carries ``n_classes``); ignored by the self-supervised pretraining.
     """
-
-    model_config = ConfigDict(extra="forbid")
 
     # Focal-loss focusing parameter; 0.0 -> (optionally weighted) cross-entropy.
     focal_gamma: float = 2.0
@@ -209,10 +194,8 @@ class ClassificationConfig(BaseModel):
     class_balanced_alpha: bool = True
 
 
-class TrainingRunConfig(BaseModel):
+class TrainingRunConfig(StrictModel):
     """What every training run shares: optimisation, loading and outputs."""
-
-    model_config = ConfigDict(extra="forbid")
 
     training_name: str
     run_group: str | None = None
@@ -277,6 +260,7 @@ class ClassifierTrainingConfig(TrainingRunConfig):
     dataset's only label. Structures without the label are left out."""
     split_columns: list[str] | None = Field(default=None, min_length=1)
     """The split columns to train on, one model each; ``None`` is the dataset's
-    ``default_split``. The model of the i-th split column runs with seed
-    ``seed + i``, as the cells of the evaluation's benchmark panel do."""
+    ``default_split``. The model of a split column runs with the seed
+    ``remedi_eval.protocol.cell_seed(seed, split column)``, as the cells of the
+    evaluation's benchmark panel do."""
     classification: ClassificationConfig = ClassificationConfig()

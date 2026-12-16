@@ -17,7 +17,7 @@ from e3nn.o3 import Irreps
 from pydantic import BaseModel, ConfigDict, Field, field_serializer
 
 from remedi_data.yaml_io import write_model
-from remedi_eval.framework.tasks.descriptor_analysis.capacity_diagnostic import (
+from remedi_eval.descriptor_analysis.capacity_diagnostic import (
     count_dead_dimensions,
     covariance_spectrum,
     draw_cumulative_explained_variance,

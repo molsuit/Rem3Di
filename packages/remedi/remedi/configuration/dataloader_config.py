@@ -4,24 +4,22 @@ from typing import Annotated, Literal
 
 import numpy as np
 import torch
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import Field
 from torch.utils.data import DataLoader, Dataset
 
+from remedi_data.config_models import StrictModel
 
-class RandomShuffleSamplingConfig(BaseModel):
-    model_config = ConfigDict(extra="forbid")
 
+class RandomShuffleSamplingConfig(StrictModel):
     kind: Literal["random_shuffle"] = "random_shuffle"
     batch_size: int = Field(gt=0)
     drop_last: bool = False
 
 
-class BucketBatchSamplingConfig(BaseModel):
+class BucketBatchSamplingConfig(StrictModel):
     """Batches of structures of similar size (``BucketBatchSampler``): packed in
     length order under ``max_atoms_per_batch`` (and ``max_batch_size``), regrouped
     and reordered every epoch."""
-
-    model_config = ConfigDict(extra="forbid")
 
     kind: Literal["bucket_batch"] = "bucket_batch"
     max_atoms_per_batch: int = Field(gt=0)
@@ -34,9 +32,7 @@ BatchSamplingConfig = Annotated[
 ]
 
 
-class DataLoaderConfig(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class DataLoaderConfig(StrictModel):
     batch_sampling: BatchSamplingConfig
     num_workers: int = Field(default=12, ge=0)
     prefetch_factor: int | None = Field(default=4, ge=1)

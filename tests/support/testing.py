@@ -248,13 +248,15 @@ def make_dataset_spec(
     metrics: list[EvalMetric] | None,
     split_columns: list[str] | None = None,
     extra_columns: list[str] | None = None,
+    declares_smiles: bool = True,
 ) -> DatasetSpec:
-    """A dataset spec with SMILES; ``metrics=None`` makes it a corpus (no evaluation)."""
+    """A dataset spec, with SMILES unless ``declares_smiles`` is False;
+    ``metrics=None`` makes it a corpus (no evaluation)."""
     split_columns = split_columns or ["split"]
     return DatasetSpec(
         dataset_id=dataset_id,
         description="A synthetic dataset for the evaluation tests.",
-        smiles=True,
+        smiles=declares_smiles,
         geometry_origin="etkdg_mmff",
         labels=labels,
         extra_columns=extra_columns or [],
@@ -312,6 +314,7 @@ def write_small_dataset(
     smiles: Sequence[str] = tuple(ACHIRAL_TEN_SMILES),
     splits: dict[str, list[str]] | None = None,
     structures: Sequence[Atoms] | None = None,
+    declares_smiles: bool = True,
 ) -> Path:
     """Write one dataset to ``root/<dataset_id>`` through ``write_dataset``.
 
@@ -322,6 +325,8 @@ def write_small_dataset(
         splits: split column name -> one value per row. Defaults to a single
             ``split`` column with the 6/2/2 partition when ``metrics`` is set.
         structures: one frame per SMILES; seeded ETKDG frames by default.
+        declares_smiles: False writes a dataset whose table has no SMILES
+            columns (``smiles`` then only supplies the ids and the frames).
     """
     if metrics is not None and splits is None:
         splits = {"split": list(TEN_ROW_SPLIT)}
@@ -330,6 +335,7 @@ def write_small_dataset(
         labels=labels,
         metrics=metrics,
         split_columns=list(splits) if splits else None,
+        declares_smiles=declares_smiles,
     )
     smiles_values = list(smiles)
     table = make_dataset_table(spec, smiles_values, targets, splits)

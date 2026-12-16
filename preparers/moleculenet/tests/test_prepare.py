@@ -127,7 +127,11 @@ def test_the_metrics_follow_the_moleculenet_convention() -> None:
 @pytest.mark.parametrize(
     ("datasets", "source_files", "message"),
     [
-        ([_dataset(), _dataset()], {"toy.csv": PIN}, "duplicate dataset_id"),
+        (
+            [_dataset(), _dataset()],
+            {"toy.csv": PIN},
+            "dataset_id values .* occur more than once",
+        ),
         ([_dataset()], {"other.csv": PIN}, "have no pinned sha256"),
         (
             [
@@ -136,12 +140,12 @@ def test_the_metrics_follow_the_moleculenet_convention() -> None:
                 )
             ],
             {"toy.csv": PIN},
-            "duplicate label names",
+            "label names .* occur more than once",
         ),
         (
             [_dataset(labels=[{"name": "first", "source_column": "y"}, {"name": "y"}])],
             {"toy.csv": PIN},
-            "duplicate label source columns",
+            "label source columns .* occur more than once",
         ),
         ([_dataset(task_type="multiclass")], {"toy.csv": PIN}, "not supported"),
     ],
@@ -344,7 +348,16 @@ def test_prepare_the_smallest_real_dataset(
     bundle = read_bundle(tmp_path / "bundles" / "freesolv")
     assert bundle.provenance.counts.source_molecules == 642
     config = MoleculeNetPreparerConfig()
-    assert bundle.spec.split_columns() == config.split_columns()
+    # FreeSolv is one of the regression sets that also carry random splits.
+    (freesolv,) = (
+        dataset
+        for dataset in MOLECULENET_CATALOG.datasets
+        if dataset.dataset_id == "freesolv"
+    )
+    assert bundle.spec.split_columns() == [
+        *config.split_columns(),
+        *config.random_split_columns_of(freesolv),
+    ]
     _assert_the_scaffold_test_fold_is_fixed(bundle.table, config)
     assert bundle.table["hydration_free_energy"].notna().all()
     assert (

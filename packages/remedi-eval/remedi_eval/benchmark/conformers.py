@@ -25,14 +25,13 @@ from the panel yaml.
 
 from __future__ import annotations
 
-import hashlib
-import json
 from dataclasses import dataclass
 from typing import Annotated, ClassVar, Literal
 
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field
 
+from remedi_data.config_models import StrictModel, payload_identity
 from remedi_eval.benchmark.learners import (
     ConformerObjective,
     Fold,
@@ -48,10 +47,10 @@ REFERENCE_SOURCE = "reference"
 # ------------------------------------------------------------------ weights
 
 
-class UniformWeighting(BaseModel):
+class UniformWeighting(StrictModel):
     """Every conformer of a molecule counts the same."""
 
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(frozen=True)
 
     kind: Literal["uniform"] = "uniform"
 
@@ -59,7 +58,7 @@ class UniformWeighting(BaseModel):
         return np.ones_like(relative_energy, dtype=np.float64)
 
 
-class BoltzmannWeighting(BaseModel):
+class BoltzmannWeighting(StrictModel):
     """``exp(-relative_energy / (R * temperature))``.
 
     A low temperature approaches the lowest conformer, a high one the uniform
@@ -67,7 +66,7 @@ class BoltzmannWeighting(BaseModel):
     or solvation, so the temperature is a parameter, not a physical claim.
     """
 
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(frozen=True)
 
     kind: Literal["boltzmann"] = "boltzmann"
     temperature_kelvin: float = Field(298.15, gt=0.0)
@@ -92,13 +91,13 @@ def conformer_weights(groups: ConformerGroups, weighting: Weighting) -> np.ndarr
 # ------------------------------------------------------------------- filter
 
 
-class ConformerFilter(BaseModel):
+class ConformerFilter(StrictModel):
     """Narrows every ensemble: an energy window, then the lowest conformers.
 
     A molecule's lowest conformer always stays, so no molecule is lost.
     """
 
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(frozen=True)
 
     #: Keep conformers at most this far above the lowest, in kcal/mol.
     maximum_relative_energy: float | None = Field(default=None, ge=0.0)
@@ -182,8 +181,8 @@ def _effective_conformers(weights: np.ndarray, groups: ConformerGroups) -> np.nd
 # --------------------------------------------------------------- strategies
 
 
-class _Strategy(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
+class _Strategy(StrictModel):
+    model_config = ConfigDict(frozen=True)
 
     #: Whether the learner receives several rows per molecule, and so has to
     #: support :attr:`objective`.
@@ -304,7 +303,7 @@ def strategy_identity(strategy: BaseModel, conformer_filter: ConformerFilter) ->
         "strategy": strategy.model_dump(mode="json"),
         "filter": conformer_filter.model_dump(mode="json"),
     }
-    return hashlib.sha256(json.dumps(key, sort_keys=True).encode()).hexdigest()
+    return payload_identity(key)
 
 
 # --------------------------------------------------------------- statistics

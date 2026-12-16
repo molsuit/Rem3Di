@@ -33,9 +33,9 @@ from typing import Any
 import numpy as np
 import pandas as pd
 from ase.io import iread
-from pydantic import BaseModel, ConfigDict
 
 from remedi_data.build.conformer_ensembles import STORE_COLUMNS
+from remedi_data.config_models import StrictModel
 from remedi_data.dataset.dataset import Dataset
 
 logger = logging.getLogger(__name__)
@@ -47,10 +47,8 @@ STORE_CHUNK_FILENAME = "conformers.parquet"
 _REFERENCE_POSITION_TOLERANCE = 1.0e-4
 
 
-class TemplateConformerStoreConfig(BaseModel):
+class TemplateConformerStoreConfig(StrictModel):
     """Which conformers go into the store of which benchmark dataset."""
-
-    model_config = ConfigDict(extra="forbid")
 
     #: The benchmark dataset with one structure per complex and a
     #: ``complex_id`` column.
@@ -67,10 +65,8 @@ class TemplateConformerStoreConfig(BaseModel):
     variant_column: str | None = None
 
 
-class TemplateConformerStoreSummary(BaseModel):
+class TemplateConformerStoreSummary(StrictModel):
     """What the store holds and what was left out of it."""
-
-    model_config = ConfigDict(extra="forbid")
 
     dataset_id: str
     complexes: int

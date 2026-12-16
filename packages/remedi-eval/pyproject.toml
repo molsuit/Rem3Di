@@ -21,9 +21,6 @@ classifiers = [
 dependencies = [
     "remedi-data",
     "ase>=3.24.0",
-    # BitBIRCH clustering, UMAP and datashader plots in dataset_analysis/.
-    "bblean>=0.10.3",
-    "datashader>=0.19.0",
     # The E3FP baseline descriptor (descriptors/e3fp.py).
     "e3fp>=1.2.7",
     # Worker processes for the benchmark panel's CPU cells.
@@ -42,20 +39,22 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# The chemiscope exports of framework/tasks/descriptor_analysis; the other
+# The chemiscope exports of descriptor_analysis; the other
 # descriptor analyses run without.
 descriptor-analysis = [
     "chemiscope>=1.0.3",
 ]
-# The 2D graph baselines of framework/tasks/graph_baselines.py, which train from scratch on
-# SMILES. molecular-mpnn is the D-MPNN (the Chemprop architecture) with four dependencies; the
-# chemprop package itself is not used, because it pins RDKit exactly through cuik_molmaker_pin
-# and pulls its CLI, its own splitting and a trainer that none of this uses.
+# The 2D graph baselines of graph_models/ (run by framework/tasks/graph_baselines.py), which
+# train on SMILES, from scratch or from the CheMeleon pretrained encoder. molecular-mpnn is the
+# D-MPNN (the Chemprop architecture) with six light dependencies, and ships the CheMeleon weights
+# in its wheel; the chemprop package itself is not used, not for CheMeleon either, because it
+# pins RDKit exactly through cuik_molmaker_pin and pulls its CLI, its own splitting and a
+# trainer that none of this uses.
 graph-baselines = [
     "molecular-mpnn",
     "torch-geometric>=2.8.1",
 ]
-# GPU nearest-neighbour Tanimoto in dataset_analysis/comparison.py (backend "nvmolkit").
+# GPU Butina clustering in molecule_clustering.py (backend "nvmolkit").
 cuda = [
     "nvmolkit>=0.7.0",
     # nvmolkit declares cuda-runtime-cu12 >= 12.0 but calls cudaStreamGetDevice (CUDA 12.8+).
@@ -76,11 +75,13 @@ packages = ["remedi_eval"]
 # Declared and imported dependencies agree (tests/integration/test_declared_dependencies.py).
 [tool.deptry.per_rule_ignores]
 # The CUDA runtime pin of the cuda extra is loaded by nvmolkit, never imported.
-DEP002 = ["nvidia-cuda-runtime-cu12"]
+# torch-geometric (graph-baselines extra) is declared ahead of the AttentiveFP baseline that
+# will import it; the D-MPNN (graph_models/chemprop.py) does not need it.
+DEP002 = ["nvidia-cuda-runtime-cu12", "torch-geometric"]
 
 # Local-dev only (uv): stripped from the built package's metadata.
 [tool.uv.sources]
 remedi-data = { workspace = true }
 torch = { index = "pytorch-cu132" }
 # Our own D-MPNN, pinned by revision like the mace-torch fork in the root pyproject.
-molecular-mpnn = { git = "https://github.com/steffen-wedig/molecular_mpnn.git", rev = "269dada9bb0c9a33d1941e45b3bf386dae11b1b5" }
+molecular-mpnn = { git = "https://github.com/steffen-wedig/molecular_mpnn.git", rev = "f65b3c8537113537869122acc8950273f7a2f957" }

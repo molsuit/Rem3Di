@@ -20,24 +20,30 @@ from remedi.configuration.training_config import (
     ClassifierTrainingConfig,
     PretrainingConfig,
 )
-from remedi.embedding.pipeline import EmbedAndEvaluateConfig
+from remedi.embedding.pipeline import EmbedAndAnalyseConfig, EmbedAndEvaluateConfig
 from remedi.finetuning.config import FinetuneConfig
 from remedi_data.build import (
     ConformerEnsembleDatasetsConfig,
     DatasetBuildConfig,
+    RandomSplitDatasetsConfig,
     TemplateConformerStoreConfig,
 )
+from remedi_data.dataset_analysis.config import DatasetComparisonConfig
 from remedi_data.preparation.structures import StructurePreparationConfig
 from remedi_data.selection import SelectionBatchConfig
 from remedi_data.yaml_io import read_model
 from remedi_eval.aggregate import ComparisonConfig
-from remedi_eval.dataset_analysis.config import DatasetComparisonConfig
-from remedi_eval.dataset_analysis.molecule_clustering import (
-    MoleculeClusteringBatchConfig,
-)
 from remedi_eval.descriptors.ohecc import OheccDescriptorConfig
 from remedi_eval.descriptors.table_descriptors import TableDescriptorsConfig
-from remedi_eval.framework import BenchmarkPanelConfig, EvalManifest
+from remedi_eval.framework import (
+    BenchmarkPanelConfig,
+    EvalManifest,
+    GraphBaselinePanelConfig,
+)
+from remedi_eval.graph_models import ChempropModel, InitialWeights, TargetFitting
+from remedi_eval.molecule_clustering import (
+    MoleculeClusteringBatchConfig,
+)
 from testing import load_script_module
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
@@ -61,12 +67,16 @@ SHIPPED_CONFIG_MODELS: list[tuple[str, Any]] = [
     ("dataset_creation/*/table_descriptors*.yaml", TableDescriptorsConfig),
     ("dataset_creation/qm9or/ohecc_descriptor.yaml", OheccDescriptorConfig),
     ("dataset_creation/build_*.yaml", DatasetBuildConfig),
+    ("dataset_creation/moleculenet_random_splits.yaml", RandomSplitDatasetsConfig),
     ("dataset_creation/cluster_molecules.yaml", MoleculeClusteringBatchConfig),
     ("dataset_creation/dataset_comparison_*.yaml", DatasetComparisonConfig),
     ("dataset_creation/prepare_*.yaml", StructurePreparationConfig),
     ("dataset_creation/select_*.yaml", SelectionBatchConfig),
     ("evaluation/arm_comparison/*.yaml", ComparisonConfig),
+    ("evaluation/descriptor_analysis/*.yaml", EmbedAndAnalyseConfig),
     ("evaluation/*.yaml", EvalManifest),
+    # Before the catch-all below: these are plain manifests, without an embedding.
+    ("evaluation/graph_baselines/*.yaml", EvalManifest),
     ("evaluation/*/baselines*.yaml", EvalManifest),
     # Stored descriptors with the covariates of the measurement appended.
     ("evaluation/*/with_*.yaml", EvalManifest),
@@ -204,6 +214,7 @@ def test_the_build_steps_of_a_tmc_benchmark_fit_together(dataset_id: str) -> Non
     evaluation = source.evaluation()
     assert evaluation is not None
     assert panel.split_columns == evaluation.split_columns
+    assert baselines.model is not None
     written = {descriptor.name for descriptor in descriptors.descriptors}
     scored = {
         descriptor.name for descriptor in [baselines.model, *panel.baseline_descriptors]
@@ -217,3 +228,89 @@ def test_the_iridium_conformer_store_keeps_only_the_chosen_binding_mode() -> Non
         TemplateConformerStoreConfig,
     )
     assert store.variant_column == "task_id"
+
+
+def test_the_graph_baselines_cover_the_benchmarks_of_the_ecfp_panels() -> None:
+    """The D-MPNN is fitted on the datasets the ECFP anchor is scored on (the 37
+    SMILES benchmarks), on five split columns, with chemprop's defaults, once
+    multitask and once per target column, and on the same datasets and folds
+    fine-tuned from CheMeleon under its authors' recipe, in both protocols."""
+    (task,) = read_model(
+        CONFIGS / "evaluation" / "graph_baselines" / "chemprop.yaml", EvalManifest
+    ).tasks
+    assert isinstance(task, GraphBaselinePanelConfig)
+    anchor_dataset_ids: list[str] = []
+    for name in ("ecfp_lightgbm_moleculenet_polaris", "ecfp_lightgbm_tdc"):
+        (panel,) = read_model(
+            CONFIGS / "evaluation" / f"{name}.yaml", EvalManifest
+        ).tasks
+        assert isinstance(panel, BenchmarkPanelConfig)
+        assert panel.eval_root == task.eval_root
+        anchor_dataset_ids += panel.dataset_ids or []
+    assert task.dataset_ids == anchor_dataset_ids
+    assert len(task.dataset_ids) == 37
+    assert task.split_columns == [f"split__seed{number}" for number in range(1, 6)]
+    multitask, per_column, chemeleon, chemeleon_per_column = task.models
+    assert multitask == ChempropModel()
+    assert per_column == ChempropModel(
+        name="chemprop_per_column", target_fitting=TargetFitting.per_column
+    )
+    # The stored predictions of the two from-scratch arms carry these.
+    assert multitask.identity() == (
+        "2a2d4e025ff6775139f5c4eae669fe5c81f9c9c2b64c117620b9707b62fd9860"
+    )
+    assert per_column.identity() == (
+        "ddba1028fa5f959828c3b61436a7399e7f8df6120b7e00aad7688327cbf5c900"
+    )
+    assert chemeleon == ChempropModel(
+        name="chemeleon_finetuned",
+        initial_weights=InitialWeights.chemeleon,
+        hidden_size=2048,
+        message_passing_steps=6,
+        aggregation="mean",
+        feed_forward_hidden_size=256,
+    )
+    assert chemeleon_per_column == chemeleon.model_copy(
+        update={
+            "name": "chemeleon_finetuned_per_column",
+            "target_fitting": TargetFitting.per_column,
+        }
+    )
+    # Everything the CheMeleon recipe does not set is the from-scratch arm's. Supporting
+    # Information S5 gives the reference models "default settings as set by Heid et al." and
+    # builds CheMeleon as an equivalent D-MPNN under that configuration, so the schedule is
+    # shared and only the head width is the paper's own (S5: one hidden layer, about 525
+    # thousand parameters, which on the 2048-wide encoder is a width of 256).
+    recipe = {
+        "name",
+        "initial_weights",
+        "hidden_size",
+        "message_passing_steps",
+        "aggregation",
+        "feed_forward_hidden_size",
+    }
+    assert chemeleon.model_dump(exclude=recipe) == multitask.model_dump(exclude=recipe)
+    assert chemeleon.maximum_epochs == 50
+    assert chemeleon.early_stopping_patience == multitask.early_stopping_patience == 10
+    # The head the paper describes: 2049 * 256 + 1 parameters, about 525 thousand.
+    assert 2049 * chemeleon.feed_forward_hidden_size + 1 == pytest.approx(
+        525_000, rel=0.01
+    )
+
+
+def test_the_graph_baseline_array_has_one_task_per_dataset() -> None:
+    """The job array's range is the dataset list of the shipped config, runs on
+    H200/B200 only and is not throttled."""
+    (task,) = read_model(
+        CONFIGS / "evaluation" / "graph_baselines" / "chemprop.yaml", EvalManifest
+    ).tasks
+    assert task.dataset_ids is not None
+    script = REPOSITORY_ROOT / "scripts" / "evaluation" / "run_graph_baselines.slurm"
+    directives = [
+        line.removeprefix("#SBATCH ").strip()
+        for line in script.read_text().splitlines()
+        if line.startswith("#SBATCH ")
+    ]
+    assert f"--array=0-{len(task.dataset_ids) - 1}" in directives
+    assert "--exclude=daisg301,daisg302" in directives
+    assert "--gres=gpu:1" in directives

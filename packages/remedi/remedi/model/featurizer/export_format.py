@@ -15,7 +15,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
-from remedi.configuration.config_utils import StrictBaseModel
+from remedi_data.config_models import StrictModel
 from remedi_data.format import sha256_of_file
 from remedi_data.yaml_io import read_model
 
@@ -23,7 +23,7 @@ CONFIG_FILENAME = "featurizer.yaml"
 WEIGHTS_FILENAME = "weights.pt"
 
 
-class SourceModel(StrictBaseModel):
+class SourceModel(StrictModel):
     """The mace-torch model file the featurizer was exported from."""
 
     file_name: str
@@ -31,7 +31,7 @@ class SourceModel(StrictBaseModel):
     model_class: str
 
 
-class BesselRadialBasis(StrictBaseModel):
+class BesselRadialBasis(StrictModel):
     """Bessel functions of the pair distance times a polynomial cutoff envelope."""
 
     kind: Literal["bessel"] = "bessel"
@@ -42,7 +42,7 @@ class BesselRadialBasis(StrictBaseModel):
     cutoff_in_radial_features: bool
 
 
-class _Layer(StrictBaseModel):
+class _Layer(StrictModel):
     """What every interaction and product layer has. Irreps are e3nn strings."""
 
     node_features_irreps: str
@@ -95,7 +95,7 @@ LayerConfig = Annotated[
 ]
 
 
-class FeaturizerExport(StrictBaseModel):
+class FeaturizerExport(StrictModel):
     """The local MACE layers of an exported featurizer (``featurizer.yaml``)."""
 
     source: SourceModel

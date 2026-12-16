@@ -3,7 +3,7 @@ column, written as a run that reads like a benchmark panel run::
 
     <output_root>/<dataset_id>/
       finetune_config.yaml                         the config the run was made with
-      predictions/<cell>.npz, index.csv            remedi_eval.predictions format
+      predictions/<cell>.npz                       remedi_eval.predictions format
       benchmark/results.csv                        score_predictions on every file
       fits.csv                                     one row per fit: epochs, validation loss, seconds
       adapters/<split_column>/<unit>.safetensors   trained state and target statistics
@@ -14,8 +14,8 @@ dataset's units are stacked before it is written. A split column whose file
 exists is skipped, so a run that hit its time limit continues when it is
 started again. Several processes may fit disjoint shards of the split columns
 into the same run directory at once (:func:`split_column_shard`): the tables
-all of them rewrite (``fits.csv``, ``index.csv``, ``results.csv``) are written
-under a file lock.
+all of them rewrite (``fits.csv``, ``results.csv``) are written under a file
+lock.
 """
 
 from __future__ import annotations

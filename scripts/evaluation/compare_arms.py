@@ -1,9 +1,9 @@
 """Compare (descriptor, learner) arms from stored benchmark predictions.
 
-Reads every run's ``predictions/index.csv``, bootstraps each dataset's shared
-test fold (paired across arms), compares every pair of arms per dataset with
-Benjamini-Hochberg over datasets and a Wilcoxon test across datasets, and
-writes parquet tables plus ``comparisons.md`` under the config's
+Reads every run's predictions files (``predictions/*.npz``), bootstraps each
+dataset's shared test fold (paired across arms), compares every pair of arms per
+dataset with Benjamini-Hochberg over datasets and a Wilcoxon test across
+datasets, and writes parquet tables plus ``comparisons.md`` under the config's
 ``output_root`` (see :mod:`remedi_eval.aggregate.comparison`).
 
 Usage::

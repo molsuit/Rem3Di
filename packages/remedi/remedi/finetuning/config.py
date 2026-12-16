@@ -17,13 +17,13 @@ from typing import Annotated, Literal, Self
 from pydantic import Field, field_validator, model_validator
 
 from remedi.configuration.architecture_config import ActivationName
-from remedi.configuration.config_utils import StrictBaseModel
 from remedi.configuration.dataloader_config import DataLoaderConfig
 from remedi.configuration.training_config import (
     LearningRateScheduleConfig,
     WarmUpCosineScheduleConfig,
 )
 from remedi.finetuning.adapters import LoraTarget
+from remedi_data.config_models import StrictModel
 
 #: Names end up in predictions file names, whose fields are joined by ``__``.
 _NAME_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
@@ -38,7 +38,7 @@ def _checked_name(name: str) -> str:
     return name
 
 
-class TrainingRunModelConfig(StrictBaseModel):
+class TrainingRunModelConfig(StrictModel):
     """Start from a training run's checkpoint directory
     (:mod:`remedi.model.checkpoint`)."""
 
@@ -58,14 +58,14 @@ class TrainingRunModelConfig(StrictBaseModel):
     _name_is_usable = field_validator("name")(_checked_name)
 
 
-class HeadOnlyAdaptationConfig(StrictBaseModel):
+class HeadOnlyAdaptationConfig(StrictModel):
     """Train the head on the untouched encoder (in ``eval`` mode): the control
     that isolates the adaptation with everything else identical."""
 
     kind: Literal["head_only"] = "head_only"
 
 
-class LoraAdaptationConfig(StrictBaseModel):
+class LoraAdaptationConfig(StrictModel):
     """Train low-rank adapters on the named groups of linear layers, and the head."""
 
     kind: Literal["lora"] = "lora"
@@ -90,7 +90,7 @@ class LoraAdaptationConfig(StrictBaseModel):
         return self
 
 
-class FullAdaptationConfig(StrictBaseModel):
+class FullAdaptationConfig(StrictModel):
     """Train the encoder, the parameters of both preprocessors, and the head."""
 
     kind: Literal["full"] = "full"
@@ -102,7 +102,7 @@ AdaptationConfig = Annotated[
 ]
 
 
-class HeadConfig(StrictBaseModel):
+class HeadConfig(StrictModel):
     """The prediction head on the flat molecular descriptor: a LayerNorm on the
     descriptor, the hidden blocks (linear, LayerNorm, activation, dropout) and
     a final linear layer of the unit's output width. Covariates
@@ -120,7 +120,7 @@ class HeadConfig(StrictBaseModel):
         return widths
 
 
-class CovariatesConfig(StrictBaseModel):
+class CovariatesConfig(StrictModel):
     """Columns of the benchmark's table the head reads next to the descriptor:
     what the label depends on besides the molecule (reaction conditions)."""
 
@@ -139,7 +139,7 @@ class CovariatesConfig(StrictBaseModel):
         return self
 
 
-class FinetuneDataConfig(StrictBaseModel):
+class FinetuneDataConfig(StrictModel):
     #: Where the benchmark datasets live (one directory per ``dataset_id``).
     eval_root: Path
     #: One array task per entry.
@@ -162,7 +162,7 @@ class FinetuneDataConfig(StrictBaseModel):
         return self
 
 
-class OptimisationConfig(StrictBaseModel):
+class OptimisationConfig(StrictModel):
     epochs: int = Field(gt=0)
     #: Peak learning rate of the adapters, or of the encoder for ``kind: full``.
     learning_rate: float = Field(gt=0)
@@ -177,7 +177,7 @@ class OptimisationConfig(StrictBaseModel):
     early_stopping_patience: int = Field(gt=0)
 
 
-class FinetuneConfig(StrictBaseModel):
+class FinetuneConfig(StrictModel):
     #: The ``learner_name`` of the predictions.
     name: str
     model: TrainingRunModelConfig

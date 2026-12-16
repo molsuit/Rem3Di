@@ -10,13 +10,12 @@ precomputed embeddings (``BENCHMARK_DATA_FORMAT.md`` §7.5).
 from __future__ import annotations
 
 import hashlib
-import json
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, ClassVar, Literal
 
 import numpy as np
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import Field
 
 from remedi.embedding.projection import PooledProjection
 from remedi.inference import (
@@ -25,6 +24,7 @@ from remedi.inference import (
     RemediCalculator,
     read_spec,
 )
+from remedi_data.config_models import StrictModel, payload_identity
 from remedi_data.dataset import Dataset
 from remedi_data.format import sha256_of_file
 
@@ -47,10 +47,8 @@ class DatasetEmbedder:
         return projected.astype(np.float32)
 
 
-class _ModelEmbeddingConfig(BaseModel):
+class _ModelEmbeddingConfig(StrictModel):
     """What every descriptor of an exported model shares."""
-
-    model_config = ConfigDict(extra="forbid")
 
     output: ClassVar[Output]
 
@@ -102,7 +100,7 @@ def _mace_mean_identity(model_directory: Path) -> str:
             spec.architecture.embedding_preprocess_config.mace_layer_indices
         ),
     }
-    return hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()
+    return payload_identity(content)
 
 
 class MaceMeanConfig(_ModelEmbeddingConfig):

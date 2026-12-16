@@ -11,8 +11,10 @@ signed-rank test across datasets, and writes under ``output_root``:
   (positive: the first arm is better), interval, p, q, win probability, verdict.
 - ``across_datasets.parquet`` and ``comparisons.md``: one row per arm pair.
 - ``bootstrap_scores/<dataset_id>.npz``: every arm's replicate scores.
-- ``failures.yaml`` for datasets that could not be compared, and
-  ``comparison.yaml``, the config that produced the outputs.
+- ``failures.yaml`` for datasets that could not be compared (among them a
+  dataset on which an arm lacks a pinned split column, or, unpinned, on which
+  the arms have different split columns), and ``comparison.yaml``, the config
+  that produced the outputs.
 """
 
 from __future__ import annotations
@@ -73,6 +75,7 @@ def _bootstrap_or_failure(
             config.eval_root / dataset_id,
             config.bootstrap,
             same_structures=config.same_structures,
+            split_columns=config.split_columns,
         )
     except Exception as error:
         if not config.keep_going:

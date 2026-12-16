@@ -14,8 +14,9 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict, Field
 
+from remedi_data.config_models import StrictModel
 from remedi_data.format.provenance import FileHash
 from remedi_data.format.table import sha256_of_file
 
@@ -29,10 +30,10 @@ class PinnedFileError(ValueError):
     """A pinned file is missing, cannot be fetched, or has another sha256."""
 
 
-class PinnedFile(BaseModel):
+class PinnedFile(StrictModel):
     """One released file: its name in the raw directory, its sha256, its url."""
 
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(frozen=True)
 
     file_name: str = Field(min_length=1)
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$")

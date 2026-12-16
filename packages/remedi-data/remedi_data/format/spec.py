@@ -15,14 +15,13 @@ from typing import Annotated, Any, Literal
 
 import numpy as np
 from pydantic import (
-    BaseModel,
-    ConfigDict,
     Field,
     SerializerFunctionWrapHandler,
     model_serializer,
     model_validator,
 )
 
+from remedi_data.config_models import StrictModel, require_unique
 from remedi_data.format.split_codes import SPLIT_CODE_BY_NAME
 
 
@@ -108,10 +107,8 @@ def metrics_with_headline(
     return ordered
 
 
-class IdentityLabelTransform(BaseModel):
+class IdentityLabelTransform(StrictModel):
     """The default: the label is scored on the scale it is stored on."""
-
-    model_config = ConfigDict(extra="forbid")
 
     kind: Literal["identity"] = "identity"
 
@@ -119,14 +116,12 @@ class IdentityLabelTransform(BaseModel):
         return np.asarray(values, dtype=float)
 
 
-class Log10LabelTransform(BaseModel):
+class Log10LabelTransform(StrictModel):
     """``log10(max(y, clip_minimum) + offset)``; NaN (a missing label) stays NaN.
 
     The defaults reproduce the ASAP / Polaris antiviral-admet-2025 scorer,
     ``np.log10(np.clip(y, a_min=0, a_max=None) + 1)``.
     """
-
-    model_config = ConfigDict(extra="forbid")
 
     kind: Literal["log10"] = "log10"
     clip_minimum: float = 0.0
@@ -153,7 +148,7 @@ LabelTransform = Annotated[
 ]
 
 
-class LabelColumn(BaseModel):
+class LabelColumn(StrictModel):
     """One label column of ``table.parquet``.
 
     ``n_classes`` is required for, and only meaningful on, a ``multiclass``
@@ -166,8 +161,6 @@ class LabelColumn(BaseModel):
     scored on; the table always holds raw values. The identity default is left
     out of the serialised form, so a plain label dumps as it always has.
     """
-
-    model_config = ConfigDict(extra="forbid")
 
     name: str = Field(min_length=1)
     task_type: TaskType
@@ -228,10 +221,8 @@ class LabelColumn(BaseModel):
         return self
 
 
-class EvaluationSpec(BaseModel):
+class EvaluationSpec(StrictModel):
     """How a dataset is scored. Absent on a corpus that is only trained on."""
-
-    model_config = ConfigDict(extra="forbid")
 
     #: Every metric to compute; the first is the headline cell.
     metrics: list[EvalMetric] = Field(min_length=1)
@@ -263,7 +254,7 @@ class EvaluationSpec(BaseModel):
         return self
 
 
-class ConformerEnsembleSpec(BaseModel):
+class ConformerEnsembleSpec(StrictModel):
     """Declares that a dataset's rows are the conformers of its molecules.
 
     The table then carries ``CONFORMER_COLUMNS``, the conformers of a molecule
@@ -271,8 +262,6 @@ class ConformerEnsembleSpec(BaseModel):
     constant within a molecule (invariant 11). A dataset whose labels differ
     between conformers (a docking benchmark) declares no block.
     """
-
-    model_config = ConfigDict(extra="forbid")
 
     #: The unit of ``relative_energy``.
     energy_unit: Literal["kcal_per_mol"] = "kcal_per_mol"
@@ -282,10 +271,8 @@ class ConformerEnsembleSpec(BaseModel):
     description: str = ""
 
 
-class DatasetSpec(BaseModel):
+class DatasetSpec(StrictModel):
     """``dataset.yaml``. A reader refuses any ``format_version`` but 1."""
-
-    model_config = ConfigDict(extra="forbid")
 
     format_version: Literal[1] = 1
     dataset_id: str = Field(min_length=1)
@@ -304,9 +291,7 @@ class DatasetSpec(BaseModel):
 
     @model_validator(mode="after")
     def check_consistency(self) -> DatasetSpec:
-        names = self.label_names()
-        if len(set(names)) != len(names):
-            raise ValueError(f"duplicate label names in {names}")
+        require_unique("label names", self.label_names())
         if self.evaluation is not None and not self.labels:
             raise ValueError("an evaluation block needs at least one label to score")
         if self.conformer_ensemble is not None and self.geometry_origin is None:

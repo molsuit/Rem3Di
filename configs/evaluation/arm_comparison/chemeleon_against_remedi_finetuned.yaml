@@ -1,0 +1,236 @@
+# Paired bootstrap of CheMeleon fine-tuning against Rem3Di fine-tuning on all 37
+# molecular property benchmarks, with the frozen Rem3Di head and the from-scratch
+# D-MPNN as reference points. Every arm uses the same five seed splits and the
+# same test folds, so the bootstrap is paired per molecule.
+#
+# CheMeleon is the 2D descriptor-pretrained D-MPNN (Burns et al., JCIM 2026);
+# "D-MPNN from scratch" is the same architecture with random initial weights, so
+# the pair isolates what the pretraining buys on this panel.
+#
+#   uv run --no-sync python scripts/evaluation/compare_arms.py \
+#       --config configs/evaluation/arm_comparison/chemeleon_against_remedi_finetuned.yaml
+run_roots:
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/full_matched_lr_3e-4/AMES
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/full_matched_lr_3e-4/BBB_Martins
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/full_matched_lr_3e-4/Bioavailability_Ma
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/full_matched_lr_3e-4/CYP2C9_Substrate_CarbonMangels
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/full_matched_lr_3e-4/CYP2C9_Veith
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/full_matched_lr_3e-4/CYP2D6_Substrate_CarbonMangels
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/full_matched_lr_3e-4/CYP2D6_Veith
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/full_matched_lr_3e-4/CYP3A4_Substrate_CarbonMangels
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/full_matched_lr_3e-4/CYP3A4_Veith
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/full_matched_lr_3e-4/Caco2_Wang
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/full_matched_lr_3e-4/Clearance_Hepatocyte_AZ
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/full_matched_lr_3e-4/Clearance_Microsome_AZ
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/full_matched_lr_3e-4/DILI
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/full_matched_lr_3e-4/HIA_Hou
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/full_matched_lr_3e-4/Half_Life_Obach
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/full_matched_lr_3e-4/LD50_Zhu
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/full_matched_lr_3e-4/Lipophilicity_AstraZeneca
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/full_matched_lr_3e-4/PPBR_AZ
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/full_matched_lr_3e-4/Pgp_Broccatelli
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/full_matched_lr_3e-4/Solubility_AqSolDB
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/full_matched_lr_3e-4/VDss_Lombardo
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/full_matched_lr_3e-4/bace
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/full_matched_lr_3e-4/bace_pic50
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/full_matched_lr_3e-4/bbbp
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/full_matched_lr_3e-4/clintox
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/full_matched_lr_3e-4/esol
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/full_matched_lr_3e-4/freesolv
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/full_matched_lr_3e-4/hERG
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/full_matched_lr_3e-4/hiv
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/full_matched_lr_3e-4/lipophilicity
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/full_matched_lr_3e-4/polaris_adme_fang
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/full_matched_lr_3e-4/polaris_antiviral_admet
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/full_matched_lr_3e-4/polaris_antiviral_potency
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/full_matched_lr_3e-4/polaris_pkis2_subset
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/full_matched_lr_3e-4/polaris_pkis2_subset_cls
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/full_matched_lr_3e-4/sider
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/full_matched_lr_3e-4/tox21
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/head_only/AMES
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/head_only/BBB_Martins
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/head_only/Bioavailability_Ma
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/head_only/CYP2C9_Substrate_CarbonMangels
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/head_only/CYP2C9_Veith
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/head_only/CYP2D6_Substrate_CarbonMangels
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/head_only/CYP2D6_Veith
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/head_only/CYP3A4_Substrate_CarbonMangels
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/head_only/CYP3A4_Veith
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/head_only/Caco2_Wang
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/head_only/Clearance_Hepatocyte_AZ
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/head_only/Clearance_Microsome_AZ
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/head_only/DILI
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/head_only/HIA_Hou
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/head_only/Half_Life_Obach
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/head_only/LD50_Zhu
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/head_only/Lipophilicity_AstraZeneca
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/head_only/PPBR_AZ
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/head_only/Pgp_Broccatelli
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/head_only/Solubility_AqSolDB
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/head_only/VDss_Lombardo
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/head_only/bace
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/head_only/bace_pic50
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/head_only/bbbp
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/head_only/clintox
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/head_only/esol
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/head_only/freesolv
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/head_only/hERG
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/head_only/hiv
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/head_only/lipophilicity
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/head_only/polaris_adme_fang
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/head_only/polaris_antiviral_admet
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/head_only/polaris_antiviral_potency
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/head_only/polaris_pkis2_subset
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/head_only/polaris_pkis2_subset_cls
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/head_only/sider
+  - /dais/fs/scratch/wedigs/remedi/finetune_runs/panel/head_only/tox21
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemeleon/AMES
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemeleon/BBB_Martins
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemeleon/Bioavailability_Ma
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemeleon/CYP2C9_Substrate_CarbonMangels
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemeleon/CYP2C9_Veith
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemeleon/CYP2D6_Substrate_CarbonMangels
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemeleon/CYP2D6_Veith
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemeleon/CYP3A4_Substrate_CarbonMangels
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemeleon/CYP3A4_Veith
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemeleon/Caco2_Wang
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemeleon/Clearance_Hepatocyte_AZ
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemeleon/Clearance_Microsome_AZ
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemeleon/DILI
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemeleon/HIA_Hou
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemeleon/Half_Life_Obach
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemeleon/LD50_Zhu
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemeleon/Lipophilicity_AstraZeneca
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemeleon/PPBR_AZ
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemeleon/Pgp_Broccatelli
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemeleon/Solubility_AqSolDB
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemeleon/VDss_Lombardo
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemeleon/bace
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemeleon/bace_pic50
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemeleon/bbbp
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemeleon/clintox
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemeleon/esol
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemeleon/freesolv
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemeleon/hERG
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemeleon/hiv
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemeleon/lipophilicity
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemeleon/polaris_adme_fang
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemeleon/polaris_antiviral_admet
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemeleon/polaris_antiviral_potency
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemeleon/polaris_pkis2_subset
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemeleon/polaris_pkis2_subset_cls
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemeleon/sider
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemeleon/tox21
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemprop/AMES
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemprop/BBB_Martins
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemprop/Bioavailability_Ma
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemprop/CYP2C9_Substrate_CarbonMangels
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemprop/CYP2C9_Veith
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemprop/CYP2D6_Substrate_CarbonMangels
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemprop/CYP2D6_Veith
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemprop/CYP3A4_Substrate_CarbonMangels
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemprop/CYP3A4_Veith
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemprop/Caco2_Wang
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemprop/Clearance_Hepatocyte_AZ
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemprop/Clearance_Microsome_AZ
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemprop/DILI
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemprop/HIA_Hou
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemprop/Half_Life_Obach
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemprop/LD50_Zhu
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemprop/Lipophilicity_AstraZeneca
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemprop/PPBR_AZ
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemprop/Pgp_Broccatelli
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemprop/Solubility_AqSolDB
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemprop/VDss_Lombardo
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemprop/bace
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemprop/bace_pic50
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemprop/bbbp
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemprop/clintox
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemprop/esol
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemprop/freesolv
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemprop/hERG
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemprop/hiv
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemprop/lipophilicity
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemprop/polaris_adme_fang
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemprop/polaris_antiviral_admet
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemprop/polaris_antiviral_potency
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemprop/polaris_pkis2_subset
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemprop/polaris_pkis2_subset_cls
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemprop/sider
+  - /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/chemprop/tox21
+eval_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/datasets
+output_root: /dais/fs/scratch/wedigs/remedi/eval_runs/graph_baselines/arm_comparison/chemeleon_against_remedi_finetuned
+arms:
+  - descriptor_name: drug_like_1m_per_atom_256
+    learner_name: full_matched_lr_3e-4
+    label: Rem3Di fine-tuned
+  - descriptor_name: drug_like_1m_per_atom_256
+    learner_name: head_only
+    label: Rem3Di frozen
+  - descriptor_name: smiles
+    learner_name: chemeleon_finetuned
+    label: CheMeleon fine-tuned
+  - descriptor_name: smiles
+    learner_name: chemeleon_finetuned_per_column
+    label: CheMeleon fine-tuned (per column)
+  - descriptor_name: smiles
+    learner_name: chemprop
+    label: D-MPNN from scratch
+dataset_ids:
+  - AMES
+  - BBB_Martins
+  - Bioavailability_Ma
+  - CYP2C9_Substrate_CarbonMangels
+  - CYP2C9_Veith
+  - CYP2D6_Substrate_CarbonMangels
+  - CYP2D6_Veith
+  - CYP3A4_Substrate_CarbonMangels
+  - CYP3A4_Veith
+  - Caco2_Wang
+  - Clearance_Hepatocyte_AZ
+  - Clearance_Microsome_AZ
+  - DILI
+  - HIA_Hou
+  - Half_Life_Obach
+  - LD50_Zhu
+  - Lipophilicity_AstraZeneca
+  - PPBR_AZ
+  - Pgp_Broccatelli
+  - Solubility_AqSolDB
+  - VDss_Lombardo
+  - bace
+  - bace_pic50
+  - bbbp
+  - clintox
+  - esol
+  - freesolv
+  - hERG
+  - hiv
+  - lipophilicity
+  - polaris_adme_fang
+  - polaris_antiviral_admet
+  - polaris_antiviral_potency
+  - polaris_pkis2_subset
+  - polaris_pkis2_subset_cls
+  - sider
+  - tox21
+split_columns:
+  - split__seed1
+  - split__seed2
+  - split__seed3
+  - split__seed4
+  - split__seed5
+bootstrap:
+  n_resamples: 2000
+  resample_splits: true
+  # TDC and MoleculeNet test folds are scaffold splits; the Polaris test folds
+  # are the shipped (temporal or curated) sets, resampled by molecule.
+  default_resampling_unit: scaffold
+  resampling_units:
+    polaris_adme_fang: molecule
+    polaris_antiviral_admet: molecule
+    polaris_antiviral_potency: molecule
+    polaris_pkis2_subset: molecule
+    polaris_pkis2_subset_cls: molecule
+false_discovery_rate: 0.05
+workers: 16

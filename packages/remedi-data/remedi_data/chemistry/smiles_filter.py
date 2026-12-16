@@ -12,7 +12,6 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import StrEnum
 
-from pydantic import BaseModel, ConfigDict
 from rdkit import Chem
 from rdkit.Chem.MolStandardize import rdMolStandardize
 from rdkit.Chem.SaltRemover import SaltRemover
@@ -21,17 +20,16 @@ from remedi_data.chemistry.elements import (
     ElementSet,
     allowed_element_symbols,
 )
+from remedi_data.config_models import StrictModel
 
 
-class SmilesFilterConfig(BaseModel):
+class SmilesFilterConfig(StrictModel):
     """The knobs of the SMILES filter.
 
     ``element_set`` is a named preset or an explicit list of element symbols;
     ``None`` switches the element gate off. ``max_atoms`` counts the atoms of
     the implicit-hydrogen molecule, i.e. heavy atoms for a parsed SMILES.
     """
-
-    model_config = ConfigDict(extra="forbid")
 
     max_atoms: int | None = 100
     element_set: ElementSet | list[str] | None = ElementSet.mace_off

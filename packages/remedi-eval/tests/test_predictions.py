@@ -1,10 +1,12 @@
 """Per-cell predictions (``BENCHMARK_DATA_FORMAT.md`` §7.6).
 
-Pins: every panel cell writes one predictions file and one index row;
-re-scoring a file through :func:`score_predictions` gives the cell's
-``results.csv`` rows for every task kind; files round-trip; and a file that
-does not belong to its benchmark (other structures, other folds, other
-dataset) or is malformed is refused.
+Pins: every panel cell writes one predictions file, found by
+:func:`find_predictions`; re-scoring a file through :func:`score_predictions`
+gives the cell's ``results.csv`` rows for every task kind; files round-trip;
+the test labels line up with the test predictions; and a file that does not
+belong to its benchmark (other structures, other folds, other dataset), is
+malformed, holds a value that is not finite, has the wrong width for its task
+kind or a probability outside [0, 1] is refused.
 """
 
 from __future__ import annotations
@@ -17,18 +19,19 @@ import pandas as pd
 import pytest
 
 from remedi_data.format import EvalMetric, LabelColumn, TaskType, structures_identity
+from remedi_data.runs.results import ArrayResult
 from remedi_eval.benchmark.cells import score_predictions
 from remedi_eval.benchmark.learners import LinearLearner, NullLearner
 from remedi_eval.descriptors import EcfpConfig, ProducerRecord
 from remedi_eval.framework import BenchmarkPanelConfig, EvalManifest, run_manifest
 from remedi_eval.predictions import (
-    INDEX_FILE_NAME,
     PREDICTIONS_DIRECTORY,
     CellPredictions,
     PredictedFold,
     PredictionsError,
     PredictionsMetadata,
     check_predictions,
+    find_predictions,
     read_predictions,
 )
 from remedi_eval.protocol import load_benchmark
@@ -128,7 +131,7 @@ def _run_panel(tmp_path: Path) -> Path:
             ],
         )
     )
-    assert summary.n_failed == 0
+    assert summary.succeeded
     return output_root
 
 
@@ -140,18 +143,25 @@ def test_every_cell_writes_predictions_that_rescore_to_its_result_rows(
     output_root = _run_panel(tmp_path)
     benchmark = load_benchmark(dataset_dir)
     results = pd.read_csv(output_root / "benchmark" / "results.csv")
-    index = pd.read_csv(output_root / PREDICTIONS_DIRECTORY / INDEX_FILE_NAME)
+    stored = find_predictions(output_root)
 
     # One file per cell: one descriptor x two learners x two split columns.
-    assert len(index) == 4
-    assert set(index["learner_name"]) == {"linear", "null_baseline"}
-    assert set(index["split_column"]) == {"split__seed1", "split__seed2"}
-    assert (index["n_valid"] == 2).all() and (index["n_test"] == 2).all()
-    assert (index["structures_sha256"] == structures_identity(dataset_dir)).all()
-
-    for file_name in index["file_name"]:
-        predictions = read_predictions(output_root / file_name)
+    assert len(stored) == 4
+    assert {file.metadata.learner_name for file in stored} == {
+        "linear",
+        "null_baseline",
+    }
+    assert {file.metadata.split_column for file in stored} == {
+        "split__seed1",
+        "split__seed2",
+    }
+    for file in stored:
+        predictions = read_predictions(file.path)
         metadata = predictions.metadata
+        assert metadata == file.metadata
+        assert metadata.structures_sha256 == structures_identity(dataset_dir)
+        assert np.sum(predictions.fold == PredictedFold.valid.value) == 2
+        assert np.sum(predictions.fold == PredictedFold.test.value) == 2
         cell_rows = results[
             (results["learner_name"] == metadata.learner_name)
             & (results["split_column"] == metadata.split_column)
@@ -173,9 +183,8 @@ def test_every_cell_writes_predictions_that_rescore_to_its_result_rows(
 def test_multiclass_prediction_columns_are_the_class_names(tmp_path: Path) -> None:
     _write_dataset(tmp_path, "multiclass")
     output_root = _run_panel(tmp_path)
-    index = pd.read_csv(output_root / PREDICTIONS_DIRECTORY / INDEX_FILE_NAME)
 
-    predictions = read_predictions(output_root / index["file_name"].iloc[0])
+    predictions = read_predictions(find_predictions(output_root)[0].path)
 
     assert predictions.metadata.target_columns == ["kind"]
     assert predictions.metadata.prediction_columns == ["a", "b", "c"]
@@ -185,20 +194,26 @@ def test_multiclass_prediction_columns_are_the_class_names(tmp_path: Path) -> No
 def test_the_descriptor_and_learner_are_identified(tmp_path: Path) -> None:
     _write_dataset(tmp_path, "binary")
     output_root = _run_panel(tmp_path)
-    index = pd.read_csv(output_root / PREDICTIONS_DIRECTORY / INDEX_FILE_NAME)
+    metadata = [file.metadata for file in find_predictions(output_root)]
 
     descriptor = EcfpConfig(name="ecfp_128", fingerprint_size=128)
-    assert (index["descriptor_identity"] == descriptor.identity()).all()
+    assert {cell.descriptor_identity for cell in metadata} == {descriptor.identity()}
     # Two learner configs, two identities; the same config across splits, one.
-    assert index.groupby("learner_name")["learner_identity"].nunique().eq(1).all()
-    assert index["learner_identity"].nunique() == 2
+    identities = {(cell.learner_name, cell.learner_identity) for cell in metadata}
+    assert len(identities) == 2
+    assert len({identity for _, identity in identities}) == 2
 
 
 def _cell_predictions(
-    dataset_dir: Path, target_columns: list[str] | None = None
+    dataset_dir: Path,
+    target_columns: list[str] | None = None,
+    prediction_columns: list[str] | None = None,
 ) -> CellPredictions:
+    """Predictions of ``split__seed1`` rising from 0.1 to 0.9 over the rows,
+    one column per prediction column (default: the target columns)."""
     benchmark = load_benchmark(dataset_dir)
     target_columns = target_columns or benchmark.target_columns
+    prediction_columns = prediction_columns or target_columns
     partition = benchmark.partition("split__seed1")
     metadata = PredictionsMetadata(
         dataset_id=benchmark.dataset_id,
@@ -211,14 +226,14 @@ def _cell_predictions(
         split_column="split__seed1",
         seed=3,
         target_columns=target_columns,
-        prediction_columns=target_columns,
+        prediction_columns=prediction_columns,
         producer=ProducerRecord(package="tests", version="0"),
     )
     n_rows = len(partition.valid) + len(partition.test)
     return CellPredictions.from_partition(
         metadata,
         partition,
-        np.tile(np.linspace(0.1, 0.9, n_rows)[:, None], (1, len(target_columns))),
+        np.tile(np.linspace(0.1, 0.9, n_rows)[:, None], (1, len(prediction_columns))),
     )
 
 
@@ -345,3 +360,238 @@ def test_malformed_predictions_are_refused(tmp_path: Path) -> None:
         )
     with pytest.raises(PredictionsError, match="unknown fold"):
         replace(predictions, fold=np.full(len(predictions.fold), "train"))
+
+
+# --------------------------------------------- values the scorers must refuse
+
+
+@pytest.mark.parametrize("value", [np.nan, np.inf, -np.inf])
+def test_a_prediction_that_is_not_finite_is_refused_naming_its_place(
+    tmp_path: Path, value: float
+) -> None:
+    """A NaN was ranked highest by the weighted AUROC (one NaN in six rows gave
+    AUROC 0.667, AUPRC 1.0); a diverged fit must not reach disk."""
+    predictions = _cell_predictions(_write_dataset(tmp_path, "binary"))
+    y_pred = predictions.y_pred.copy()
+    y_pred[3, 0] = value
+
+    with pytest.raises(PredictionsError, match="not finite") as raised:
+        replace(predictions, y_pred=y_pred)
+    message = str(raised.value)
+    assert f"row 3 (structure {predictions.structure_id[3]}" in message
+    assert "column 'active'" in message
+
+
+def test_a_file_holding_a_nan_is_refused_on_reading(tmp_path: Path) -> None:
+    """An outside producer that writes its arrays itself."""
+    predictions = _cell_predictions(_write_dataset(tmp_path, "binary"))
+    result = predictions.to_result()
+    result.arrays["y_pred"][-1, 0] = np.nan
+    result.serialize_to(tmp_path / "outside")
+
+    with pytest.raises(PredictionsError, match=r"\.npz: .*not finite"):
+        read_predictions(tmp_path / "outside" / result.file_name)
+
+
+@pytest.mark.parametrize(
+    "rounded",
+    [
+        # A weighted mean of probabilities over conformers, in float64.
+        np.nextafter(1.0, 2.0),
+        # The same in float32: 1.0000001.
+        float(np.nextafter(np.float32(1.0), np.float32(2.0))),
+        # 1 - p in float32 for a p that rounded to just above one.
+        float(-np.finfo(np.float32).eps),
+    ],
+)
+def test_a_probability_off_by_rounding_is_accepted(
+    tmp_path: Path, rounded: float
+) -> None:
+    dataset_dir = _write_dataset(tmp_path, "binary")
+    predictions = _cell_predictions(dataset_dir)
+    y_pred = predictions.y_pred.copy()
+    y_pred[0, 0] = rounded
+
+    check_predictions(replace(predictions, y_pred=y_pred), load_benchmark(dataset_dir))
+
+
+@pytest.mark.parametrize("value", [1.0 + 1e-5, -1e-5])
+def test_a_probability_off_by_more_than_rounding_is_refused(
+    tmp_path: Path, value: float
+) -> None:
+    dataset_dir = _write_dataset(tmp_path, "binary")
+    predictions = _cell_predictions(dataset_dir)
+    y_pred = predictions.y_pred.copy()
+    y_pred[0, 0] = value
+
+    with pytest.raises(PredictionsError, match="not probabilities"):
+        check_predictions(
+            replace(predictions, y_pred=y_pred), load_benchmark(dataset_dir)
+        )
+
+
+def test_a_cell_whose_fit_diverged_is_a_failure_and_writes_no_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from remedi_eval.benchmark import cells
+
+    _write_dataset(tmp_path, "binary")
+    fit = cells.predict_cell
+
+    def diverging(learner, kind, folds, cell) -> np.ndarray:
+        predicted = fit(learner, kind, folds, cell)
+        if learner.name == "linear":
+            predicted[0] = np.nan
+        return predicted
+
+    monkeypatch.setattr(cells, "predict_cell", diverging)
+    output_root = tmp_path / "eval_out"
+    summary = run_manifest(
+        EvalManifest(
+            model=EcfpConfig(name="ecfp_128", fingerprint_size=128),
+            output_root=output_root,
+            tasks=[
+                BenchmarkPanelConfig(
+                    eval_root=tmp_path / "datasets",
+                    learners=[LinearLearner(ridge_alpha=1.0), NullLearner()],
+                    split_columns=["split__seed1"],
+                )
+            ],
+        )
+    )
+
+    assert not summary.succeeded
+    stored = find_predictions(output_root)
+    assert [file.metadata.learner_name for file in stored] == ["null_baseline"]
+
+
+def test_a_binary_producer_writing_two_softmax_columns_is_refused(
+    tmp_path: Path,
+) -> None:
+    """Scored on P(class 0), it gave 1 - AUROC with every other check passing."""
+    dataset_dir = _write_dataset(tmp_path, "binary")
+    predictions = _cell_predictions(
+        dataset_dir, prediction_columns=["inactive", "active"]
+    )
+    probability = predictions.y_pred[:, 1]
+    softmax = replace(
+        predictions, y_pred=np.stack([1.0 - probability, probability], axis=1)
+    )
+
+    with pytest.raises(PredictionsError, match="a binary benchmark needs 1"):
+        score_predictions(softmax, load_benchmark(dataset_dir))
+
+
+@pytest.mark.parametrize(
+    ("kind", "columns"),
+    [
+        ("regression", ["y_first"]),
+        ("multilabel", ["first", "second", "third"]),
+        ("multiclass", ["a", "b"]),
+    ],
+)
+def test_the_width_must_match_the_task_kind(
+    tmp_path: Path, kind: str, columns: list[str]
+) -> None:
+    dataset_dir = _write_dataset(tmp_path, kind)
+    benchmark = load_benchmark(dataset_dir)
+    target_columns = benchmark.target_columns
+    predictions = _cell_predictions(dataset_dir, target_columns, columns)
+
+    with pytest.raises(PredictionsError, match=f"a {kind} benchmark needs"):
+        check_predictions(predictions, benchmark)
+
+
+def test_multiclass_predictions_have_one_column_per_class(tmp_path: Path) -> None:
+    dataset_dir = _write_dataset(tmp_path, "multiclass")
+    benchmark = load_benchmark(dataset_dir)
+    predictions = _cell_predictions(dataset_dir, ["kind"], ["a", "b", "c"])
+    uniform = replace(predictions, y_pred=np.full(predictions.y_pred.shape, 1 / 3))
+
+    assert benchmark.class_count == 3
+    check_predictions(uniform, benchmark)
+
+
+@pytest.mark.parametrize("kind", ["binary", "multilabel", "multiclass"])
+def test_classification_predictions_must_be_probabilities(
+    tmp_path: Path, kind: str
+) -> None:
+    """Logits pass every other check and break accuracy."""
+    dataset_dir = _write_dataset(tmp_path, kind)
+    benchmark = load_benchmark(dataset_dir)
+    columns = ["a", "b", "c"] if kind == "multiclass" else None
+    predictions = _cell_predictions(dataset_dir, None, columns)
+    logits = predictions.y_pred.copy()
+    logits[2, -1] = -1.5
+
+    with pytest.raises(PredictionsError, match="not probabilities") as raised:
+        check_predictions(replace(predictions, y_pred=logits), benchmark)
+    assert f"row 2 (structure {predictions.structure_id[2]})" in str(raised.value)
+    assert f"{predictions.metadata.prediction_columns[-1]!r}" in str(raised.value)
+
+
+def test_regression_predictions_may_take_any_finite_value(tmp_path: Path) -> None:
+    dataset_dir = _write_dataset(tmp_path, "regression")
+    predictions = _cell_predictions(dataset_dir)
+
+    check_predictions(
+        replace(predictions, y_pred=predictions.y_pred * 100.0 - 50.0),
+        load_benchmark(dataset_dir),
+    )
+
+
+# ------------------------------------------------ labels and file discovery
+
+
+def test_the_test_labels_line_up_with_the_test_predictions(tmp_path: Path) -> None:
+    dataset_dir = _write_dataset(tmp_path, "regression")
+    benchmark = load_benchmark(dataset_dir)
+    predictions = _cell_predictions(dataset_dir, ["y_second"])
+    # Each row predicts its own structure id; the rows are stored reversed.
+    order = np.arange(len(predictions.structure_id))[::-1]
+    reversed_rows = replace(
+        predictions,
+        structure_id=predictions.structure_id[order],
+        fold=predictions.fold[order],
+        y_pred=predictions.structure_id[order, None].astype(float),
+    )
+
+    test_fold = reversed_rows.test_labels(benchmark)
+
+    test_ids = benchmark.partition("split__seed1").test
+    np.testing.assert_array_equal(test_fold.partition.test, test_ids)
+    np.testing.assert_array_equal(test_fold.predictions[:, 0], test_ids)
+    np.testing.assert_array_equal(test_fold.labels, benchmark.targets(test_ids)[:, [1]])
+
+
+def test_the_test_labels_are_only_given_for_predictions_that_belong(
+    tmp_path: Path,
+) -> None:
+    predictions = _cell_predictions(_write_dataset(tmp_path, "binary"))
+    other = load_benchmark(_write_dataset(tmp_path, "regression"))
+
+    with pytest.raises(PredictionsError, match="cannot be scored"):
+        predictions.test_labels(other)
+
+
+def test_the_predictions_of_a_run_are_found_by_their_files(tmp_path: Path) -> None:
+    dataset_dir = _write_dataset(tmp_path, "binary")
+    run_root = tmp_path / "run"
+    with pytest.raises(FileNotFoundError, match="no predictions files"):
+        find_predictions(run_root)
+
+    predictions = _cell_predictions(dataset_dir)
+    predictions.to_result().serialize_to(run_root)
+    # What an interrupted atomic write leaves behind is not a predictions file.
+    (run_root / PREDICTIONS_DIRECTORY / ".0123abcd.partial.npz").write_bytes(b"")
+
+    (stored,) = find_predictions(run_root)
+    assert stored.path == run_root / predictions.file_name
+    assert stored.metadata == predictions.metadata
+
+    ArrayResult(
+        file_name=PREDICTIONS_DIRECTORY / "no_metadata.npz",
+        arrays={"y_pred": np.zeros(1)},
+    ).serialize_to(run_root)
+    with pytest.raises(PredictionsError, match=r"no_metadata\.npz lacks"):
+        find_predictions(run_root)

@@ -13,10 +13,11 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
-import yaml
 
 from remedi_data.dataset import Dataset
 from remedi_data.format import EvalMetric, LabelColumn, TaskType, structures_identity
+from remedi_data.runs.task_runner import STATUS_FILENAME, RunReport
+from remedi_data.yaml_io import read_model
 from remedi_eval.benchmark.learners import LinearLearner
 from remedi_eval.descriptors import (
     EcfpConfig,
@@ -260,9 +261,8 @@ def test_missing_embeddings_for_the_model_keep_the_baseline_rows(
     )
     rows = pd.read_csv(output_root / "benchmark" / "results.csv")
     assert list(rows["descriptor_name"]) == ["ecfp_128"]
-    failures = yaml.safe_load(
-        (output_root / "benchmark" / "failures.yaml").read_text()
-    )["failures"]
+    (panel,) = read_model(output_root / STATUS_FILENAME, RunReport).statuses
+    failures = panel.failures
     assert [
         (failure["dataset_id"], failure["descriptor_name"], failure["learner_name"])
         for failure in failures

@@ -179,7 +179,7 @@ def test_panel_task_scores_multiclass_and_writes_the_per_class_report(
             )
         ],
     )
-    assert run_manifest(manifest).n_failed == 0
+    assert run_manifest(manifest).succeeded
 
     benchmark_dir = manifest.output_root / "benchmark"
     results = pd.read_csv(benchmark_dir / "results.csv")
@@ -287,7 +287,7 @@ def test_two_learners_of_one_kind_write_separate_multiclass_reports(
             )
         ],
     )
-    assert run_manifest(manifest).n_failed == 0
+    assert run_manifest(manifest).succeeded
 
     benchmark_dir = manifest.output_root / "benchmark"
     results = pd.read_csv(benchmark_dir / "results.csv")
