@@ -1,0 +1,62 @@
+# Full fine-tuning of the released checkpoint on the three MoleculeNet regression sets under
+# the RANDOM split of Wu et al. 2018, so that the paper's ESOL and FreeSolv cells exist under
+# the protocol the published baselines use. Every setting below is the headline panel's
+# (configs/finetuning/panel/full_matched_lr_3e-4.yaml); only the data section and the output
+# root differ, so this arm and the scaffold panel's are the same learner.
+#
+# The frozen arms of the same checkpoint on these splits are submitted separately through
+# configs/evaluation/molnet_random_splits/drug_like_1m_per_atom_256.yaml in the
+# molnet-random-splits worktree, and D-MPNN through
+# configs/evaluation/graph_baselines/chemprop_molnet_random.yaml in the graph-baselines one.
+#
+# The random test fold differs per seed and from the scaffold fold, so an arm comparison
+# against any scaffold-split result needs same_structures: false.
+#
+#   uv run python scripts/finetuning/submit_finetune.py \
+#       configs/finetuning/molnet_random/full_matched_lr_3e-4.yaml \
+#       --name molnet_random --time 01:00:00
+name: full_matched_lr_3e-4
+model:
+  kind: training_run
+  name: drug_like_1m_per_atom_256
+  directory: /dais/fs/scratch/wedigs/remedi/training_runs/drug_like_1m/0-2026_11_20_14_27_34-per_atom_256
+  encoder_weights: pretrained
+adaptation:
+  kind: full
+head:
+  hidden_dimensions:
+  - 256
+  dropout: 0.1
+  activation: silu
+data:
+  eval_root: /dais/fs/scratch/wedigs/remedi/benchmark_data_random_splits/datasets
+  dataset_ids:
+  - esol
+  - freesolv
+  - lipophilicity
+  split_columns:
+  - split__random_seed1
+  - split__random_seed2
+  - split__random_seed3
+  - split__random_seed4
+  - split__random_seed5
+  dataloader:
+    batch_sampling:
+      kind: bucket_batch
+      max_atoms_per_batch: 4000
+      max_batch_size: 32
+    num_workers: 8
+optimisation:
+  epochs: 40
+  learning_rate: 0.0003
+  head_learning_rate: 0.0003
+  learning_rate_schedule:
+    kind: warm_up_cosine
+    warm_up_fraction: 0.05
+  weight_decay: 0.001
+  max_grad_norm: 1.0
+  early_stopping_patience: 8
+seed: 0
+output_root: /dais/fs/scratch/wedigs/remedi/finetune_runs/molnet_random/full_matched_lr_3e-4
+save_trained_state: false
+compile: false
