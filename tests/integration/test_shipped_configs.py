@@ -8,11 +8,15 @@ that claims nothing, so a new config directory needs an entry here.
 
 from __future__ import annotations
 
+import hashlib
+import json
+import os
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import pytest
+from pydantic import BaseModel
 
 from remedi.configuration.architecture_config import ArchitectureConfig
 from remedi.configuration.mace_config import MaceConfig
@@ -33,7 +37,14 @@ from remedi_data.preparation.structures import StructurePreparationConfig
 from remedi_data.selection import SelectionBatchConfig
 from remedi_data.yaml_io import read_model
 from remedi_eval.aggregate import ComparisonConfig
+from remedi_eval.benchmark.conformers import strategy_identity
+from remedi_eval.descriptors.e3fp import E3fpConfig
+from remedi_eval.descriptors.ecfp import EcfpConfig
 from remedi_eval.descriptors.ohecc import OheccDescriptorConfig
+from remedi_eval.descriptors.precomputed import PrecomputedEmbeddingsConfig
+from remedi_eval.descriptors.revised_autocorrelation import (
+    RevisedAutocorrelationConfig,
+)
 from remedi_eval.descriptors.table_descriptors import TableDescriptorsConfig
 from remedi_eval.framework import (
     BenchmarkPanelConfig,
@@ -44,6 +55,7 @@ from remedi_eval.graph_models import ChempropModel, InitialWeights, TargetFittin
 from remedi_eval.molecule_clustering import (
     MoleculeClusteringBatchConfig,
 )
+from remedi_eval.predictions import learner_identity
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 CONFIGS = REPOSITORY_ROOT / "configs"
@@ -122,6 +134,75 @@ def stand_in_mace_irreps(monkeypatch: pytest.MonkeyPatch) -> None:
 )
 def test_the_shipped_config_parses(path: Path, model: Any) -> None:
     read_model(path, model)
+
+
+#: What every shipped config resolves to, recorded before the refactor of
+#: 2026-12-16: the sha256 of its validated dump and the identities it defines.
+#: Rewriting a yaml (a shared base file, a paths file) must leave its dump as it
+#: is, and an identity may change only where the change is meant. Regenerate with
+#: ``UPDATE_GOLDENS=1 pytest tests/integration/test_shipped_configs.py``.
+GOLDEN_FILE = Path(__file__).with_name("golden") / "shipped_configs.json"
+
+#: Config classes whose ``identity()`` needs nothing from disk.
+_SELF_CONTAINED_IDENTITIES = (
+    EcfpConfig,
+    E3fpConfig,
+    RevisedAutocorrelationConfig,
+    PrecomputedEmbeddingsConfig,
+    ChempropModel,
+)
+
+
+def _children(value: Any, location: str) -> list[tuple[str, Any]]:
+    if isinstance(value, BaseModel):
+        return [
+            (f"{location}.{name}" if location else name, getattr(value, name))
+            for name in type(value).model_fields
+        ]
+    if isinstance(value, list | tuple):
+        return [(f"{location}[{index}]", item) for index, item in enumerate(value)]
+    if isinstance(value, dict):
+        return [(f"{location}[{key}]", item) for key, item in value.items()]
+    return []
+
+
+def config_identities(config: Any, location: str = "") -> dict[str, str]:
+    """Every identity a validated config defines, by where it sits in the config."""
+    found: dict[str, str] = {}
+    if isinstance(config, _SELF_CONTAINED_IDENTITIES):
+        found[f"{location}:identity"] = config.identity()
+    if isinstance(config, FinetuneConfig):
+        found[f"{location}:learner_identity"] = config.learner_identity()
+    if isinstance(config, BenchmarkPanelConfig):
+        for learner in config.learners:
+            found[f"{location}:learner[{learner.name}]"] = learner_identity(learner)
+        for strategy in config.conformer_strategies:
+            found[f"{location}:strategy[{strategy.name}]"] = strategy_identity(
+                strategy, config.conformer_filter
+            )
+    for child_location, child in _children(config, location):
+        found.update(config_identities(child, child_location))
+    return found
+
+
+@pytest.mark.usefixtures("stand_in_mace_irreps")
+def test_the_shipped_configs_resolve_to_their_recorded_dumps_and_identities() -> None:
+    resolved = {}
+    for path, (_, model) in CLAIMS.items():
+        config = read_model(path, model)
+        resolved[str(path.relative_to(CONFIGS))] = {
+            "dump_sha256": hashlib.sha256(
+                config.model_dump_json().encode()
+            ).hexdigest(),
+            "identities": config_identities(config),
+        }
+    if os.environ.get("UPDATE_GOLDENS"):
+        GOLDEN_FILE.parent.mkdir(exist_ok=True)
+        GOLDEN_FILE.write_text(json.dumps(resolved, indent=1, sort_keys=True) + "\n")
+    recorded = json.loads(GOLDEN_FILE.read_text())
+    assert sorted(resolved) == sorted(recorded), "configs added or removed"
+    changed = sorted(name for name in resolved if resolved[name] != recorded[name])
+    assert changed == [], "these configs no longer resolve to what was recorded"
 
 
 def test_every_shipped_yaml_is_claimed() -> None:

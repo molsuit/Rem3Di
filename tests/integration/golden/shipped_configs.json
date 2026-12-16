@@ -1,0 +1,1005 @@
+{
+ "dataset_creation/benchmark_conformer_ensembles.yaml": {
+  "dump_sha256": "3db2fe389353959d9299d0fd9666901673388ae5c75e72a735964b62d65bd214",
+  "identities": {}
+ },
+ "dataset_creation/build_datasets_template.yaml": {
+  "dump_sha256": "b4b19eef34472f52995cbfc85e0c0e2be4f3720f4ffee977da040032d66694f1",
+  "identities": {}
+ },
+ "dataset_creation/build_moleculenet_polaris_panel.yaml": {
+  "dump_sha256": "d8f15c7b53c45bb59258f5752c23016fb4e285456e3ff4f86696e0ab6d275fcc",
+  "identities": {}
+ },
+ "dataset_creation/build_tdc_panel.yaml": {
+  "dump_sha256": "f202fba73ee70e171ffbb658c0f6b577de347763a975d6ec2bbd900ccd441ec0",
+  "identities": {}
+ },
+ "dataset_creation/chiralcat/prepare_benchmark.yaml": {
+  "dump_sha256": "f7760c92e2e6e3550d19e91977c7dbe3a91d4e7247a9566e823b205b1fd37476",
+  "identities": {}
+ },
+ "dataset_creation/cluster_molecules.yaml": {
+  "dump_sha256": "9ffe07b206ce7ed03dbebbb76a6d25ef82b074ac8fde6b3b379be069fa6a1c61",
+  "identities": {}
+ },
+ "dataset_creation/dataset_comparison_dev.yaml": {
+  "dump_sha256": "5219f6d63fd0620369976c27b4c350e637ae0f4d2b18be50367a7f74d527bd25",
+  "identities": {}
+ },
+ "dataset_creation/ir_luminescence/conformer_ensembles.yaml": {
+  "dump_sha256": "331e19783b41c88c21f9688e0ed06eb67c5d3896ddbdacb036fea24dccc98cd6",
+  "identities": {}
+ },
+ "dataset_creation/ir_luminescence/conformer_store.yaml": {
+  "dump_sha256": "a421a73a02501646ee8e7f18ac5f0bb061a12ce4d5990c3f2803ea4d05c07133",
+  "identities": {}
+ },
+ "dataset_creation/ir_luminescence/prepare_ablations.yaml": {
+  "dump_sha256": "4c99cd5296fbf39de8af9336504289f0f6a7e1e0fdb22322517e2292b7f4dd35",
+  "identities": {}
+ },
+ "dataset_creation/ir_luminescence/prepare_benchmark.yaml": {
+  "dump_sha256": "3d9e158b046f4fdfd78ee7f4b2d9cab06f233f699ebd98e9840577e4b8ffc974",
+  "identities": {}
+ },
+ "dataset_creation/ir_luminescence/table_descriptors.yaml": {
+  "dump_sha256": "296fd968cceb5d5cb37fb0578acd171c4d1b740e3024a65dc7793c01ca08fb5c",
+  "identities": {}
+ },
+ "dataset_creation/ir_luminescence/table_descriptors_with_solvent.yaml": {
+  "dump_sha256": "d217e1b2c482deb96ab9c3f1cb0af80e61c53da01579b26bb13c65083deb8792",
+  "identities": {}
+ },
+ "dataset_creation/moleculenet_random_splits.yaml": {
+  "dump_sha256": "213a87e575eedc7a5151d5becb012b6bc1558d33d3801715713a17ef19470ac2",
+  "identities": {}
+ },
+ "dataset_creation/prepare_retrieval_conformers.yaml": {
+  "dump_sha256": "f941548ad9c181c5be4c66b3edcea4a77301aee5e3e4ace1547b5592b1fafe5a",
+  "identities": {}
+ },
+ "dataset_creation/prepare_structures.yaml": {
+  "dump_sha256": "21137f264257d7fcfff2b4498957556a9344720da5159ff52cae6cc2fc36a0ad",
+  "identities": {}
+ },
+ "dataset_creation/qm9or/ohecc_descriptor.yaml": {
+  "dump_sha256": "4b3e28097350bd3d60d9741fadbf30395a72ec48a2cdc14b1630be1511f0577e",
+  "identities": {}
+ },
+ "dataset_creation/qm9or/prepare_benchmark.yaml": {
+  "dump_sha256": "0f038f8cf004f79205aef7a458383c7cf41a94543ec504ea809eb3d43865ffdb",
+  "identities": {}
+ },
+ "dataset_creation/select_retrieval_conformers.yaml": {
+  "dump_sha256": "684c9b0e04cadfb77ca40870e1879addc71c21f00f0f8df2f9ddc567edfbbc85",
+  "identities": {}
+ },
+ "dataset_creation/select_structures.yaml": {
+  "dump_sha256": "910856991ebce69f1058c10e8ac384d5ae3d0690054d20ff1569e7cb8776d9e3",
+  "identities": {}
+ },
+ "dataset_creation/tmc_polymerization/conformer_ensembles.yaml": {
+  "dump_sha256": "47bcf672666ab0676e870954fa54ac037a7168e32fe9f72a1328eaf540e86b2c",
+  "identities": {}
+ },
+ "dataset_creation/tmc_polymerization/conformer_store.yaml": {
+  "dump_sha256": "27c1a14c2bf8ff75656fc0775522cf6a6e8dbe3cbc849958e462e098cfb628ba",
+  "identities": {}
+ },
+ "dataset_creation/tmc_polymerization/prepare_benchmark.yaml": {
+  "dump_sha256": "6e8f2b2a82ad460a88d132c0574586db6c38e4b01584f180f948174d4e4fcb02",
+  "identities": {}
+ },
+ "dataset_creation/tmc_polymerization/table_descriptors.yaml": {
+  "dump_sha256": "1405a645d5917ada86bbc1d45e6da4d23f4d5b51c30b354284f71826c210ad3d",
+  "identities": {}
+ },
+ "dataset_creation/tmc_polymerization/table_descriptors_with_conditions.yaml": {
+  "dump_sha256": "0a9128d44870003468a02a762b3fa1874820e26018ef590bd11ce17bc755e94a",
+  "identities": {}
+ },
+ "evaluation/arm_comparison/chemeleon_against_remedi_finetuned.yaml": {
+  "dump_sha256": "5472bcdc21280cf2eb23c454d3ecdbb8524d34fc310d3e93df09fdfa0676b7da",
+  "identities": {}
+ },
+ "evaluation/arm_comparison/conformer_ensembles_against_baselines.yaml": {
+  "dump_sha256": "e8abe6ddbcbdea5d5fcea3d2bcd3521a6e1f9c716c00c2ebaa8db4d3a57bf321",
+  "identities": {}
+ },
+ "evaluation/arm_comparison/conformer_strategies_drug_like_1m_per_atom_256.yaml": {
+  "dump_sha256": "9196fd7bee2c651d7bae77810f87d2b83efcc6e37d9e16579294872a9150b692",
+  "identities": {}
+ },
+ "evaluation/arm_comparison/conformer_strategies_drug_like_ensembles_weight_05.yaml": {
+  "dump_sha256": "7ae94524906f0aff42290f1ddc11e3a65a327d164b0bdb8a89a6a0920245b1dc",
+  "identities": {}
+ },
+ "evaluation/arm_comparison/conformer_strategies_mace_polar_layer1_mean.yaml": {
+  "dump_sha256": "b47c2e9c0936bbb22688245429b10760511fb202c436ae66e1477bf87717403d",
+  "identities": {}
+ },
+ "evaluation/arm_comparison/drug_like_1m.yaml": {
+  "dump_sha256": "0b7ec9a28071a6d397c05a7b812c4bd7f72caac79e0dd86be54b2586c35ee8f3",
+  "identities": {}
+ },
+ "evaluation/arm_comparison/drug_like_1m_learned_and_ecfp.yaml": {
+  "dump_sha256": "309dd6f57fd4d2f68d1e22b5b2fc7ace1a8b26ad13e4b4ec517ec41c89d65271",
+  "identities": {}
+ },
+ "evaluation/arm_comparison/drug_like_1m_with_pca256.yaml": {
+  "dump_sha256": "63b86ca574ea885a6442fa0454743af9a1b19334fd154824dda605e05c342bd7",
+  "identities": {}
+ },
+ "evaluation/arm_comparison/drug_like_ensembles.yaml": {
+  "dump_sha256": "ba271891a51d2e41fa824493e4656083129b23915fb1c312b90c0c012dcde4f0",
+  "identities": {}
+ },
+ "evaluation/arm_comparison/drug_like_small.yaml": {
+  "dump_sha256": "8c63908221f5911f22b90814b57d10e6974512b29e396925923ab6d25373f978",
+  "identities": {}
+ },
+ "evaluation/arm_comparison/finetuning_panel.yaml": {
+  "dump_sha256": "591b9f170114eaf46be437b5be41922011e30cedf0d07ebbcdaa272296976369",
+  "identities": {}
+ },
+ "evaluation/chiralcat/baselines_e3fp.yaml": {
+  "dump_sha256": "a2a55f926cbce59cff16b5d19a66a5cf458bf43d68eddb8266e74f2345d74363",
+  "identities": {
+   "model:identity": "e4f2397f075895e1bd2e1b9092e96402b092514accfd4e756f7b0d0d6b72f5ab",
+   "tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
+   "tasks[0]:learner[linear]": "a4cb2aa7e71079fa72bfc176e71f2081dc169bb70c6bfdec89893a661fc59120",
+   "tasks[0]:learner[mlp]": "2ca1327d50e5bab35086d6ecb76ded52e65648692d0c9cd44c51d5309775bc00",
+   "tasks[0]:strategy[single]": "1d4bbfd8996e40f58584bfbc9b63e95a8e083f2e0149c516dcbd4f09a8bbd210"
+  }
+ },
+ "evaluation/chiralcat/baselines_ecfp_chiral.yaml": {
+  "dump_sha256": "fa3f6f82735a26cc7f8d75c2b36129bcf4327f0101e60673fa2f56160dc2f11f",
+  "identities": {
+   "model:identity": "755d25789c50fcec3ea5dd8c89b413aa8d23afacb16b279922f2568405b9626a",
+   "tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
+   "tasks[0]:learner[linear]": "a4cb2aa7e71079fa72bfc176e71f2081dc169bb70c6bfdec89893a661fc59120",
+   "tasks[0]:strategy[single]": "1d4bbfd8996e40f58584bfbc9b63e95a8e083f2e0149c516dcbd4f09a8bbd210"
+  }
+ },
+ "evaluation/chiralcat/baselines_null.yaml": {
+  "dump_sha256": "59fd3dd52df95e3f42a7639ad03f239d6410d68e21cad1d243d61982304bd179",
+  "identities": {
+   "model:identity": "06fdfd540fc4a9c3d10943d61781fdc4c84e2630702e564d4369502c589e6c5f",
+   "tasks[0]:learner[null_baseline]": "0dc15ff5bf15efb58f3cc2b77f99ae3f1e0fe282b0a2e027ce0480ef58e8e517",
+   "tasks[0]:strategy[single]": "1d4bbfd8996e40f58584bfbc9b63e95a8e083f2e0149c516dcbd4f09a8bbd210"
+  }
+ },
+ "evaluation/chiralcat/frozen_drug_like_ensembles_weight_05.yaml": {
+  "dump_sha256": "14a0d3377624251ab702a3ad7ee9de1fb5b0552f048193d917964e4b583a9ca6",
+  "identities": {
+   "manifest.model:identity": "b69b139628e754fc70876d5c5f72c134b746530c00ec129f38b0ef48eb0ba826",
+   "manifest.tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
+   "manifest.tasks[0]:learner[linear]": "a4cb2aa7e71079fa72bfc176e71f2081dc169bb70c6bfdec89893a661fc59120",
+   "manifest.tasks[0]:learner[mlp]": "2ca1327d50e5bab35086d6ecb76ded52e65648692d0c9cd44c51d5309775bc00",
+   "manifest.tasks[0]:strategy[single]": "1d4bbfd8996e40f58584bfbc9b63e95a8e083f2e0149c516dcbd4f09a8bbd210"
+  }
+ },
+ "evaluation/chiralcat/mace_polar_layer1_mean.yaml": {
+  "dump_sha256": "8401a00be36dcb58eb31f1efa7341a903edb706ea1eb03b13547bda4ef645550",
+  "identities": {
+   "manifest.model:identity": "06fdfd540fc4a9c3d10943d61781fdc4c84e2630702e564d4369502c589e6c5f",
+   "manifest.tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
+   "manifest.tasks[0]:learner[linear]": "a4cb2aa7e71079fa72bfc176e71f2081dc169bb70c6bfdec89893a661fc59120",
+   "manifest.tasks[0]:learner[mlp]": "2ca1327d50e5bab35086d6ecb76ded52e65648692d0c9cd44c51d5309775bc00",
+   "manifest.tasks[0]:strategy[single]": "1d4bbfd8996e40f58584bfbc9b63e95a8e083f2e0149c516dcbd4f09a8bbd210"
+  }
+ },
+ "evaluation/conformer_ensembles/drug_like_1m_per_atom_256.yaml": {
+  "dump_sha256": "4b729d0db9e6ea78364a04fcbb942600057fafa81ec5cd2a0bfaa396171723cb",
+  "identities": {
+   "manifest.model:identity": "d3090c23fe331fe9854f83b32571d7a8d1e53ba27c72203de08b516055d3083a",
+   "manifest.tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
+   "manifest.tasks[0]:learner[linear]": "a4cb2aa7e71079fa72bfc176e71f2081dc169bb70c6bfdec89893a661fc59120",
+   "manifest.tasks[0]:learner[mlp]": "2ca1327d50e5bab35086d6ecb76ded52e65648692d0c9cd44c51d5309775bc00",
+   "manifest.tasks[0]:strategy[embedding_mean_boltzmann]": "48af6de7b23d8e66c7eab2ad500cb65c00f69aa101b95a4e976f70557fff209c",
+   "manifest.tasks[0]:strategy[embedding_mean_uniform]": "77bfc3164bea68ece7e87f21bdd9846b19928e0f76260cf0ff9756c95850ee28",
+   "manifest.tasks[0]:strategy[ensemble_loss_boltzmann]": "dbd05ad7bb001ee9994d3607256122a7813ebf1d8f27bdacdcb0c63dd2e36ed9",
+   "manifest.tasks[0]:strategy[ensemble_loss_uniform]": "8c7d853042278f57ead58fd889776d0fae9d343786884d0ec5c84dfee408e683",
+   "manifest.tasks[0]:strategy[lowest]": "0b18f8164f987961390d6afadffa544b0ca71cab6a4be068764228c2baab8141",
+   "manifest.tasks[0]:strategy[prediction_mean_boltzmann]": "aa50feda2c656003158661a7ec13126d4a28a5ea01f181619bc63b6d8d5982a2",
+   "manifest.tasks[0]:strategy[prediction_mean_uniform]": "872ac8adf99fe97791ddc20865651d2def26faa49980b99d542840fefd5bfdaf",
+   "manifest.tasks[0]:strategy[random_0]": "4f0927dd3fc993004d06d70820246d9c7aee9a000614bfc3207e5a8f7d53e810",
+   "manifest.tasks[0]:strategy[random_1]": "50bbd12622c13e47d80ba56f70750a74f6c28dfd25d83466ded50fc8bce60d3e",
+   "manifest.tasks[0]:strategy[random_2]": "624ebf852c580db0d426287d0bc18cc725c1d0a8969e1d66cfb157eeb44bf294",
+   "manifest.tasks[0]:strategy[random_3]": "5807085ab590f1940d4fed77fbf560afa1b3f47553ef0c253e29a25284d60fbf",
+   "manifest.tasks[0]:strategy[random_4]": "41db71f81cf91af22bfca8c91487dbb3bbb2c3507197d356a7f1496f5313d04d",
+   "manifest.tasks[0]:strategy[random_5]": "509386b6b03c0572bd513ee9f271491bab6326930c53f8346664884c2e3c75d5",
+   "manifest.tasks[0]:strategy[random_6]": "a414947621705a2c04f6964cd1e333401447fd5d0d4782196bda34a9d9363db8",
+   "manifest.tasks[0]:strategy[random_7]": "69280f62d79646830b365049eacc886f38f490744f5d78d34e57c463b0916948",
+   "manifest.tasks[0]:strategy[random_8]": "19f568f77d2d2ec15ea6bafe29392cf6fbb1b09825d602c309d7127d0629578e",
+   "manifest.tasks[0]:strategy[random_9]": "57c0614a064a0d03cbf9e7d91dda51864b5301911981a3a523fd34404d6e0b03",
+   "manifest.tasks[0]:strategy[reference]": "2540443bbf2d689048773861ef4244b7583f636e18027ba09ff64ef258513fc3"
+  }
+ },
+ "evaluation/conformer_ensembles/drug_like_ensembles_weight_05.yaml": {
+  "dump_sha256": "9de7f3f99fbe8c1c57f21526074218ac8c7658a62da23ea9b44c3df04001895a",
+  "identities": {
+   "manifest.model:identity": "edce68d246d0e3321bd8b7198a801b0215557b059904379ca61b15f77e7d781e",
+   "manifest.tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
+   "manifest.tasks[0]:learner[linear]": "a4cb2aa7e71079fa72bfc176e71f2081dc169bb70c6bfdec89893a661fc59120",
+   "manifest.tasks[0]:learner[mlp]": "2ca1327d50e5bab35086d6ecb76ded52e65648692d0c9cd44c51d5309775bc00",
+   "manifest.tasks[0]:strategy[embedding_mean_boltzmann]": "48af6de7b23d8e66c7eab2ad500cb65c00f69aa101b95a4e976f70557fff209c",
+   "manifest.tasks[0]:strategy[embedding_mean_uniform]": "77bfc3164bea68ece7e87f21bdd9846b19928e0f76260cf0ff9756c95850ee28",
+   "manifest.tasks[0]:strategy[ensemble_loss_boltzmann]": "dbd05ad7bb001ee9994d3607256122a7813ebf1d8f27bdacdcb0c63dd2e36ed9",
+   "manifest.tasks[0]:strategy[ensemble_loss_uniform]": "8c7d853042278f57ead58fd889776d0fae9d343786884d0ec5c84dfee408e683",
+   "manifest.tasks[0]:strategy[lowest]": "0b18f8164f987961390d6afadffa544b0ca71cab6a4be068764228c2baab8141",
+   "manifest.tasks[0]:strategy[prediction_mean_boltzmann]": "aa50feda2c656003158661a7ec13126d4a28a5ea01f181619bc63b6d8d5982a2",
+   "manifest.tasks[0]:strategy[prediction_mean_uniform]": "872ac8adf99fe97791ddc20865651d2def26faa49980b99d542840fefd5bfdaf",
+   "manifest.tasks[0]:strategy[random_0]": "4f0927dd3fc993004d06d70820246d9c7aee9a000614bfc3207e5a8f7d53e810",
+   "manifest.tasks[0]:strategy[random_1]": "50bbd12622c13e47d80ba56f70750a74f6c28dfd25d83466ded50fc8bce60d3e",
+   "manifest.tasks[0]:strategy[random_2]": "624ebf852c580db0d426287d0bc18cc725c1d0a8969e1d66cfb157eeb44bf294",
+   "manifest.tasks[0]:strategy[random_3]": "5807085ab590f1940d4fed77fbf560afa1b3f47553ef0c253e29a25284d60fbf",
+   "manifest.tasks[0]:strategy[random_4]": "41db71f81cf91af22bfca8c91487dbb3bbb2c3507197d356a7f1496f5313d04d",
+   "manifest.tasks[0]:strategy[random_5]": "509386b6b03c0572bd513ee9f271491bab6326930c53f8346664884c2e3c75d5",
+   "manifest.tasks[0]:strategy[random_6]": "a414947621705a2c04f6964cd1e333401447fd5d0d4782196bda34a9d9363db8",
+   "manifest.tasks[0]:strategy[random_7]": "69280f62d79646830b365049eacc886f38f490744f5d78d34e57c463b0916948",
+   "manifest.tasks[0]:strategy[random_8]": "19f568f77d2d2ec15ea6bafe29392cf6fbb1b09825d602c309d7127d0629578e",
+   "manifest.tasks[0]:strategy[random_9]": "57c0614a064a0d03cbf9e7d91dda51864b5301911981a3a523fd34404d6e0b03",
+   "manifest.tasks[0]:strategy[reference]": "2540443bbf2d689048773861ef4244b7583f636e18027ba09ff64ef258513fc3"
+  }
+ },
+ "evaluation/conformer_ensembles/mace_polar_layer1_mean.yaml": {
+  "dump_sha256": "a9c929b12dfee04bb1ebe4b8245e635f9d2ab45e6ac8b092087bf2d5a5acd332",
+  "identities": {
+   "manifest.model:identity": "7351edc2809eb72a4f769b8790d48c5f9438432d303fc02d9de6b1290711e0fe",
+   "manifest.tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
+   "manifest.tasks[0]:learner[linear]": "a4cb2aa7e71079fa72bfc176e71f2081dc169bb70c6bfdec89893a661fc59120",
+   "manifest.tasks[0]:learner[mlp]": "2ca1327d50e5bab35086d6ecb76ded52e65648692d0c9cd44c51d5309775bc00",
+   "manifest.tasks[0]:strategy[embedding_mean_boltzmann]": "48af6de7b23d8e66c7eab2ad500cb65c00f69aa101b95a4e976f70557fff209c",
+   "manifest.tasks[0]:strategy[embedding_mean_uniform]": "77bfc3164bea68ece7e87f21bdd9846b19928e0f76260cf0ff9756c95850ee28",
+   "manifest.tasks[0]:strategy[ensemble_loss_boltzmann]": "dbd05ad7bb001ee9994d3607256122a7813ebf1d8f27bdacdcb0c63dd2e36ed9",
+   "manifest.tasks[0]:strategy[ensemble_loss_uniform]": "8c7d853042278f57ead58fd889776d0fae9d343786884d0ec5c84dfee408e683",
+   "manifest.tasks[0]:strategy[lowest]": "0b18f8164f987961390d6afadffa544b0ca71cab6a4be068764228c2baab8141",
+   "manifest.tasks[0]:strategy[prediction_mean_boltzmann]": "aa50feda2c656003158661a7ec13126d4a28a5ea01f181619bc63b6d8d5982a2",
+   "manifest.tasks[0]:strategy[prediction_mean_uniform]": "872ac8adf99fe97791ddc20865651d2def26faa49980b99d542840fefd5bfdaf",
+   "manifest.tasks[0]:strategy[random_0]": "4f0927dd3fc993004d06d70820246d9c7aee9a000614bfc3207e5a8f7d53e810",
+   "manifest.tasks[0]:strategy[random_1]": "50bbd12622c13e47d80ba56f70750a74f6c28dfd25d83466ded50fc8bce60d3e",
+   "manifest.tasks[0]:strategy[random_2]": "624ebf852c580db0d426287d0bc18cc725c1d0a8969e1d66cfb157eeb44bf294",
+   "manifest.tasks[0]:strategy[random_3]": "5807085ab590f1940d4fed77fbf560afa1b3f47553ef0c253e29a25284d60fbf",
+   "manifest.tasks[0]:strategy[random_4]": "41db71f81cf91af22bfca8c91487dbb3bbb2c3507197d356a7f1496f5313d04d",
+   "manifest.tasks[0]:strategy[random_5]": "509386b6b03c0572bd513ee9f271491bab6326930c53f8346664884c2e3c75d5",
+   "manifest.tasks[0]:strategy[random_6]": "a414947621705a2c04f6964cd1e333401447fd5d0d4782196bda34a9d9363db8",
+   "manifest.tasks[0]:strategy[random_7]": "69280f62d79646830b365049eacc886f38f490744f5d78d34e57c463b0916948",
+   "manifest.tasks[0]:strategy[random_8]": "19f568f77d2d2ec15ea6bafe29392cf6fbb1b09825d602c309d7127d0629578e",
+   "manifest.tasks[0]:strategy[random_9]": "57c0614a064a0d03cbf9e7d91dda51864b5301911981a3a523fd34404d6e0b03",
+   "manifest.tasks[0]:strategy[reference]": "2540443bbf2d689048773861ef4244b7583f636e18027ba09ff64ef258513fc3"
+  }
+ },
+ "evaluation/descriptor_analysis/tmqm_drug_like_1m_per_atom_256.yaml": {
+  "dump_sha256": "f8cb89a0b83d7d7755ff19a5c3f40dc12067fe302317f13f11a4307bdd973348",
+  "identities": {
+   "analysis.descriptor:identity": "d474c635210bed4c0ea5d80772b95bf6737f0eb0ccad18aea7afc3ed9255b50b"
+  }
+ },
+ "evaluation/descriptor_analysis/tmqm_epochs_100.yaml": {
+  "dump_sha256": "a5c187bc8525c8ab07509637543cd0dfba520ccfe785e99f780cad1681e315fb",
+  "identities": {
+   "analysis.descriptor:identity": "33b512ed1358c38922acf894da9e88e1a52fb50177bca39b2d7b2c4c2c186229"
+  }
+ },
+ "evaluation/descriptor_analysis/tmqm_mace_polar_layer1_mean.yaml": {
+  "dump_sha256": "1230e4141be87dbc0b151841f447e647bec4f2ba5016ff10459afceb0548e7da",
+  "identities": {
+   "analysis.descriptor:identity": "06fdfd540fc4a9c3d10943d61781fdc4c84e2630702e564d4369502c589e6c5f"
+  }
+ },
+ "evaluation/descriptor_analysis/tmqm_noise_median_1.yaml": {
+  "dump_sha256": "26e2048510ee12279c81b4aa22afc4adae4eef17c461506d89f4f2caacc51e42",
+  "identities": {
+   "analysis.descriptor:identity": "f721caee33846b242beb31f8b63c21210062c88eb14f8bf1187e902b61a82f7a"
+  }
+ },
+ "evaluation/descriptor_analysis/tmqm_noise_median_4.yaml": {
+  "dump_sha256": "1cfe2d88bdba235d0b8400660dad7e247279922e2280cc03c93af458d22099f1",
+  "identities": {
+   "analysis.descriptor:identity": "b6e346e94e5d7684a5092e3374fd00fc0e32eccc3876d3214f592e78f8c5a0d5"
+  }
+ },
+ "evaluation/descriptor_analysis/tmqm_tmqm_and_benchmark_conformers.yaml": {
+  "dump_sha256": "8e0278076cf601fb9e50a0c1f144e1aa87243e2dbe8f6d7d647d79fdea399591",
+  "identities": {
+   "analysis.descriptor:identity": "859097f510da547b1a6f14bb42bb1f30b6b351b6a078992ae0d4f029f9dddc3f"
+  }
+ },
+ "evaluation/drug_like_1m/mace_polar_layer1_mean.yaml": {
+  "dump_sha256": "90b3ca02a65db5f0f798e63807f767ef0f4183db5c15d0ba85b74cca8f429da7",
+  "identities": {
+   "manifest.model:identity": "06fdfd540fc4a9c3d10943d61781fdc4c84e2630702e564d4369502c589e6c5f",
+   "manifest.tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
+   "manifest.tasks[0]:learner[linear]": "a4cb2aa7e71079fa72bfc176e71f2081dc169bb70c6bfdec89893a661fc59120",
+   "manifest.tasks[0]:learner[mlp]": "2ca1327d50e5bab35086d6ecb76ded52e65648692d0c9cd44c51d5309775bc00",
+   "manifest.tasks[0]:strategy[single]": "1d4bbfd8996e40f58584bfbc9b63e95a8e083f2e0149c516dcbd4f09a8bbd210"
+  }
+ },
+ "evaluation/drug_like_ensembles/weight_05.yaml": {
+  "dump_sha256": "f6ddc9a3fd3982e542a986384c1afde2c04dd7a6844071cfa59597fc1b7c0a87",
+  "identities": {
+   "manifest.model:identity": "b69b139628e754fc70876d5c5f72c134b746530c00ec129f38b0ef48eb0ba826",
+   "manifest.tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
+   "manifest.tasks[0]:learner[linear]": "a4cb2aa7e71079fa72bfc176e71f2081dc169bb70c6bfdec89893a661fc59120",
+   "manifest.tasks[0]:learner[mlp]": "2ca1327d50e5bab35086d6ecb76ded52e65648692d0c9cd44c51d5309775bc00",
+   "manifest.tasks[0]:strategy[single]": "1d4bbfd8996e40f58584bfbc9b63e95a8e083f2e0149c516dcbd4f09a8bbd210"
+  }
+ },
+ "evaluation/ecfp_lightgbm_moleculenet_polaris.yaml": {
+  "dump_sha256": "aa6164f0ed686a3b40cbbb78a81827811bd8feb94ed3d6b1b09a91aa12620d43",
+  "identities": {
+   "model:identity": "acf1d27585409946d2f305fec2fed2a34c585f659f2b534365f9bbcfbb367f1c",
+   "tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
+   "tasks[0]:strategy[single]": "1d4bbfd8996e40f58584bfbc9b63e95a8e083f2e0149c516dcbd4f09a8bbd210"
+  }
+ },
+ "evaluation/ecfp_lightgbm_tdc.yaml": {
+  "dump_sha256": "e91b18875fe71935f67ac6939f6cb4ab4e36ef16da38482b988e23d84d1bcf2f",
+  "identities": {
+   "model:identity": "acf1d27585409946d2f305fec2fed2a34c585f659f2b534365f9bbcfbb367f1c",
+   "tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
+   "tasks[0]:strategy[single]": "1d4bbfd8996e40f58584bfbc9b63e95a8e083f2e0149c516dcbd4f09a8bbd210"
+  }
+ },
+ "evaluation/ecfp_linear_moleculenet_polaris.yaml": {
+  "dump_sha256": "f0d65ee5979967caad84256af801e0046896ee07412da5689e8e6d23cedbb268",
+  "identities": {
+   "model:identity": "acf1d27585409946d2f305fec2fed2a34c585f659f2b534365f9bbcfbb367f1c",
+   "tasks[0]:learner[linear]": "a4cb2aa7e71079fa72bfc176e71f2081dc169bb70c6bfdec89893a661fc59120",
+   "tasks[0]:strategy[single]": "1d4bbfd8996e40f58584bfbc9b63e95a8e083f2e0149c516dcbd4f09a8bbd210"
+  }
+ },
+ "evaluation/ecfp_linear_tdc.yaml": {
+  "dump_sha256": "bab3c65ab1dee148b7bb75f44df4c42e3fab91d5524a3f7ac7931c4b77b7c1fa",
+  "identities": {
+   "model:identity": "acf1d27585409946d2f305fec2fed2a34c585f659f2b534365f9bbcfbb367f1c",
+   "tasks[0]:learner[linear]": "a4cb2aa7e71079fa72bfc176e71f2081dc169bb70c6bfdec89893a661fc59120",
+   "tasks[0]:strategy[single]": "1d4bbfd8996e40f58584bfbc9b63e95a8e083f2e0149c516dcbd4f09a8bbd210"
+  }
+ },
+ "evaluation/ecfp_mlp_moleculenet_polaris.yaml": {
+  "dump_sha256": "ff6b87d4ab48559187241a60de7a91e354ca9f13a3e9ff7fe65d2265664208b9",
+  "identities": {
+   "model:identity": "acf1d27585409946d2f305fec2fed2a34c585f659f2b534365f9bbcfbb367f1c",
+   "tasks[0]:learner[mlp]": "2ca1327d50e5bab35086d6ecb76ded52e65648692d0c9cd44c51d5309775bc00",
+   "tasks[0]:strategy[single]": "1d4bbfd8996e40f58584bfbc9b63e95a8e083f2e0149c516dcbd4f09a8bbd210"
+  }
+ },
+ "evaluation/graph_baselines/chemprop.yaml": {
+  "dump_sha256": "11b22d448ca0d34ca5071d09651fc05d08d252281c7893853270a970ee682149",
+  "identities": {
+   "tasks[0].models[0]:identity": "2a2d4e025ff6775139f5c4eae669fe5c81f9c9c2b64c117620b9707b62fd9860",
+   "tasks[0].models[1]:identity": "ddba1028fa5f959828c3b61436a7399e7f8df6120b7e00aad7688327cbf5c900",
+   "tasks[0].models[2]:identity": "a3d93c48d7963b66ec7e08d03cbe3c6b9fbd5b5a1f6931e30ef82ccffae62afa",
+   "tasks[0].models[3]:identity": "0fbc6905fdba5310d942adf444e255da75e9fd333eb1adf196d2e81d62133c23"
+  }
+ },
+ "evaluation/graph_baselines/chemprop_molnet_random.yaml": {
+  "dump_sha256": "b64b7470414adbf9ed6934ac52eebf43fe6e6407e8d9166091b5cd1f8267b151",
+  "identities": {
+   "tasks[0].models[0]:identity": "2a2d4e025ff6775139f5c4eae669fe5c81f9c9c2b64c117620b9707b62fd9860"
+  }
+ },
+ "evaluation/ir_luminescence/baselines.yaml": {
+  "dump_sha256": "684fa15421bb11c04dfded423b28a5f4ad21710eea1b3b074f48dd6e2e36b74b",
+  "identities": {
+   "model:identity": "79a3538e85806f8d2ba9603de766fec8023e86838ca527806cad35a949c19715",
+   "tasks[0].baseline_descriptors[0]:identity": "a561857d0b36f7f5bed6e4db870ad22955b0e64e7fb31a8e14845fcf2cc78ca1",
+   "tasks[0].baseline_descriptors[1]:identity": "caf519cf902d320de026f0e58544c05215a04640ed6017c03c309b88638605e4",
+   "tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
+   "tasks[0]:learner[linear]": "a4cb2aa7e71079fa72bfc176e71f2081dc169bb70c6bfdec89893a661fc59120",
+   "tasks[0]:learner[null_baseline]": "0dc15ff5bf15efb58f3cc2b77f99ae3f1e0fe282b0a2e027ce0480ef58e8e517",
+   "tasks[0]:strategy[single]": "1d4bbfd8996e40f58584bfbc9b63e95a8e083f2e0149c516dcbd4f09a8bbd210"
+  }
+ },
+ "evaluation/ir_luminescence/baselines_mlp.yaml": {
+  "dump_sha256": "d1260e68b18c01a9955c941fca0c769f89279d854868d4a8422b429980cb88d0",
+  "identities": {
+   "model:identity": "79a3538e85806f8d2ba9603de766fec8023e86838ca527806cad35a949c19715",
+   "tasks[0].baseline_descriptors[0]:identity": "a561857d0b36f7f5bed6e4db870ad22955b0e64e7fb31a8e14845fcf2cc78ca1",
+   "tasks[0].baseline_descriptors[1]:identity": "caf519cf902d320de026f0e58544c05215a04640ed6017c03c309b88638605e4",
+   "tasks[0]:learner[mlp]": "17cc9ee915b5509ddfb7f3373b95a6140977f5bd7c8aa9ff042024ccc07934ee",
+   "tasks[0]:strategy[single]": "1d4bbfd8996e40f58584bfbc9b63e95a8e083f2e0149c516dcbd4f09a8bbd210"
+  }
+ },
+ "evaluation/ir_luminescence/drug_like_1m_per_atom_256.yaml": {
+  "dump_sha256": "35723330da1a5e57410ffc548826d0161375e84d1775bcb9cdf1dfa02dbcd2a0",
+  "identities": {
+   "manifest.model:identity": "d474c635210bed4c0ea5d80772b95bf6737f0eb0ccad18aea7afc3ed9255b50b",
+   "manifest.tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
+   "manifest.tasks[0]:learner[linear]": "a4cb2aa7e71079fa72bfc176e71f2081dc169bb70c6bfdec89893a661fc59120",
+   "manifest.tasks[0]:learner[mlp]": "2ca1327d50e5bab35086d6ecb76ded52e65648692d0c9cd44c51d5309775bc00",
+   "manifest.tasks[0]:strategy[embedding_mean_boltzmann]": "48af6de7b23d8e66c7eab2ad500cb65c00f69aa101b95a4e976f70557fff209c",
+   "manifest.tasks[0]:strategy[embedding_mean_uniform]": "77bfc3164bea68ece7e87f21bdd9846b19928e0f76260cf0ff9756c95850ee28",
+   "manifest.tasks[0]:strategy[lowest]": "0b18f8164f987961390d6afadffa544b0ca71cab6a4be068764228c2baab8141",
+   "manifest.tasks[0]:strategy[prediction_mean_uniform]": "872ac8adf99fe97791ddc20865651d2def26faa49980b99d542840fefd5bfdaf"
+  }
+ },
+ "evaluation/ir_luminescence/epochs_100.yaml": {
+  "dump_sha256": "78eee0fd92fbf21c3abd84f94a8616ad9b8db3773ce088e32bac86dba1f696d1",
+  "identities": {
+   "manifest.model:identity": "33b512ed1358c38922acf894da9e88e1a52fb50177bca39b2d7b2c4c2c186229",
+   "manifest.tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
+   "manifest.tasks[0]:learner[linear]": "a4cb2aa7e71079fa72bfc176e71f2081dc169bb70c6bfdec89893a661fc59120",
+   "manifest.tasks[0]:learner[mlp]": "2ca1327d50e5bab35086d6ecb76ded52e65648692d0c9cd44c51d5309775bc00",
+   "manifest.tasks[0]:strategy[embedding_mean_boltzmann]": "48af6de7b23d8e66c7eab2ad500cb65c00f69aa101b95a4e976f70557fff209c",
+   "manifest.tasks[0]:strategy[embedding_mean_uniform]": "77bfc3164bea68ece7e87f21bdd9846b19928e0f76260cf0ff9756c95850ee28",
+   "manifest.tasks[0]:strategy[lowest]": "0b18f8164f987961390d6afadffa544b0ca71cab6a4be068764228c2baab8141",
+   "manifest.tasks[0]:strategy[prediction_mean_uniform]": "872ac8adf99fe97791ddc20865651d2def26faa49980b99d542840fefd5bfdaf"
+  }
+ },
+ "evaluation/ir_luminescence/geometry_ablation_drug_like_1m_per_atom_256.yaml": {
+  "dump_sha256": "eabb1b8f1466cdd939bf74908fa2f058fc8ac44d1dd8882e51cac01b5d3f87a7",
+  "identities": {
+   "manifest.model:identity": "d474c635210bed4c0ea5d80772b95bf6737f0eb0ccad18aea7afc3ed9255b50b",
+   "manifest.tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
+   "manifest.tasks[0]:learner[linear]": "a4cb2aa7e71079fa72bfc176e71f2081dc169bb70c6bfdec89893a661fc59120",
+   "manifest.tasks[0]:learner[mlp]": "2ca1327d50e5bab35086d6ecb76ded52e65648692d0c9cd44c51d5309775bc00",
+   "manifest.tasks[0]:strategy[single]": "1d4bbfd8996e40f58584bfbc9b63e95a8e083f2e0149c516dcbd4f09a8bbd210"
+  }
+ },
+ "evaluation/ir_luminescence/geometry_ablation_mace_polar_layer1_mean.yaml": {
+  "dump_sha256": "c46f9ba0d1a64cede6393160fb55816173d6b7a234da2979f05894443f4ed95e",
+  "identities": {
+   "manifest.model:identity": "06fdfd540fc4a9c3d10943d61781fdc4c84e2630702e564d4369502c589e6c5f",
+   "manifest.tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
+   "manifest.tasks[0]:learner[linear]": "a4cb2aa7e71079fa72bfc176e71f2081dc169bb70c6bfdec89893a661fc59120",
+   "manifest.tasks[0]:learner[mlp]": "2ca1327d50e5bab35086d6ecb76ded52e65648692d0c9cd44c51d5309775bc00",
+   "manifest.tasks[0]:strategy[single]": "1d4bbfd8996e40f58584bfbc9b63e95a8e083f2e0149c516dcbd4f09a8bbd210"
+  }
+ },
+ "evaluation/ir_luminescence/geometry_ablation_tmqm_and_benchmark_conformers.yaml": {
+  "dump_sha256": "8ad577a715253330ef9c460804f689746421866a84972b203dbc4b4384eda3fc",
+  "identities": {
+   "manifest.model:identity": "859097f510da547b1a6f14bb42bb1f30b6b351b6a078992ae0d4f029f9dddc3f",
+   "manifest.tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
+   "manifest.tasks[0]:learner[linear]": "a4cb2aa7e71079fa72bfc176e71f2081dc169bb70c6bfdec89893a661fc59120",
+   "manifest.tasks[0]:learner[mlp]": "2ca1327d50e5bab35086d6ecb76ded52e65648692d0c9cd44c51d5309775bc00",
+   "manifest.tasks[0]:strategy[single]": "1d4bbfd8996e40f58584bfbc9b63e95a8e083f2e0149c516dcbd4f09a8bbd210"
+  }
+ },
+ "evaluation/ir_luminescence/mace_polar_layer1_mean.yaml": {
+  "dump_sha256": "0736dba3743a4a5130d5a61ed2df537d4a92510a7b01b270ea3c861c3306ca70",
+  "identities": {
+   "manifest.model:identity": "06fdfd540fc4a9c3d10943d61781fdc4c84e2630702e564d4369502c589e6c5f",
+   "manifest.tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
+   "manifest.tasks[0]:learner[linear]": "a4cb2aa7e71079fa72bfc176e71f2081dc169bb70c6bfdec89893a661fc59120",
+   "manifest.tasks[0]:learner[mlp]": "2ca1327d50e5bab35086d6ecb76ded52e65648692d0c9cd44c51d5309775bc00",
+   "manifest.tasks[0]:strategy[embedding_mean_boltzmann]": "48af6de7b23d8e66c7eab2ad500cb65c00f69aa101b95a4e976f70557fff209c",
+   "manifest.tasks[0]:strategy[embedding_mean_uniform]": "77bfc3164bea68ece7e87f21bdd9846b19928e0f76260cf0ff9756c95850ee28",
+   "manifest.tasks[0]:strategy[lowest]": "0b18f8164f987961390d6afadffa544b0ca71cab6a4be068764228c2baab8141",
+   "manifest.tasks[0]:strategy[prediction_mean_uniform]": "872ac8adf99fe97791ddc20865651d2def26faa49980b99d542840fefd5bfdaf"
+  }
+ },
+ "evaluation/ir_luminescence/noise_median_1.yaml": {
+  "dump_sha256": "371748146ab845b6fb4224e30f4a3c359fca457756193cdce9d6f7e6e6cef2ec",
+  "identities": {
+   "manifest.model:identity": "f721caee33846b242beb31f8b63c21210062c88eb14f8bf1187e902b61a82f7a",
+   "manifest.tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
+   "manifest.tasks[0]:learner[linear]": "a4cb2aa7e71079fa72bfc176e71f2081dc169bb70c6bfdec89893a661fc59120",
+   "manifest.tasks[0]:learner[mlp]": "2ca1327d50e5bab35086d6ecb76ded52e65648692d0c9cd44c51d5309775bc00",
+   "manifest.tasks[0]:strategy[embedding_mean_boltzmann]": "48af6de7b23d8e66c7eab2ad500cb65c00f69aa101b95a4e976f70557fff209c",
+   "manifest.tasks[0]:strategy[embedding_mean_uniform]": "77bfc3164bea68ece7e87f21bdd9846b19928e0f76260cf0ff9756c95850ee28",
+   "manifest.tasks[0]:strategy[lowest]": "0b18f8164f987961390d6afadffa544b0ca71cab6a4be068764228c2baab8141",
+   "manifest.tasks[0]:strategy[prediction_mean_uniform]": "872ac8adf99fe97791ddc20865651d2def26faa49980b99d542840fefd5bfdaf"
+  }
+ },
+ "evaluation/ir_luminescence/noise_median_4.yaml": {
+  "dump_sha256": "19ddcc6ad8607d70deab50efd3f779551ecdd5a867d2cd6d83ec57df87f61587",
+  "identities": {
+   "manifest.model:identity": "b6e346e94e5d7684a5092e3374fd00fc0e32eccc3876d3214f592e78f8c5a0d5",
+   "manifest.tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
+   "manifest.tasks[0]:learner[linear]": "a4cb2aa7e71079fa72bfc176e71f2081dc169bb70c6bfdec89893a661fc59120",
+   "manifest.tasks[0]:learner[mlp]": "2ca1327d50e5bab35086d6ecb76ded52e65648692d0c9cd44c51d5309775bc00",
+   "manifest.tasks[0]:strategy[embedding_mean_boltzmann]": "48af6de7b23d8e66c7eab2ad500cb65c00f69aa101b95a4e976f70557fff209c",
+   "manifest.tasks[0]:strategy[embedding_mean_uniform]": "77bfc3164bea68ece7e87f21bdd9846b19928e0f76260cf0ff9756c95850ee28",
+   "manifest.tasks[0]:strategy[lowest]": "0b18f8164f987961390d6afadffa544b0ca71cab6a4be068764228c2baab8141",
+   "manifest.tasks[0]:strategy[prediction_mean_uniform]": "872ac8adf99fe97791ddc20865651d2def26faa49980b99d542840fefd5bfdaf"
+  }
+ },
+ "evaluation/ir_luminescence/tmqm_and_benchmark_conformers.yaml": {
+  "dump_sha256": "aa73d67911193a71af576d1d47b8200cb9f6d2321afc09e2640e116579e22db8",
+  "identities": {
+   "manifest.model:identity": "859097f510da547b1a6f14bb42bb1f30b6b351b6a078992ae0d4f029f9dddc3f",
+   "manifest.tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
+   "manifest.tasks[0]:learner[linear]": "a4cb2aa7e71079fa72bfc176e71f2081dc169bb70c6bfdec89893a661fc59120",
+   "manifest.tasks[0]:learner[mlp]": "2ca1327d50e5bab35086d6ecb76ded52e65648692d0c9cd44c51d5309775bc00",
+   "manifest.tasks[0]:strategy[embedding_mean_boltzmann]": "48af6de7b23d8e66c7eab2ad500cb65c00f69aa101b95a4e976f70557fff209c",
+   "manifest.tasks[0]:strategy[embedding_mean_uniform]": "77bfc3164bea68ece7e87f21bdd9846b19928e0f76260cf0ff9756c95850ee28",
+   "manifest.tasks[0]:strategy[lowest]": "0b18f8164f987961390d6afadffa544b0ca71cab6a4be068764228c2baab8141",
+   "manifest.tasks[0]:strategy[prediction_mean_uniform]": "872ac8adf99fe97791ddc20865651d2def26faa49980b99d542840fefd5bfdaf"
+  }
+ },
+ "evaluation/ir_luminescence/with_solvent.yaml": {
+  "dump_sha256": "063b1c1eb13898a136fb04d8c2f7eff6f9eb0e0720ffe73b6a81c066831de535",
+  "identities": {
+   "model:identity": "2dd8083533d00bcc193050caf7449e2b9855a968b6c437b3ba9803e207c909e7",
+   "tasks[0].baseline_descriptors[0]:identity": "334e2c5ef7011c48175148bbc16906ece22e3aca819d39486736f6e05fcb67c5",
+   "tasks[0].baseline_descriptors[1]:identity": "43b72d9889eb8336f6bbcc9aaeac4fab05d0563e787559192866d15684654ace",
+   "tasks[0].baseline_descriptors[2]:identity": "16d5f7936d45721fde7bb08489cdaa5fbc0445ecbc2c76fb989cd47c67557c0f",
+   "tasks[0].baseline_descriptors[3]:identity": "d6222b9dc1210f2e8962cb13e440ab6d00a14185e78e4bfb59de55a8ca1adf90",
+   "tasks[0].baseline_descriptors[4]:identity": "e176a87ce053141e90587162d7cedfe581c6571261c9e0823da45fc1da0da76d",
+   "tasks[0].baseline_descriptors[5]:identity": "9e305826a9a2f0aef6e42df4052ea366dc1f1d6ea48506ed22c910724b7c723d",
+   "tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
+   "tasks[0]:learner[linear]": "a4cb2aa7e71079fa72bfc176e71f2081dc169bb70c6bfdec89893a661fc59120",
+   "tasks[0]:learner[mlp]": "17cc9ee915b5509ddfb7f3373b95a6140977f5bd7c8aa9ff042024ccc07934ee",
+   "tasks[0]:strategy[lowest]": "0b18f8164f987961390d6afadffa544b0ca71cab6a4be068764228c2baab8141"
+  }
+ },
+ "evaluation/molnet_random_splits/drug_like_1m_per_atom_256.yaml": {
+  "dump_sha256": "b89a4a8925f514792cc387eb31437a3e9178cb427bbcbcc0a8ca55d6dc3926f1",
+  "identities": {
+   "manifest.model:identity": "1b11182c016a264f0ecd40854c8fbab61a6b8669d0ef3aecd743e50473ea32dc",
+   "manifest.tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
+   "manifest.tasks[0]:learner[linear]": "a4cb2aa7e71079fa72bfc176e71f2081dc169bb70c6bfdec89893a661fc59120",
+   "manifest.tasks[0]:learner[mlp]": "2ca1327d50e5bab35086d6ecb76ded52e65648692d0c9cd44c51d5309775bc00",
+   "manifest.tasks[0]:strategy[single]": "1d4bbfd8996e40f58584bfbc9b63e95a8e083f2e0149c516dcbd4f09a8bbd210"
+  }
+ },
+ "evaluation/null_baseline_moleculenet_polaris.yaml": {
+  "dump_sha256": "0fdf4708dc4dee87d0671df6cc79c4fe5808969f501bc5f27e22ee6fbd2196a9",
+  "identities": {
+   "model:identity": "acf1d27585409946d2f305fec2fed2a34c585f659f2b534365f9bbcfbb367f1c",
+   "tasks[0]:learner[null_baseline]": "0dc15ff5bf15efb58f3cc2b77f99ae3f1e0fe282b0a2e027ce0480ef58e8e517",
+   "tasks[0]:strategy[single]": "1d4bbfd8996e40f58584bfbc9b63e95a8e083f2e0149c516dcbd4f09a8bbd210"
+  }
+ },
+ "evaluation/qm9or/baselines.yaml": {
+  "dump_sha256": "8f409f869eb0ff54d91b77a01bd5c57627a0dbb50ef543b4e46b2338df1b459f",
+  "identities": {
+   "model:identity": "92ba4a53d20af9463d32de086b7c469c85a20fc978b4fc4ad680088ecc739e69",
+   "tasks[0].baseline_descriptors[0]:identity": "acf1d27585409946d2f305fec2fed2a34c585f659f2b534365f9bbcfbb367f1c",
+   "tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
+   "tasks[0]:learner[linear]": "a4cb2aa7e71079fa72bfc176e71f2081dc169bb70c6bfdec89893a661fc59120",
+   "tasks[0]:strategy[single]": "1d4bbfd8996e40f58584bfbc9b63e95a8e083f2e0149c516dcbd4f09a8bbd210"
+  }
+ },
+ "evaluation/qm9or/baselines_e3fp.yaml": {
+  "dump_sha256": "cfdea1a2b858b36d1b0af47ee862eb925cfe8d2bc18948f93a5268a297901a85",
+  "identities": {
+   "model:identity": "e4f2397f075895e1bd2e1b9092e96402b092514accfd4e756f7b0d0d6b72f5ab",
+   "tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
+   "tasks[0]:strategy[single]": "1d4bbfd8996e40f58584bfbc9b63e95a8e083f2e0149c516dcbd4f09a8bbd210"
+  }
+ },
+ "evaluation/qm9or/baselines_mlp.yaml": {
+  "dump_sha256": "db595f0dd92dc8ede2e383bae32db11cc3ac9d63467d5b524953e54aaca0ae6a",
+  "identities": {
+   "model:identity": "92ba4a53d20af9463d32de086b7c469c85a20fc978b4fc4ad680088ecc739e69",
+   "tasks[0]:learner[mlp]": "2ca1327d50e5bab35086d6ecb76ded52e65648692d0c9cd44c51d5309775bc00",
+   "tasks[0]:strategy[single]": "1d4bbfd8996e40f58584bfbc9b63e95a8e083f2e0149c516dcbd4f09a8bbd210"
+  }
+ },
+ "evaluation/qm9or/baselines_ohecc.yaml": {
+  "dump_sha256": "da9ebe358e4941448d07c1f5380edd13fdf6ac71367a9020a0de63d9d30ba892",
+  "identities": {
+   "model:identity": "0b61165da77ce621e4c272c22d0978856897429f38714aed7948a50f1c321f09",
+   "tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
+   "tasks[0]:strategy[single]": "1d4bbfd8996e40f58584bfbc9b63e95a8e083f2e0149c516dcbd4f09a8bbd210"
+  }
+ },
+ "evaluation/qm9or/baselines_ohecc_mlp.yaml": {
+  "dump_sha256": "dbd4eaf695c7d7a3f491478160473b9cef50504978b5d4fa7cdf655eb5c8e00a",
+  "identities": {
+   "model:identity": "0b61165da77ce621e4c272c22d0978856897429f38714aed7948a50f1c321f09",
+   "tasks[0]:learner[mlp_500_200]": "8963b68ac5d6fc75a3128aeab7e8ce86f53177805e640f218cf4a09f01507ac6",
+   "tasks[0]:strategy[single]": "1d4bbfd8996e40f58584bfbc9b63e95a8e083f2e0149c516dcbd4f09a8bbd210"
+  }
+ },
+ "evaluation/qm9or/frozen_drug_like_ensembles_weight_05.yaml": {
+  "dump_sha256": "fc03d7c91b2d10281a70d516f6c8b4accda0163efa3bfe6ce7822ad3b2fe070a",
+  "identities": {
+   "manifest.model:identity": "b69b139628e754fc70876d5c5f72c134b746530c00ec129f38b0ef48eb0ba826",
+   "manifest.tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
+   "manifest.tasks[0]:learner[linear]": "a4cb2aa7e71079fa72bfc176e71f2081dc169bb70c6bfdec89893a661fc59120",
+   "manifest.tasks[0]:learner[mlp]": "2ca1327d50e5bab35086d6ecb76ded52e65648692d0c9cd44c51d5309775bc00",
+   "manifest.tasks[0]:strategy[single]": "1d4bbfd8996e40f58584bfbc9b63e95a8e083f2e0149c516dcbd4f09a8bbd210"
+  }
+ },
+ "evaluation/qm9or/frozen_drug_like_stereo_frozen_target.yaml": {
+  "dump_sha256": "ccf401f83acae1092d182dd9b4455b9e661e99fb64926ff5fc3fc9896b49b7a0",
+  "identities": {
+   "manifest.model:identity": "b3121518741600bd9b0d61ce289980ea456cc748902b58e2ec615413ed68a3ef",
+   "manifest.tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
+   "manifest.tasks[0]:learner[linear]": "a4cb2aa7e71079fa72bfc176e71f2081dc169bb70c6bfdec89893a661fc59120",
+   "manifest.tasks[0]:learner[mlp]": "2ca1327d50e5bab35086d6ecb76ded52e65648692d0c9cd44c51d5309775bc00",
+   "manifest.tasks[0]:strategy[single]": "1d4bbfd8996e40f58584bfbc9b63e95a8e083f2e0149c516dcbd4f09a8bbd210"
+  }
+ },
+ "evaluation/qm9or/frozen_drug_like_stereo_frozen_target_weight_8.yaml": {
+  "dump_sha256": "d0289e6e97cffaf0e049db621aae10e826fceb3c418444e88786d8b1e1113880",
+  "identities": {
+   "manifest.model:identity": "896ce6fded5384367dc97ff65ccbc2b2825e86bfeb16d781dc2edfaf443156b8",
+   "manifest.tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
+   "manifest.tasks[0]:learner[linear]": "a4cb2aa7e71079fa72bfc176e71f2081dc169bb70c6bfdec89893a661fc59120",
+   "manifest.tasks[0]:learner[mlp]": "2ca1327d50e5bab35086d6ecb76ded52e65648692d0c9cd44c51d5309775bc00",
+   "manifest.tasks[0]:strategy[single]": "1d4bbfd8996e40f58584bfbc9b63e95a8e083f2e0149c516dcbd4f09a8bbd210"
+  }
+ },
+ "evaluation/qm9or/frozen_drug_like_stereo_frozen_target_weight_8_fixed_scale.yaml": {
+  "dump_sha256": "1f6966fb2fd2f5e53a3debe925bfce0c6964ecb318d9cf383e5407c0215667c9",
+  "identities": {
+   "manifest.model:identity": "dd8ca9a7f54759bef09e4e3e5d1c10a71ff4697d6c1e224be441c551ffd0998e",
+   "manifest.tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
+   "manifest.tasks[0]:learner[linear]": "a4cb2aa7e71079fa72bfc176e71f2081dc169bb70c6bfdec89893a661fc59120",
+   "manifest.tasks[0]:learner[mlp]": "2ca1327d50e5bab35086d6ecb76ded52e65648692d0c9cd44c51d5309775bc00",
+   "manifest.tasks[0]:strategy[single]": "1d4bbfd8996e40f58584bfbc9b63e95a8e083f2e0149c516dcbd4f09a8bbd210"
+  }
+ },
+ "evaluation/qm9or/frozen_drug_like_stereo_input_only.yaml": {
+  "dump_sha256": "12dab58b7de8e8ea90a91f26d86d999dffcbe771597e07691df02f1dabfc58f0",
+  "identities": {
+   "manifest.model:identity": "9d7dbcbe42aa8a967f85fe8f1a95f6c215c39d7a97e8e57c9f54b80654f357be",
+   "manifest.tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
+   "manifest.tasks[0]:learner[linear]": "a4cb2aa7e71079fa72bfc176e71f2081dc169bb70c6bfdec89893a661fc59120",
+   "manifest.tasks[0]:learner[mlp]": "2ca1327d50e5bab35086d6ecb76ded52e65648692d0c9cd44c51d5309775bc00",
+   "manifest.tasks[0]:strategy[single]": "1d4bbfd8996e40f58584bfbc9b63e95a8e083f2e0149c516dcbd4f09a8bbd210"
+  }
+ },
+ "evaluation/tmc_polymerization/baselines.yaml": {
+  "dump_sha256": "ca93a3db615b73103f7101eeb4539e7f1eb12691e4514fca6a3ff8192556f325",
+  "identities": {
+   "model:identity": "79a3538e85806f8d2ba9603de766fec8023e86838ca527806cad35a949c19715",
+   "tasks[0].baseline_descriptors[0]:identity": "91525df2cfc3261377c0e224fae559b1f617bf1cc581f87c7fee55f10469aa2b",
+   "tasks[0].baseline_descriptors[1]:identity": "8e7ea4d7e45de6b754ff29661da4b013c5f2e6a20d65040fb65cfd4ea6e96c53",
+   "tasks[0].baseline_descriptors[2]:identity": "2b54db763b07da25e843e6a67c8c89bcc6b5a711b1908a8b4b2264140b987f75",
+   "tasks[0].baseline_descriptors[3]:identity": "4a954a01387e5d276b7abfec45b83004dd56d3d285019b5fa991a0a76e27e203",
+   "tasks[0].baseline_descriptors[4]:identity": "16a03ae83cfef8a6cbcd9732e118e25f0bd5e4438fbaeef3364eea1346006e7d",
+   "tasks[0].baseline_descriptors[5]:identity": "0ee60e637b6c3acf0b74e83c457d8407a051a89c6f760154f794a3d99361c7ef",
+   "tasks[0].baseline_descriptors[6]:identity": "caf519cf902d320de026f0e58544c05215a04640ed6017c03c309b88638605e4",
+   "tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
+   "tasks[0]:learner[linear]": "a4cb2aa7e71079fa72bfc176e71f2081dc169bb70c6bfdec89893a661fc59120",
+   "tasks[0]:learner[null_baseline]": "0dc15ff5bf15efb58f3cc2b77f99ae3f1e0fe282b0a2e027ce0480ef58e8e517",
+   "tasks[0]:strategy[single]": "1d4bbfd8996e40f58584bfbc9b63e95a8e083f2e0149c516dcbd4f09a8bbd210"
+  }
+ },
+ "evaluation/tmc_polymerization/baselines_mlp.yaml": {
+  "dump_sha256": "cb06d3ecc1239b018138a86ffa57e732f9deb7774521633b96d123d27de1b0f5",
+  "identities": {
+   "model:identity": "79a3538e85806f8d2ba9603de766fec8023e86838ca527806cad35a949c19715",
+   "tasks[0].baseline_descriptors[0]:identity": "91525df2cfc3261377c0e224fae559b1f617bf1cc581f87c7fee55f10469aa2b",
+   "tasks[0].baseline_descriptors[1]:identity": "8e7ea4d7e45de6b754ff29661da4b013c5f2e6a20d65040fb65cfd4ea6e96c53",
+   "tasks[0].baseline_descriptors[2]:identity": "2b54db763b07da25e843e6a67c8c89bcc6b5a711b1908a8b4b2264140b987f75",
+   "tasks[0].baseline_descriptors[3]:identity": "4a954a01387e5d276b7abfec45b83004dd56d3d285019b5fa991a0a76e27e203",
+   "tasks[0].baseline_descriptors[4]:identity": "16a03ae83cfef8a6cbcd9732e118e25f0bd5e4438fbaeef3364eea1346006e7d",
+   "tasks[0].baseline_descriptors[5]:identity": "0ee60e637b6c3acf0b74e83c457d8407a051a89c6f760154f794a3d99361c7ef",
+   "tasks[0].baseline_descriptors[6]:identity": "caf519cf902d320de026f0e58544c05215a04640ed6017c03c309b88638605e4",
+   "tasks[0]:learner[mlp]": "17cc9ee915b5509ddfb7f3373b95a6140977f5bd7c8aa9ff042024ccc07934ee",
+   "tasks[0]:strategy[single]": "1d4bbfd8996e40f58584bfbc9b63e95a8e083f2e0149c516dcbd4f09a8bbd210"
+  }
+ },
+ "evaluation/tmc_polymerization/drug_like_1m_per_atom_256.yaml": {
+  "dump_sha256": "6ae871e8a425ff35e7b0b37204403b67c8cc839077ebe956b560a314d219d797",
+  "identities": {
+   "manifest.model:identity": "d474c635210bed4c0ea5d80772b95bf6737f0eb0ccad18aea7afc3ed9255b50b",
+   "manifest.tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
+   "manifest.tasks[0]:learner[linear]": "a4cb2aa7e71079fa72bfc176e71f2081dc169bb70c6bfdec89893a661fc59120",
+   "manifest.tasks[0]:learner[mlp]": "2ca1327d50e5bab35086d6ecb76ded52e65648692d0c9cd44c51d5309775bc00",
+   "manifest.tasks[0]:strategy[embedding_mean_boltzmann]": "48af6de7b23d8e66c7eab2ad500cb65c00f69aa101b95a4e976f70557fff209c",
+   "manifest.tasks[0]:strategy[embedding_mean_uniform]": "77bfc3164bea68ece7e87f21bdd9846b19928e0f76260cf0ff9756c95850ee28",
+   "manifest.tasks[0]:strategy[lowest]": "0b18f8164f987961390d6afadffa544b0ca71cab6a4be068764228c2baab8141",
+   "manifest.tasks[0]:strategy[prediction_mean_uniform]": "872ac8adf99fe97791ddc20865651d2def26faa49980b99d542840fefd5bfdaf"
+  }
+ },
+ "evaluation/tmc_polymerization/epochs_100.yaml": {
+  "dump_sha256": "0f4adba90a227dfe196a9616c5a86afad764b95a8bb34881a0dd6aa91ed05998",
+  "identities": {
+   "manifest.model:identity": "33b512ed1358c38922acf894da9e88e1a52fb50177bca39b2d7b2c4c2c186229",
+   "manifest.tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
+   "manifest.tasks[0]:learner[linear]": "a4cb2aa7e71079fa72bfc176e71f2081dc169bb70c6bfdec89893a661fc59120",
+   "manifest.tasks[0]:learner[mlp]": "2ca1327d50e5bab35086d6ecb76ded52e65648692d0c9cd44c51d5309775bc00",
+   "manifest.tasks[0]:strategy[embedding_mean_boltzmann]": "48af6de7b23d8e66c7eab2ad500cb65c00f69aa101b95a4e976f70557fff209c",
+   "manifest.tasks[0]:strategy[embedding_mean_uniform]": "77bfc3164bea68ece7e87f21bdd9846b19928e0f76260cf0ff9756c95850ee28",
+   "manifest.tasks[0]:strategy[lowest]": "0b18f8164f987961390d6afadffa544b0ca71cab6a4be068764228c2baab8141",
+   "manifest.tasks[0]:strategy[prediction_mean_uniform]": "872ac8adf99fe97791ddc20865651d2def26faa49980b99d542840fefd5bfdaf"
+  }
+ },
+ "evaluation/tmc_polymerization/mace_polar_layer1_mean.yaml": {
+  "dump_sha256": "ccbb7775d20e8ac49ba9a7b446a7947429d79c08d1aad29a349f2839bd067e3f",
+  "identities": {
+   "manifest.model:identity": "06fdfd540fc4a9c3d10943d61781fdc4c84e2630702e564d4369502c589e6c5f",
+   "manifest.tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
+   "manifest.tasks[0]:learner[linear]": "a4cb2aa7e71079fa72bfc176e71f2081dc169bb70c6bfdec89893a661fc59120",
+   "manifest.tasks[0]:learner[mlp]": "2ca1327d50e5bab35086d6ecb76ded52e65648692d0c9cd44c51d5309775bc00",
+   "manifest.tasks[0]:strategy[embedding_mean_boltzmann]": "48af6de7b23d8e66c7eab2ad500cb65c00f69aa101b95a4e976f70557fff209c",
+   "manifest.tasks[0]:strategy[embedding_mean_uniform]": "77bfc3164bea68ece7e87f21bdd9846b19928e0f76260cf0ff9756c95850ee28",
+   "manifest.tasks[0]:strategy[lowest]": "0b18f8164f987961390d6afadffa544b0ca71cab6a4be068764228c2baab8141",
+   "manifest.tasks[0]:strategy[prediction_mean_uniform]": "872ac8adf99fe97791ddc20865651d2def26faa49980b99d542840fefd5bfdaf"
+  }
+ },
+ "evaluation/tmc_polymerization/noise_median_1.yaml": {
+  "dump_sha256": "f33de6ef87da0010a71bf3fbb978276af37b4b1ed5ab1e8f7861f13511c91eca",
+  "identities": {
+   "manifest.model:identity": "f721caee33846b242beb31f8b63c21210062c88eb14f8bf1187e902b61a82f7a",
+   "manifest.tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
+   "manifest.tasks[0]:learner[linear]": "a4cb2aa7e71079fa72bfc176e71f2081dc169bb70c6bfdec89893a661fc59120",
+   "manifest.tasks[0]:learner[mlp]": "2ca1327d50e5bab35086d6ecb76ded52e65648692d0c9cd44c51d5309775bc00",
+   "manifest.tasks[0]:strategy[embedding_mean_boltzmann]": "48af6de7b23d8e66c7eab2ad500cb65c00f69aa101b95a4e976f70557fff209c",
+   "manifest.tasks[0]:strategy[embedding_mean_uniform]": "77bfc3164bea68ece7e87f21bdd9846b19928e0f76260cf0ff9756c95850ee28",
+   "manifest.tasks[0]:strategy[lowest]": "0b18f8164f987961390d6afadffa544b0ca71cab6a4be068764228c2baab8141",
+   "manifest.tasks[0]:strategy[prediction_mean_uniform]": "872ac8adf99fe97791ddc20865651d2def26faa49980b99d542840fefd5bfdaf"
+  }
+ },
+ "evaluation/tmc_polymerization/noise_median_4.yaml": {
+  "dump_sha256": "529816769a0b70398f61512748ed49584ac99fb8f5983646acec37ea29f1c309",
+  "identities": {
+   "manifest.model:identity": "b6e346e94e5d7684a5092e3374fd00fc0e32eccc3876d3214f592e78f8c5a0d5",
+   "manifest.tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
+   "manifest.tasks[0]:learner[linear]": "a4cb2aa7e71079fa72bfc176e71f2081dc169bb70c6bfdec89893a661fc59120",
+   "manifest.tasks[0]:learner[mlp]": "2ca1327d50e5bab35086d6ecb76ded52e65648692d0c9cd44c51d5309775bc00",
+   "manifest.tasks[0]:strategy[embedding_mean_boltzmann]": "48af6de7b23d8e66c7eab2ad500cb65c00f69aa101b95a4e976f70557fff209c",
+   "manifest.tasks[0]:strategy[embedding_mean_uniform]": "77bfc3164bea68ece7e87f21bdd9846b19928e0f76260cf0ff9756c95850ee28",
+   "manifest.tasks[0]:strategy[lowest]": "0b18f8164f987961390d6afadffa544b0ca71cab6a4be068764228c2baab8141",
+   "manifest.tasks[0]:strategy[prediction_mean_uniform]": "872ac8adf99fe97791ddc20865651d2def26faa49980b99d542840fefd5bfdaf"
+  }
+ },
+ "evaluation/tmc_polymerization/tmqm_and_benchmark_conformers.yaml": {
+  "dump_sha256": "e3cdee2df167dfd08849225afec49c22d98ae0c5d3907ec2d3506e0de13bd705",
+  "identities": {
+   "manifest.model:identity": "859097f510da547b1a6f14bb42bb1f30b6b351b6a078992ae0d4f029f9dddc3f",
+   "manifest.tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
+   "manifest.tasks[0]:learner[linear]": "a4cb2aa7e71079fa72bfc176e71f2081dc169bb70c6bfdec89893a661fc59120",
+   "manifest.tasks[0]:learner[mlp]": "2ca1327d50e5bab35086d6ecb76ded52e65648692d0c9cd44c51d5309775bc00",
+   "manifest.tasks[0]:strategy[embedding_mean_boltzmann]": "48af6de7b23d8e66c7eab2ad500cb65c00f69aa101b95a4e976f70557fff209c",
+   "manifest.tasks[0]:strategy[embedding_mean_uniform]": "77bfc3164bea68ece7e87f21bdd9846b19928e0f76260cf0ff9756c95850ee28",
+   "manifest.tasks[0]:strategy[lowest]": "0b18f8164f987961390d6afadffa544b0ca71cab6a4be068764228c2baab8141",
+   "manifest.tasks[0]:strategy[prediction_mean_uniform]": "872ac8adf99fe97791ddc20865651d2def26faa49980b99d542840fefd5bfdaf"
+  }
+ },
+ "evaluation/tmc_polymerization/with_conditions.yaml": {
+  "dump_sha256": "91deeaa697f689d2ef11e7882b2b91261f6c2919372b58b667d580bf105b5bd7",
+  "identities": {
+   "model:identity": "75401dca828074bedea6cfc5bbf3bdcb8c5a210eda43cb46a482c9c61527869f",
+   "tasks[0].baseline_descriptors[0]:identity": "3505b6794dac0ddf57512745e442ede3f2df420cda34262b3aa6bd7a8a583f25",
+   "tasks[0].baseline_descriptors[1]:identity": "635569071277e211b893ca2c59ed799d4570b8f36109c59201ca33259a22d36a",
+   "tasks[0].baseline_descriptors[2]:identity": "f75d032ab0cc015ef03c6f95da8d05edc7692b3cc40fb95ac07049ffede50c24",
+   "tasks[0].baseline_descriptors[3]:identity": "0bbd135b283972d37dd21b726a2574ef7da92a5148347f27d42dcc2fbfb8d5b9",
+   "tasks[0].baseline_descriptors[4]:identity": "e886cdc8b8985e380b3a364f8ca5153ef47e6b68701b89f559c2c24e65d77cb9",
+   "tasks[0].baseline_descriptors[5]:identity": "019d8640785dc1a6666e26a3640d98c9eae5da60414f1675de2152a109e84628",
+   "tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
+   "tasks[0]:learner[linear]": "a4cb2aa7e71079fa72bfc176e71f2081dc169bb70c6bfdec89893a661fc59120",
+   "tasks[0]:learner[mlp]": "17cc9ee915b5509ddfb7f3373b95a6140977f5bd7c8aa9ff042024ccc07934ee",
+   "tasks[0]:strategy[lowest]": "0b18f8164f987961390d6afadffa544b0ca71cab6a4be068764228c2baab8141"
+  }
+ },
+ "finetuning/ir_luminescence/drug_like_full_matched_lr_3e-4.yaml": {
+  "dump_sha256": "d1e47fb2cd6f66b6e4a1f9181f28ec81d14443fb0ed01a5a383bbd35d6059b44",
+  "identities": {
+   ":learner_identity": "4ffb7af57a5452bf377b6fb0eebdd8678ff794e9896b0812aac85c6c00d06fb5"
+  }
+ },
+ "finetuning/ir_luminescence/drug_like_full_matched_lr_3e-4_reinitialised.yaml": {
+  "dump_sha256": "f69a8d1e4ab51276bdeb93f11ab16867c86f24c362335e8acb96fce75d836990",
+  "identities": {
+   ":learner_identity": "9c216fddab84a71a1f7c3509c2a0cc1181f8158c7be685748ea1dfbd61bcec56"
+  }
+ },
+ "finetuning/ir_luminescence/drug_like_head_only.yaml": {
+  "dump_sha256": "b0b82d48cc3b2f43a541fb89fa24d8c1afb820e5f48461831150ff80dd1d479c",
+  "identities": {
+   ":learner_identity": "c7032c32db37731e1c4c98b7ccc42eb1921820041b1946b150978f978b38d7b0"
+  }
+ },
+ "finetuning/ir_luminescence/drug_like_lora_rank_8_lr_3e-3.yaml": {
+  "dump_sha256": "e894bbd41c340ab1656611c68f38dcde0aa23218c169f9b45fc42ccef52455ff",
+  "identities": {
+   ":learner_identity": "a71daf0cac5184c5af75ecc7537a5170fc0361b546b49943efe12f356fd6ed9b"
+  }
+ },
+ "finetuning/ir_luminescence/tmc_pretrained_full_matched_lr_3e-4.yaml": {
+  "dump_sha256": "2c4851459843b036a027b1790ac4908fc122a1461cc68a554aa7e10db3e854fa",
+  "identities": {
+   ":learner_identity": "4ffb7af57a5452bf377b6fb0eebdd8678ff794e9896b0812aac85c6c00d06fb5"
+  }
+ },
+ "finetuning/ir_luminescence/tmc_pretrained_full_matched_lr_3e-4_reinitialised.yaml": {
+  "dump_sha256": "734d5120ae262797907c0ce18a589ec81bea94e763adeb51bec1d0669edeeda4",
+  "identities": {
+   ":learner_identity": "9c216fddab84a71a1f7c3509c2a0cc1181f8158c7be685748ea1dfbd61bcec56"
+  }
+ },
+ "finetuning/ir_luminescence/tmc_pretrained_head_only.yaml": {
+  "dump_sha256": "201b0137c6dc3bb7b5aa714057ec939fc574b40bc9cf7b618d6ca9a294f7dd86",
+  "identities": {
+   ":learner_identity": "c7032c32db37731e1c4c98b7ccc42eb1921820041b1946b150978f978b38d7b0"
+  }
+ },
+ "finetuning/ir_luminescence/tmc_pretrained_lora_rank_8_lr_3e-3.yaml": {
+  "dump_sha256": "a5833fa7f65fd2c2a79650eea21446cd85d1693ca8ce4baf22971ddce1f28173",
+  "identities": {
+   ":learner_identity": "a71daf0cac5184c5af75ecc7537a5170fc0361b546b49943efe12f356fd6ed9b"
+  }
+ },
+ "finetuning/molnet_random/full_matched_lr_3e-4.yaml": {
+  "dump_sha256": "1a67323338c6d593083a1f4d94a4408c4b11995daee0e830a1ab09fc0a278a2d",
+  "identities": {
+   ":learner_identity": "679d3b193e9b726eca344baa46b03ee0e76faccb4167ad22542cf6a51791a319"
+  }
+ },
+ "finetuning/panel/full_matched_lr_3e-4.yaml": {
+  "dump_sha256": "7d804b8fc516812d26a33bb9c9fe15e34dc918c3735775947d6f63f26fcfe854",
+  "identities": {
+   ":learner_identity": "679d3b193e9b726eca344baa46b03ee0e76faccb4167ad22542cf6a51791a319"
+  }
+ },
+ "finetuning/panel/full_matched_lr_3e-4_reinitialised.yaml": {
+  "dump_sha256": "7d5af8257eb1078c091783b4b112d97fe9d6a90d547df6c703c03fa0207c91f3",
+  "identities": {
+   ":learner_identity": "00dd19e57f9bbf49c6230ddd42fe4bb16f097c0bc5085d080536e5e6d1ecbeaf"
+  }
+ },
+ "finetuning/panel/head_only.yaml": {
+  "dump_sha256": "f885e606ef6b80630ebac33419564d821518157fedd1dee2f0c6c3713d541bbf",
+  "identities": {
+   ":learner_identity": "8928adf0c6bbc44d58ae0bceea69c670f97cacf8ea818a6a78ac67dae83f4397"
+  }
+ },
+ "finetuning/panel/head_only_reinitialised.yaml": {
+  "dump_sha256": "a45fda2eb822a64f24507bcb35442b3e8511481354a7fa706fbaf07296cc22ba",
+  "identities": {
+   ":learner_identity": "dd1268cef40a7d1aac3bd84d9440d9e6397fd3ae031cd6b74c60a381ad2cb9d7"
+  }
+ },
+ "finetuning/tmc_polymerization/drug_like_full_matched_lr_3e-4.yaml": {
+  "dump_sha256": "b90c1c78fa18da015a238fd3f4a6c644efc87a21236bf56b7e3c5f6bf11f7e2c",
+  "identities": {
+   ":learner_identity": "3f0fde303f256f378517cdffd4b411c26241e7e83364fb0ec4e2d6a138829884"
+  }
+ },
+ "finetuning/tmc_polymerization/drug_like_full_matched_lr_3e-4_reinitialised.yaml": {
+  "dump_sha256": "bc2e2b8858c08550dbc156e5ef7b1514d16192f94142f465656f5f56e7586ea2",
+  "identities": {
+   ":learner_identity": "aee2cad02d26a7e1a0d38a2c8d859c73b390749889ecaf8e007e3db82cd65d24"
+  }
+ },
+ "finetuning/tmc_polymerization/drug_like_head_only.yaml": {
+  "dump_sha256": "00c560ae207342b3f4bbe00088a885c2f1d1b46a8e61328d4b4052b0b1088020",
+  "identities": {
+   ":learner_identity": "3ad560bf03ffe09e7c3d4b82cd9278f7abe0bf12ce2600172900b19ccce5ab42"
+  }
+ },
+ "finetuning/tmc_polymerization/drug_like_lora_rank_8_lr_3e-3.yaml": {
+  "dump_sha256": "7d92a0efb905aeef3619b92e9bd90d864f607f00412c82efa610835b57d51f3f",
+  "identities": {
+   ":learner_identity": "f222959e6f079bb401679f0073d739afcf568e9d28f27f90c20b7c8ea3bc5935"
+  }
+ },
+ "finetuning/tmc_polymerization/tmc_pretrained_full_matched_lr_3e-4.yaml": {
+  "dump_sha256": "e4f8cf2c33fc89ddcec20c57c7f91f833879b304745c98724901ed48715b427a",
+  "identities": {
+   ":learner_identity": "3f0fde303f256f378517cdffd4b411c26241e7e83364fb0ec4e2d6a138829884"
+  }
+ },
+ "finetuning/tmc_polymerization/tmc_pretrained_full_matched_lr_3e-4_reinitialised.yaml": {
+  "dump_sha256": "2a2cc1992b6f1f3614f260fc52e9b2bdfaf1ae768eb1637991bb82867246568d",
+  "identities": {
+   ":learner_identity": "aee2cad02d26a7e1a0d38a2c8d859c73b390749889ecaf8e007e3db82cd65d24"
+  }
+ },
+ "finetuning/tmc_polymerization/tmc_pretrained_head_only.yaml": {
+  "dump_sha256": "16bc9744ea9618fecb08332be547f01d8c887a663cc666d8f4b31266a57cb63f",
+  "identities": {
+   ":learner_identity": "3ad560bf03ffe09e7c3d4b82cd9278f7abe0bf12ce2600172900b19ccce5ab42"
+  }
+ },
+ "finetuning/tmc_polymerization/tmc_pretrained_lora_rank_8_lr_3e-3.yaml": {
+  "dump_sha256": "09f9ac5239caf0394e59ffbce2393e825cc9a4385ab2b4e137227f16350604d6",
+  "identities": {
+   ":learner_identity": "f222959e6f079bb401679f0073d739afcf568e9d28f27f90c20b7c8ea3bc5935"
+  }
+ },
+ "training/chiralcat/architecture_config.yaml": {
+  "dump_sha256": "ee81410ad174313a0d1b9e743ef3096fa08e8281817c3d03fc7e978fe859df83",
+  "identities": {}
+ },
+ "training/chiralcat/cross_entropy/classifier_config.yaml": {
+  "dump_sha256": "37e12a36777ae85913d9c19631e72a37f414a27ba77bf7a7cbd2239729220bb6",
+  "identities": {}
+ },
+ "training/chiralcat/focal/classifier_config.yaml": {
+  "dump_sha256": "6dbfa8545937d3895c13d91e71199d6d0069c6db68e1f832429a94a121cb8971",
+  "identities": {}
+ },
+ "training/chiralcat/no_chiral_embedding/architecture_config.yaml": {
+  "dump_sha256": "e2404ab5fd15b59926174aef764f341dfe89687aef39cf797d8031dec0890f10",
+  "identities": {}
+ },
+ "training/chiralcat/no_chiral_embedding/cross_entropy/classifier_config.yaml": {
+  "dump_sha256": "0d109f2aa3dd84688445b3bd321776ec5fc24ec4c2fed7bde801dd0c295b96bd",
+  "identities": {}
+ },
+ "training/chiralcat/no_chiral_embedding/focal/classifier_config.yaml": {
+  "dump_sha256": "a63b8acf536ecb2ccfe8249ba878fb47107eeaebb9418f189417db82fef28aa5",
+  "identities": {}
+ },
+ "training/drug_like_1m/architecture_config.yaml": {
+  "dump_sha256": "5c381564bec8b65173a2f488b198bf1c02c9890a7f9163c356e3ae909025991b",
+  "identities": {}
+ },
+ "training/drug_like_1m/training_config.yaml": {
+  "dump_sha256": "640a56656348b51d3e33d41bc6feb8c7ad77f43bde73b3e2a5a890ca0114987d",
+  "identities": {}
+ },
+ "training/drug_like_ensembles/training_config.yaml": {
+  "dump_sha256": "15ecd540f4b9d96d0f869245bd7d08fddb8d9f13841e063dd7bd1b3b4d0b7aa3",
+  "identities": {}
+ },
+ "training/drug_like_small/architecture_config.yaml": {
+  "dump_sha256": "9aac834d48ec4ad6a902f71901030f7c3727495750730d93ba68a9b438523fe0",
+  "identities": {}
+ },
+ "training/drug_like_small/per_atom_log_uniform/architecture_config.yaml": {
+  "dump_sha256": "d710af24b411b2d48f325f1d0f8e96b485350ce41a9b1e586d4340263c40a85d",
+  "identities": {}
+ },
+ "training/drug_like_small/per_atom_log_uniform/training_config.yaml": {
+  "dump_sha256": "e8e45357e9156c73e367b8b6df07a0935a9fe241612f739d3d4d3de600607c16",
+  "identities": {}
+ },
+ "training/drug_like_small/training_config.yaml": {
+  "dump_sha256": "4c7967a2b33dcd765d3636822f975657d2a424e75e4c6fcc46dd6691e49c9ef5",
+  "identities": {}
+ },
+ "training/mixture_smoke/architecture_config.yaml": {
+  "dump_sha256": "972be19a6ab30e264176c05b64dcd7949b37f65ec36da4945e0777ce461955e5",
+  "identities": {}
+ },
+ "training/mixture_smoke/drug_like.yaml": {
+  "dump_sha256": "d972c4c408ae6acab483818de04875808f169076520e06eebffca6be690f28f6",
+  "identities": {}
+ },
+ "training/mixture_smoke/transition_metal_complex.yaml": {
+  "dump_sha256": "e6160db87e5e689b69eca4137aea17bdc00f2529541e5966e1e7917a08ed1228",
+  "identities": {}
+ },
+ "training/qm9or/architecture_config.yaml": {
+  "dump_sha256": "85d9fefc0e724e2d8dbf9ebadfaa58331d1d46843a976bf7f2fb1d2ded787164",
+  "identities": {}
+ },
+ "training/qm9or/no_chiral_embedding/architecture_config.yaml": {
+  "dump_sha256": "9e03585419db375a2caf356c6e72311201d1dfd6dd230950c2da098c69ac7af5",
+  "identities": {}
+ },
+ "training/qm9or/no_chiral_embedding/positive_rotation_589nm/classifier_config.yaml": {
+  "dump_sha256": "fde439fc74fe23ad33db2df475fd0da29428d30ad727ac637a9d9e3f7bc3a9d0",
+  "identities": {}
+ },
+ "training/qm9or/no_chiral_embedding/positive_rotation_589nm_single_centre/classifier_config.yaml": {
+  "dump_sha256": "ed7b2f128986b0419ff7f97c9cfb839d46aaa5b869ca203340381bde896d94d6",
+  "identities": {}
+ },
+ "training/qm9or/no_chiral_embedding/s_configuration/classifier_config.yaml": {
+  "dump_sha256": "e63ebd134df76c8b7f826b4563d20993acd5fb768a33cdf410923187cba5a9ed",
+  "identities": {}
+ },
+ "training/qm9or/positive_rotation_589nm/classifier_config.yaml": {
+  "dump_sha256": "c656649661fb882ee20565751e65c07d26ce8f309eedbdbd840d093213f65a70",
+  "identities": {}
+ },
+ "training/qm9or/positive_rotation_589nm_single_centre/classifier_config.yaml": {
+  "dump_sha256": "544034342fcd5359624e4be5e6a44531db01c2961ed23e8940a8fdfaed5d5999",
+  "identities": {}
+ },
+ "training/qm9or/s_configuration/classifier_config.yaml": {
+  "dump_sha256": "dc8e1ea9392ef8fd81d7f17fb2697ccea3c9a8fec961a996fd440de9dd5e5b8b",
+  "identities": {}
+ },
+ "training/tmc/epochs_100.yaml": {
+  "dump_sha256": "51549ef6b3b3363213f4195b770426fe9d3878fb3a91c1ad37d98ef93efaf121",
+  "identities": {}
+ },
+ "training/tmc/noise_median_1.yaml": {
+  "dump_sha256": "1b7a36fd62d7d41567f257a7e46f4f6065a2366488bbd28731c6a6f2eacbcc78",
+  "identities": {}
+ },
+ "training/tmc/noise_median_4.yaml": {
+  "dump_sha256": "dbd71fedf2ddb865215127101d699c1a9f6b5ec37229fab9e853aa95a5566985",
+  "identities": {}
+ },
+ "training/tmc/training_config.yaml": {
+  "dump_sha256": "8a3afd3c9985fbcc442582bc1a63dd1b217aad1994d0986a0c34809762a5ec1e",
+  "identities": {}
+ }
+}
