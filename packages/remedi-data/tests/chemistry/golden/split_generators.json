@@ -1,0 +1,13 @@
+{
+ "deepchem_scaffold_split": "270a9ca885131305f58e723d0ba096364fd21aa7bc883390cd15650c36e74066",
+ "fixed_test_seeded_split_columns": "a9f068d4ac49625f5fa2f77fefbde90294871e086787df465d947d2e5977f2ad",
+ "group_k_fold_split_columns": "b44577bab5aa13fe3559794297d74c5d1f0f4487f59af89e223c18cbcd5bae89",
+ "molecule_groups": "cb25ca7a712f6f369ac664c94d76d4538d02d9affe91197f7a63276ca620d668",
+ "packed_group_split": "3221c9827322e6585948ac2eada7017985238ed2cfe92c8d7a6ed566e5447aa8",
+ "random_split_columns": "bd0a8d6fa4b3be1eab039cfd7c4025cf2215b6ac7b7a480d720bf41cebc12bc7",
+ "scaffold_keys": "e95f7b1a75ff9851935abf432ace13114ec517986204507c6a497f009d234bd9",
+ "scaffold_test_mask": "b7cc11446db9d405b2b6957fb8915d94b74b8d82b239867e0f807018c0fa0b74",
+ "seeded_scaffold_train_valid_split": "bb083d4bb6ac948640e541b159bdde0f0a8bbe99403b721d1196ef3210ab1f9b",
+ "stratified_group_k_fold_split_columns": "eb1f195ec17cf85ee4466d8536bbfd8f3d2d1ce65071ae08cba1c8cba88716f2",
+ "stratified_k_fold_split_columns": "9f32fbc0221873a36c4424f6641ace84365f6dd1fe1b4d7a3b76ca6d3ddf057a"
+}
