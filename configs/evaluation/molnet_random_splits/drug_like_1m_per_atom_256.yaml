@@ -1,0 +1,47 @@
+# The released drug_like_1m checkpoint on the three MoleculeNet regression sets
+# under the random split the published baselines use (Wu et al. 2018), so the
+# paper's ESOL and FreeSolv columns can be rebuilt from a model we can release.
+#
+# The datasets are the ones written by write_random_split_datasets.py: the same
+# rows and the same structures as benchmark_data/datasets, with
+# split__random_seed1..5 added. The scaffold-split numbers for this checkpoint
+# already exist under eval_runs/drug_like_1m/per_atom_256, so only this arm is
+# missing; the two are not paired (different test folds).
+#
+#   sbatch --job-name=eval_molnet_random_drug_like_1m_per_atom_256 \
+#       --chdir=/dais/u/wedigs/descriptors/worktrees/molnet-random-splits \
+#       --time=00:45:00 \
+#       /dais/u/wedigs/descriptors/jobs/embed_and_evaluate_develop.slurm \
+#       configs/evaluation/molnet_random_splits/drug_like_1m_per_atom_256.yaml
+embedding:
+  kind: remedi
+  name: drug_like_1m_per_atom_256_molnet_random
+  model_directory: /dais/fs/scratch/wedigs/remedi/models/drug_like_1m_per_atom_256
+manifest:
+  model:
+    kind: precomputed
+    name: drug_like_1m_per_atom_256_molnet_random
+    embeddings_root: /dais/fs/scratch/wedigs/remedi/eval_runs/embeddings
+  output_root: /dais/fs/scratch/wedigs/remedi/eval_runs/molnet_random_splits/drug_like_1m_per_atom_256
+  tasks:
+  - kind: benchmark_panel
+    eval_root: /dais/fs/scratch/wedigs/remedi/benchmark_data_random_splits/datasets
+    dataset_ids:
+    - esol
+    - freesolv
+    - lipophilicity
+    cell_workers: 12
+    learners:
+    - kind: linear
+      name: linear
+    - kind: lightgbm
+      name: lightgbm
+    - kind: mlp
+      name: mlp
+    split_columns:
+    - split__random_seed1
+    - split__random_seed2
+    - split__random_seed3
+    - split__random_seed4
+    - split__random_seed5
+  seed: 0

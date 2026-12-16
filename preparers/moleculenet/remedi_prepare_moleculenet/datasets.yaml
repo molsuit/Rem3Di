@@ -37,6 +37,9 @@ datasets:
     labels:
       - name: solubility
         source_column: measured log solubility in mols per litre
+    # Wu et al. 2018 recommend a random split for the regression sets, and the
+    # published baselines on them are reported under one.
+    random_splits: true
   - dataset_id: freesolv
     source_file: SAMPL.csv
     smiles_column: smiles
@@ -46,6 +49,7 @@ datasets:
     labels:
       - name: hydration_free_energy
         source_column: expt
+    random_splits: true
   - dataset_id: lipophilicity
     source_file: Lipophilicity.csv
     smiles_column: smiles
@@ -55,6 +59,7 @@ datasets:
     labels:
       - name: lipophilicity
         source_column: exp
+    random_splits: true
   - dataset_id: bace_pic50
     source_file: bace.csv
     smiles_column: mol

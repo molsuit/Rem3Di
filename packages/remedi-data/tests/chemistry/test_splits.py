@@ -15,6 +15,8 @@ from remedi_data.chemistry.splits import (
     deepchem_scaffold_split,
     fixed_test_seeded_split_columns,
     murcko_scaffold,
+    random_split_columns,
+    random_split_notice,
     scaffold_groups,
     scaffold_test_mask,
     seeded_scaffold_train_valid_split,
@@ -178,3 +180,79 @@ def test_murcko_scaffold_strings_are_pinned(
 def test_an_unparsable_smiles_has_no_scaffold() -> None:
     assert murcko_scaffold("C1CC") is None
     assert murcko_scaffold("C1CC", generic=True) is None
+
+
+def test_random_columns_partition_every_row_and_redraw_the_test_fold() -> None:
+    """Each column is a full partition, and no two seeds share a test fold.
+
+    The second half is what separates this splitter from
+    `fixed_test_seeded_split_columns`, and why its scores cannot be paired.
+    """
+    row_count = 200
+    columns = random_split_columns(row_count, seeds=[0, 1, 2])
+
+    assert sorted(columns) == [
+        "split__random_seed0",
+        "split__random_seed1",
+        "split__random_seed2",
+    ]
+    assert "split" not in columns, "the bare split column stays the scaffold one"
+
+    test_folds = []
+    for values in columns.values():
+        assert len(values) == row_count
+        counts = {code: values.count(code) for code in ("train", "valid", "test")}
+        assert sum(counts.values()) == row_count
+        assert counts["valid"] == 20
+        assert counts["test"] == 20
+        assert counts["train"] == 160
+        test_folds.append({i for i, value in enumerate(values) if value == "test"})
+
+    for first, second in ((0, 1), (0, 2), (1, 2)):
+        assert test_folds[first] != test_folds[second]
+
+
+def test_random_columns_are_seeded() -> None:
+    """The same seed gives the same partition, a different seed a different one."""
+    again = random_split_columns(120, seeds=[7])["split__random_seed7"]
+    assert random_split_columns(120, seeds=[7])["split__random_seed7"] == again
+    assert random_split_columns(120, seeds=[8])["split__random_seed8"] != again
+
+
+@pytest.mark.parametrize(
+    ("row_count", "seeds", "train_fraction", "valid_fraction"),
+    [
+        (100, [], 0.8, 0.1),
+        (100, [1, 1], 0.8, 0.1),
+        (100, [0], 0.0, 0.1),
+        (100, [0], 0.8, 0.0),
+        (100, [0], 0.9, 0.1),
+        (100, [0], 0.95, 0.047),
+        (5, [0], 0.8, 0.1),
+    ],
+    ids=[
+        "no seeds",
+        "repeated seed",
+        "empty train share",
+        "empty valid share",
+        "no test share",
+        "test share rounds to nothing",
+        "too few rows",
+    ],
+)
+def test_random_columns_reject_bad_inputs(
+    row_count: int, seeds: list[int], train_fraction: float, valid_fraction: float
+) -> None:
+    with pytest.raises(ValueError):
+        random_split_columns(
+            row_count,
+            seeds,
+            train_fraction=train_fraction,
+            valid_fraction=valid_fraction,
+        )
+
+
+def test_random_split_notice_names_the_seeds_and_warns_against_pairing() -> None:
+    notice = random_split_notice([0, 1], 0.8, 0.1)
+    assert "0, 1" in notice
+    assert "not paired" in notice

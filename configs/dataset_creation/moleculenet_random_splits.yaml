@@ -1,0 +1,30 @@
+# The three MoleculeNet regression sets again, with seeded random split columns
+# beside their scaffold ones.
+#
+# Why: the published baselines on ESOL, FreeSolv and Lipophilicity follow the
+# MoleculeNet paper's random split (Wu et al. 2018), so a scaffold-split score
+# cannot be compared with them. The scaffold columns stay the default; the
+# random ones are written only for that comparison, and their test fold differs
+# per seed, so scores over them are not paired with any other split column's.
+#
+# The structures are carried over from the source datasets unchanged (conformer
+# embedding is not reproducible: RDKit's default random seed), so results here
+# stay comparable with every run made on the source datasets.
+#
+#   uv run --no-sync python scripts/dataset_creation/write_random_split_datasets.py \
+#       --config configs/dataset_creation/moleculenet_random_splits.yaml
+# Absolute, and read only: benchmark_data is not version controlled, so a
+# worktree does not have it, and the datasets there are what queued jobs read.
+source_root: /dais/u/wedigs/descriptors/Rem3Di/benchmark_data/datasets
+# On scratch, so the datasets the queued jobs read are never touched.
+output_root: /dais/fs/scratch/wedigs/remedi/benchmark_data_random_splits/datasets
+dataset_ids:
+  - esol
+  - freesolv
+  - lipophilicity
+# The same five seeds the scaffold columns use.
+seeds: [1, 2, 3, 4, 5]
+train_fraction: 0.8
+valid_fraction: 0.1
+overwrite: false
+workers: 4
