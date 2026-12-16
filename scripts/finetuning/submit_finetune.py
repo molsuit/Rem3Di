@@ -11,7 +11,7 @@ task is one job on one H200 or B200 (``scripts/finetuning/run_finetune.slurm``).
 Usage::
 
     uv run python scripts/finetuning/submit_finetune.py \\
-        configs/finetuning/lora_pilot/*.yaml --name lora_pilot --time 01:00:00
+        configs/finetuning/panel/*.yaml --name panel --time 01:00:00
 
 Set ``--time`` to the longest task's expected runtime plus a modest margin: a
 task whose limit fits a gap in the schedule starts early (backfill).

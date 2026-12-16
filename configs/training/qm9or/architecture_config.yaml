@@ -1,5 +1,5 @@
 # QM9-OR, trained from scratch: the encoder of stereo experiment 22 (arm A,
-# configs/training/drug_like_stereo/input_only) with the learned chiral
+# input_only; its configs left the repository on 2026-12-16) with the learned chiral
 # (pseudoscalar) embedding as an encoder input, and a two-class head on the
 # 256-d descriptor instead of the denoising decoder.
 kind: regression
