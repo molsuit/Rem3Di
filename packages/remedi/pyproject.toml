@@ -39,7 +39,6 @@ dependencies = [
     "cuequivariance>=0.7.0,<0.11",
     "cuequivariance-torch>=0.7.0,<0.11",
     "e3nn",
-    "matplotlib",
     "numpy",
     "pandas",
     "polars",

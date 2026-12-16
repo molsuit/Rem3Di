@@ -38,8 +38,9 @@ _.atom_a
 _.atom_b
 _.pair_distance_matrix
 
-# --- Latent-space analysis helpers kept for future analyses -------------------------------------
-write_report  # remedi/latent_evaluation/mace_invariant_stats.py
+# --- Used from the untracked experiments directory ---------------------------------------------
+# Motif of the tmQM cluster figure (experiments/23, repository_scripts/plot_tmqm_cluster_figure.py).
+metal_centre  # remedi_eval/descriptor_analysis/traits.py
 
 # --- Called by cuequivariance, not by name in this repository ---------------------------------
 _.__lt__  # model/featurizer/layers.py E3nnOrderedO3: cue sorts irreps with it

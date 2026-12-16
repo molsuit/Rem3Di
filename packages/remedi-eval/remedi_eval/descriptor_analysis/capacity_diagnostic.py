@@ -1,8 +1,7 @@
 """Capacity statistics of a descriptor matrix and their plots.
 
-The per-dimension statistics (histogram entropy, covariance spectrum,
-participation ratio, explained variance, dead dimensions) are shared with the
-streaming MACE invariant analysis in :mod:`mace_invariant_stats`.
+The per-dimension statistics: histogram entropy, covariance spectrum,
+participation ratio, explained variance, dead dimensions.
 """
 
 from __future__ import annotations

@@ -11,7 +11,7 @@ from remedi.model.featurizer.export_format import (
     FeaturizerExport,
     read_featurizer_export,
 )
-from remedi.utils.model_utils import concatenate_irreps, irreps_from_text
+from remedi.utils.model_utils import irreps_from_text
 from remedi_data.config_models import StrictModel
 
 if TYPE_CHECKING:
@@ -60,10 +60,6 @@ class MaceConfig(StrictModel):
         """The model's cutoff in Angstrom: the cutoff of the batches' neighbour lists
         (``MoleculeCollator``)."""
         return self.export.r_max
-
-    def get_irrep_signature(self) -> Irreps:
-        """The irreps of the full node features: every layer's, concatenated."""
-        return concatenate_irreps(self.get_per_layer_irreps())
 
     def get_per_layer_irreps(self) -> list[Irreps]:
         """The irreps each MACE message-passing layer (product stack) emits, in

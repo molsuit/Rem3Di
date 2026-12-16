@@ -44,7 +44,6 @@ from remedi_eval.graph_models import ChempropModel, InitialWeights, TargetFittin
 from remedi_eval.molecule_clustering import (
     MoleculeClusteringBatchConfig,
 )
-from testing import load_script_module
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 CONFIGS = REPOSITORY_ROOT / "configs"
@@ -165,15 +164,6 @@ def test_the_production_pipelines_build_what_the_corpora_need(
     """The corpora selections draw from: every pretraining source is prepared, and
     the clustering the cluster-capped selections read is computed."""
     assert describe(read_model(CONFIGS / relative_path, model)) == expected
-
-
-def test_the_mace_invariant_analysis_config_parses() -> None:
-    """The one config shipped outside configs/, beside its script."""
-    script = (
-        REPOSITORY_ROOT / "scripts" / "latent_evaluation" / "analyze_mace_invariants.py"
-    )
-    model = load_script_module(script).MaceInvariantAnalysisConfig
-    read_model(script.with_suffix(".yaml"), model)
 
 
 @pytest.mark.parametrize("dataset_id", TMC_BENCHMARKS)
