@@ -37,6 +37,8 @@ from remedi_data.preparation.structures.sources.qm9or import (
     resolve_bonding,
     rotation_sign_label,
     scaffold_keys,
+    single_centre_entry_is_not_chiral,
+    smiles_filter_reason,
 )
 
 SETTINGS = StructurePreparationSettings(shard_size=4, workers=1)
@@ -100,7 +102,7 @@ def _entry(
         "chiral_centers": [
             (position, label) for position, label in enumerate(centre_labels)
         ],
-        "rotation": [2.0 * rotation_589, rotation_589, 0.5 * rotation_589],
+        "rotation": [0.85 * rotation_589, rotation_589, 4.0 * rotation_589],
     }
 
 
@@ -122,7 +124,8 @@ def _dissociated_entry() -> dict[str, Any]:
 #: (R)-butan-2-ol twice (two entries of one molecule), its enantiomer, an
 #: achiral molecule with a zero rotation, a two-centre molecule, a 4-methyl
 #: imidazole geometry under an InChI that RDKit reads as the 5-methyl tautomer,
-#: and an entry that fell apart.
+#: an entry that fell apart, and an achiral geometry the source lists with one
+#: chiral centre.
 ENTRY_NAMES = (
     "r_butanol",
     "r_butanol_again",
@@ -131,6 +134,7 @@ ENTRY_NAMES = (
     "two_centres",
     "tautomer",
     "dissociated",
+    "single_centre_not_chiral",
 )
 
 
@@ -151,6 +155,7 @@ def _entries() -> list[dict[str, Any]]:
         _entry("C[C@H](O)[C@@H](C)N", 40.0, index="000005"),
         _entry(other_tautomer, 7.0, inchi_smiles=inchi_tautomer, index="000006"),
         _dissociated_entry(),
+        _entry("CC(C)O", 5.0, index="000010", centre_labels=["S"]),
     ]
 
 
@@ -176,7 +181,10 @@ def prepared(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     output = tmp_path / "datasets" / "qm9or"
     summary = prepare_structures(source, SETTINGS, output, tmp_path / "work")
     assert summary.records_read == 2 * len(ENTRY_NAMES)
-    assert summary.dropped == {"smiles_filter": 2}
+    assert summary.dropped == {
+        "single_centre_not_chiral": 2,
+        "smiles_filter_multiple_fragments": 2,
+    }
     return output
 
 
@@ -201,7 +209,7 @@ def test_every_entry_is_written_with_its_mirror_image(prepared: Path) -> None:
     assert mirror["isomeric_smiles"] == mirror_isomeric_smiles("CC[C@@H](C)O")
     assert structure["enantiomer_of"] == mirror["stereoisomer_id"]
     assert mirror["enantiomer_of"] == structure["stereoisomer_id"]
-    for wavelength, factor in (("355nm", 2.0), ("589nm", 1.0), ("633nm", 0.5)):
+    for wavelength, factor in (("633nm", 0.85), ("589nm", 1.0), ("355nm", 4.0)):
         assert structure[f"rotation_{wavelength}"] == pytest.approx(-12.5 * factor)
         assert mirror[f"rotation_{wavelength}"] == pytest.approx(12.5 * factor)
     # The repeated entry and the enantiomer entry are the same molecule, and the
@@ -389,6 +397,31 @@ def test_the_configuration_label_needs_one_agreeing_centre() -> None:
         assert np.isnan(
             configuration_label(source_labels, geometry_labels, mirrored=mirrored)
         )
+
+
+def test_a_refused_frame_is_counted_under_the_gate_it_failed() -> None:
+    smiles_filter = Qm9orSource(raw_directory=Path("unused")).smiles_filter
+    reasons = {
+        "CCO.O=C=O": "smiles_filter_multiple_fragments",
+        "CC[CH]C": "smiles_filter_radical",
+        "CO": "smiles_filter_too_few_atoms",
+        # Passes every gate: the refusal has no single gate to name.
+        "CCO": "smiles_filter",
+    }
+    for smiles, reason in reasons.items():
+        molecule = Chem.AddHs(Chem.MolFromSmiles(smiles))
+        assert smiles_filter_reason(molecule, smiles_filter) == reason
+
+
+def test_a_single_listed_centre_must_make_the_structure_chiral() -> None:
+    chiral = ["CC[C@@H](C)O", "CC[C@H](C)O"]
+    achiral = ["CC(C)O", "CC(C)O"]
+    assert single_centre_entry_is_not_chiral(["S"], achiral)
+    assert single_centre_entry_is_not_chiral(["Tet_CW"], achiral)
+    assert not single_centre_entry_is_not_chiral(["S"], chiral)
+    # No listed centre, or several (a meso compound): nothing is contradicted.
+    assert not single_centre_entry_is_not_chiral([], achiral)
+    assert not single_centre_entry_is_not_chiral(["R", "S"], achiral)
 
 
 def test_the_rotation_sign_is_missing_at_zero() -> None:

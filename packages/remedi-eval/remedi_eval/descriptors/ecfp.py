@@ -25,18 +25,20 @@ from remedi_eval.descriptors.embeddings_file import ensure_embeddings, producer_
 from remedi_eval.descriptors.matrix import DescriptorMatrix
 
 
-def smiles_per_structure(dataset: Dataset) -> list[str]:
-    """One isomeric SMILES per structure, in structure order, from the table.
+def smiles_per_structure(
+    dataset: Dataset, smiles_column: str = "isomeric_smiles"
+) -> list[str]:
+    """The SMILES of every structure, in structure order.
 
     Raises:
-        KeyError: if the table has no ``isomeric_smiles`` (a corpus without
+        KeyError: if the table has no ``smiles_column`` (a corpus without
             SMILES, such as tmQM).
     """
     try:
-        table = dataset.table(["structure_id", "isomeric_smiles"])
+        table = dataset.table(["structure_id", smiles_column])
     except pl.exceptions.ColumnNotFoundError as error:
-        raise KeyError(f"{dataset.path} has no isomeric_smiles") from error
-    return table.sort("structure_id")["isomeric_smiles"].to_list()
+        raise KeyError(f"{dataset.path} has no {smiles_column}") from error
+    return table.sort("structure_id")[smiles_column].to_list()
 
 
 class EcfpConfig(BaseModel):
@@ -54,6 +56,10 @@ class EcfpConfig(BaseModel):
     #: enantiomers get different fingerprints. Off for the property benchmarks;
     #: the chirality benchmarks (QM9-OR) switch it on.
     include_chirality: bool = False
+    #: The table column the SMILES are read from. A dataset without SMILES in
+    #: the format's sense (ChiralCat, whose frames cannot all be mapped onto a
+    #: SMILES) may still carry a SMILES of each molecule as an extra column.
+    smiles_column: str = Field("isomeric_smiles", min_length=1)
 
     def identity(self) -> str:
         """sha256 over the config: every knob that changes the matrix.
@@ -61,10 +67,12 @@ class EcfpConfig(BaseModel):
         ``name`` is a label the user picks and is free to reuse, so it cannot
         be the cache key on its own — ``radius``, ``fingerprint_size`` and
         ``include_chirality`` decide the numbers and ride in here. The
-        chirality switch is left out while it is off, so the fingerprints
-        cached before it existed keep their key.
+        chirality switch and the SMILES column are left out at their defaults,
+        so the fingerprints cached before they existed keep their key.
         """
         excluded = set() if self.include_chirality else {"include_chirality"}
+        if self.smiles_column == "isomeric_smiles":
+            excluded.add("smiles_column")
         return hashlib.sha256(
             self.model_dump_json(exclude=excluded).encode()
         ).hexdigest()
@@ -72,7 +80,7 @@ class EcfpConfig(BaseModel):
     def calculate(self, dataset: Dataset) -> np.ndarray:
         """``(N, fingerprint_size)`` float32 bits, one row per structure."""
         bits = morgan_fingerprints(
-            smiles_per_structure(dataset),
+            smiles_per_structure(dataset, self.smiles_column),
             layout="dense",
             radius=self.radius,
             size=self.fingerprint_size,

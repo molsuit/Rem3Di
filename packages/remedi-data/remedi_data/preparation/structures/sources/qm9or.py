@@ -4,8 +4,8 @@ Zhou et al., J. Chem. Inf. Model. 2025, 65, 4281 (Zenodo record 13380412) ship
 one file, ``qm9-or.npy``: 121,416 dict entries, each with a QM9 ``index``, an
 ``inchi``, a zero-padded ``(27, 8)`` ``xyz`` array (x, y, z and a one-hot
 H/C/N/O/F atom type; the paper's OHECC representation), the per-centre CIP
-labels ``chiral_centers`` and the specific ``rotation`` at 355, 589.3 and
-633 nm (CAM-B3LYP/6-31G** on B3LYP/6-31G** geometries).
+labels ``chiral_centers`` and the specific ``rotation`` at 633, 589.3 and
+355 nm, in that order (CAM-B3LYP/6-31G** on B3LYP/6-31G** geometries).
 
 **Every entry is kept as its own structure**, as in the paper ("each molecular
 representation from the QM9 data set is treated as a unique molecule"), and
@@ -20,6 +20,15 @@ geometry's. The bonding of a frame is taken from the InChI when the frame has
 exactly that connectivity (hydrogens included), and is perceived from the
 geometry otherwise; stereo is always perceived from the coordinates.
 
+**An entry the source lists with exactly one chiral centre must be chiral.**
+It is dropped when its structure and its mirror image get the same isomeric
+SMILES: then the listed centre is not a stereocentre of the structure that was
+computed. This happens where the geometry has fewer hydrogens than the InChI
+(the centre of the InChI is a planar atom in the geometry) and where the
+source gives a raw ``Tet_CW``/``Tet_CCW`` tag for a bridged structure that is
+its own mirror image; 1,046 entries in all. Entries with several listed
+centres are kept, because a meso compound is its own mirror image.
+
 Labels (binary; missing where the task is not defined):
 
 - ``s_configuration``: 1 for S, 0 for R. Defined for an entry the source lists
@@ -28,7 +37,7 @@ Labels (binary; missing where the task is not defined):
 - ``positive_rotation_589nm``: 1 for a positive rotation at 589.3 nm, 0 for a
   negative one; missing for a rotation of exactly zero.
 - ``positive_rotation_589nm_single_centre``: the same, on the entries the
-  source lists with exactly one chiral centre.
+  source lists with exactly one chiral centre (all of them chiral, see above).
 
 Splits are drawn over groups of structures that share a molecule: the 2D graph
 of the geometry or the 2D graph of the source InChI, so tautomers, repeated
@@ -53,11 +62,12 @@ from rdkit.Geometry import Point3D
 
 from remedi_data.chemistry.elements import ElementSet
 from remedi_data.chemistry.geometry import GeometryLimits
-from remedi_data.chemistry.smiles_filter import SmilesFilterConfig
+from remedi_data.chemistry.smiles_filter import SmilesFilterConfig, filter_rejection
 from remedi_data.chemistry.splits import murcko_scaffold
 from remedi_data.format import EvalMetric, EvaluationSpec, LabelColumn, TaskType
 from remedi_data.format.table import sha256_of_file
 from remedi_data.preparation.structures.records import (
+    SMILES_FILTER,
     DroppedRecord,
     PreparedFrame,
     StructureRecord,
@@ -76,7 +86,10 @@ ONE_HOT_ATOMIC_NUMBERS = (1, 6, 7, 8, 9)
 XYZ_SHAPE = (27, 8)
 ENTRY_KEYS = frozenset({"index", "inchi", "xyz", "chiral_centers", "rotation"})
 #: The wavelengths of each entry's ``rotation`` list, in order, as column suffixes.
-ROTATION_WAVELENGTHS = ("355nm", "589nm", "633nm")
+#: The order is the file's, longest wavelength first: the first value is
+#: typically 0.85 times the second (the 633 / 589.3 nm ratio of a rotation far
+#: from an absorption band) and the third about four times the second.
+ROTATION_WAVELENGTHS = ("633nm", "589nm", "355nm")
 ROTATION_589_POSITION = 1
 
 #: Two atoms are bonded when they are closer than this factor times the sum of
@@ -95,7 +108,7 @@ BONDING_FROM_GEOMETRY = "geometry"
 
 #: ``counts.dropped`` keys of this source.
 BONDING_NOT_RESOLVED = "bonding_not_resolved"
-MIRROR_IMAGE_DROPPED = "mirror_image_dropped"
+SINGLE_CENTRE_NOT_CHIRAL = "single_centre_not_chiral"
 
 ENTRY_ARRAYS_FILENAME = "qm9or_entries.npz"
 ENTRY_TABLE_FILENAME = "qm9or_entries.parquet"
@@ -303,6 +316,36 @@ def mirror_image(molecule: Chem.Mol) -> Chem.Mol:
         point = conformer.GetAtomPosition(index)
         conformer.SetAtomPosition(index, Point3D(-point.x, point.y, point.z))
     return mirrored
+
+
+def smiles_filter_reason(
+    molecule: Chem.Mol, smiles_filter: SmilesFilterConfig | None
+) -> str:
+    """The drop reason of a frame the SMILES filter refused, with the gate it failed.
+
+    ``smiles_filter_multiple_fragments`` for a geometry that fell apart,
+    ``smiles_filter_radical`` for a bond perception that left unpaired
+    electrons, and so on; plain ``smiles_filter`` when no single gate explains
+    the refusal (salt stripping removed atoms).
+    """
+    if smiles_filter is None:
+        return SMILES_FILTER
+    rejection = filter_rejection(Chem.RemoveAllHs(Chem.Mol(molecule)), smiles_filter)
+    return SMILES_FILTER if rejection is None else f"{SMILES_FILTER}_{rejection.value}"
+
+
+def single_centre_entry_is_not_chiral(
+    source_labels: Sequence[str], frame_smiles: Sequence[str]
+) -> bool:
+    """Whether the one chiral centre the source lists is contradicted by the geometry.
+
+    A molecule with exactly one stereocentre is chiral, so its structure and
+    its mirror image (``frame_smiles``, in that order) have different isomeric
+    SMILES. Entries with no or several listed centres are never contradicted:
+    a meso compound has centres and is its own mirror image.
+    """
+    structure_smiles, mirror_smiles = frame_smiles
+    return len(source_labels) == 1 and structure_smiles == mirror_smiles
 
 
 def chiral_centre_labels(isomeric_smiles: str) -> list[str]:
@@ -585,7 +628,8 @@ class Qm9orSource(StructureSourceBase):
 
         Both frames are prepared here first: the R/S label needs the centre
         labels of the frame that is written, and an entry is kept only as a
-        complete mirror pair.
+        complete mirror pair. Both drops of an entry carry the reason of the
+        frame that failed (the structure is checked first).
         """
         rdBase.DisableLog("rdApp.*")  # InChI parsing warns on many QM9 entries
         with np.load(work_directory / ENTRY_ARRAYS_FILENAME) as arrays:
@@ -644,6 +688,7 @@ class Qm9orSource(StructureSourceBase):
             else Chem.MolToSmiles(inchi_molecule, isomericSmiles=False)
         )
         records: list[StructureRecord] = []
+        frame_smiles: list[str] = []
         failure: str | None = None
         for key, mirrored in zip(keys, (False, True), strict=True):
             molecule = (
@@ -655,9 +700,14 @@ class Qm9orSource(StructureSourceBase):
                 StructureRecord(source_key=key, molecule=Chem.Mol(molecule))
             )
             if isinstance(prepared, str):
-                failure = prepared
+                failure = (
+                    smiles_filter_reason(molecule, self.smiles_filter)
+                    if prepared == SMILES_FILTER
+                    else prepared
+                )
                 break
             assert prepared.isomeric_smiles is not None
+            frame_smiles.append(prepared.isomeric_smiles)
             sign = -1.0 if mirrored else 1.0
             rotation_589 = sign * float(rotations[ROTATION_589_POSITION])
             sign_label = rotation_sign_label(rotation_589)
@@ -689,14 +739,14 @@ class Qm9orSource(StructureSourceBase):
             }
             records.append(record)
         if failure is not None:
-            # An entry is kept as a complete pair. The frame that failed is
-            # counted under its reason; if that was the mirror image, the
-            # structure itself is counted as having lost its partner.
-            original_failed = not records
-            yield DroppedRecord(
-                source_key=keys[0],
-                reason=failure if original_failed else MIRROR_IMAGE_DROPPED,
-            )
-            yield DroppedRecord(source_key=keys[1], reason=failure)
+            # An entry is kept as a complete pair, so both of its structures
+            # are counted under the reason of the frame that failed: every
+            # count of dropped structures is twice a count of entries.
+            for key in keys:
+                yield DroppedRecord(source_key=key, reason=failure)
+            return
+        if single_centre_entry_is_not_chiral(source_labels, frame_smiles):
+            for key in keys:
+                yield DroppedRecord(source_key=key, reason=SINGLE_CENTRE_NOT_CHIRAL)
             return
         yield from records

@@ -266,6 +266,29 @@ def test_the_chirality_switch_changes_the_identity_only_when_on() -> None:
     assert EcfpConfig(include_chirality=True).identity() != key_before_the_switch
 
 
+def test_the_smiles_column_is_read_and_enters_the_identity_only_when_set(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import remedi_eval.descriptors.ecfp as ecfp
+
+    assert EcfpConfig(smiles_column="isomeric_smiles").identity() == (
+        EcfpConfig().identity()
+    )
+    assert EcfpConfig(smiles_column="curated_smiles").identity() != (
+        EcfpConfig().identity()
+    )
+    columns_read = []
+
+    def smiles(dataset: object, smiles_column: str) -> list[str]:
+        columns_read.append(smiles_column)
+        return ["CCO", "CCN"]
+
+    monkeypatch.setattr(ecfp, "smiles_per_structure", smiles)
+    dataset = write_stub_dataset(tmp_path / "toy", "a" * 64)
+    EcfpConfig(fingerprint_size=64, smiles_column="curated_smiles").calculate(dataset)
+    assert columns_read == ["curated_smiles"]
+
+
 def test_chiral_fingerprints_tell_enantiomers_apart(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -274,7 +297,7 @@ def test_chiral_fingerprints_tell_enantiomers_apart(
     monkeypatch.setattr(
         ecfp,
         "smiles_per_structure",
-        lambda dataset: ["C[C@H](N)C(=O)O", "C[C@@H](N)C(=O)O"],
+        lambda dataset, smiles_column: ["C[C@H](N)C(=O)O", "C[C@@H](N)C(=O)O"],
     )
     dataset = write_stub_dataset(tmp_path / "toy", "a" * 64)
     achiral = EcfpConfig(fingerprint_size=256).calculate(dataset)
