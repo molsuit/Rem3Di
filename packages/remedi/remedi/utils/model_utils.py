@@ -61,24 +61,3 @@ def get_pseudoscalar_indices(irreps: Irreps):
 def slices_to_index_list(slices, sequence_length):
     # Using a list comprehension to flatten the list of indices
     return [i for s in slices for i in range(*s.indices(sequence_length))]
-
-
-def get_pseudoscalars_indices(irreps: Irreps):
-    """
-    Gets the slices for all irreps indices, and only returns those with degree 0 and odd parity
-    """
-    total_dim = irreps.dim
-    slices = irreps.slices()
-    invariant_slices = []
-    out_irrep = []
-
-    for idx, irrep_slice in enumerate(irreps):
-        # print(irrep_slice.ir)
-        if irrep_slice.ir[0] == 0 and irrep_slice.ir[-1] == -1:
-            out_irrep.append(irrep_slice)
-            invariant_slices.append(slices[idx])
-
-    index_list = slices_to_index_list(
-        slices=invariant_slices, sequence_length=total_dim
-    )
-    return index_list, Irreps(out_irrep)

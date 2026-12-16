@@ -1,6 +1,5 @@
 from typing import Annotated
 
-import numpy as np
 from e3nn.o3 import Irreps
 from pydantic import (
     BeforeValidator,
@@ -21,10 +20,4 @@ IrrepType = Annotated[
             ],
         }
     ),
-]
-
-NumpyArrayType = Annotated[
-    np.ndarray,
-    BeforeValidator(lambda v: np.array(v)),
-    PlainSerializer(lambda v: v.tolist()),
 ]

@@ -32,29 +32,23 @@ class Rem3DiPseudoScalarTP(torch.nn.Module):
     ``input_irreps`` and realizes them as two fused TPs. Convention (per plan): an
     ``o3.Linear`` sits on every TP *input* and none on the outputs — ``lin_a``/``lin_b``
     feed TP1, the mandatory ``lin_mid`` feeds TP1's output into TP2, ``lin_c`` feeds TP2's
-    second input. Optional invariant-conditioned TP weights (on by default).
+    second input. The weights of both TPs are generated from the invariant features.
     """
 
     def __init__(
         self,
         input_irreps,
         pseudoscalar_dimension: int,
+        invariant_irreps,
         connection_mode: str = "uvu",
-        invariant_conditioned: bool = True,
-        invariant_irreps=None,
         weight_hidden_dim: int = 16,
-        add_output_linear: bool = False,
         dtype: torch.dtype = torch.float32,
-        _from_vectors: bool = False,
     ):
         super().__init__()
 
         self.input_irreps = Irreps(input_irreps)
         self.K = pseudoscalar_dimension
         self.mode = connection_mode
-        self.invariant_conditioned = invariant_conditioned
-        self.add_output_linear = add_output_linear
-        self.from_vectors = _from_vectors
         self.pseudoscalar_irreps = Irreps(f"{self.K}x0o")
 
         self.paths = find_pseudoscalar_paths(self.input_irreps)
@@ -77,13 +71,9 @@ class Rem3DiPseudoScalarTP(torch.nn.Module):
 
         self._warn_coplanar()
 
-        # Input linears (skipped in the from-vectors variant).
-        if self.from_vectors:
-            self.lin_a = self.lin_b = self.lin_c = None
-        else:
-            self.lin_a = o3.Linear(self.input_irreps, self.factor_a_irreps)
-            self.lin_b = o3.Linear(self.input_irreps, self.factor_b_irreps)
-            self.lin_c = o3.Linear(self.input_irreps, self.factor_c_irreps)
+        self.lin_a = o3.Linear(self.input_irreps, self.factor_a_irreps)
+        self.lin_b = o3.Linear(self.input_irreps, self.factor_b_irreps)
+        self.lin_c = o3.Linear(self.input_irreps, self.factor_c_irreps)
 
         # TP1: factor_a ⊗ factor_b → axial intermediates.
         irreps_mid_raw, instr1 = build_stage_instructions(
@@ -94,8 +84,8 @@ class Rem3DiPseudoScalarTP(torch.nn.Module):
             self.factor_b_irreps,
             irreps_mid_raw,
             instructions=instr1,
-            internal_weights=not invariant_conditioned,
-            shared_weights=not invariant_conditioned,
+            internal_weights=False,
+            shared_weights=False,
             irrep_normalization="component",
         )
 
@@ -110,33 +100,19 @@ class Rem3DiPseudoScalarTP(torch.nn.Module):
             self.factor_c_irreps,
             self.pseudoscalar_irreps,
             instructions=instr2,
-            internal_weights=not invariant_conditioned,
-            shared_weights=not invariant_conditioned,
+            internal_weights=False,
+            shared_weights=False,
             irrep_normalization="component",
         )
 
-        self.lin_out = (
-            o3.Linear(self.pseudoscalar_irreps, self.pseudoscalar_irreps)
-            if add_output_linear
-            else None
+        # The TP weights are generated from the invariants.
+        inv_dim = Irreps(invariant_irreps).dim
+        self.weight_mlp1 = FullyConnectedNet(
+            [inv_dim, weight_hidden_dim, self.tp1.weight_numel], F.silu
         )
-
-        # Invariant-conditioned TP weights.
-        if invariant_conditioned:
-            if invariant_irreps is None:
-                raise ValueError(
-                    "invariant_conditioned=True requires invariant_irreps to size the "
-                    "weight-generating MLPs."
-                )
-            inv_dim = Irreps(invariant_irreps).dim
-            self.weight_mlp1 = FullyConnectedNet(
-                [inv_dim, weight_hidden_dim, self.tp1.weight_numel], F.silu
-            )
-            self.weight_mlp2 = FullyConnectedNet(
-                [inv_dim, weight_hidden_dim, self.tp2.weight_numel], F.silu
-            )
-        else:
-            self.weight_mlp1 = self.weight_mlp2 = None
+        self.weight_mlp2 = FullyConnectedNet(
+            [inv_dim, weight_hidden_dim, self.tp2.weight_numel], F.silu
+        )
 
         self.to(dtype)
 
@@ -168,37 +144,10 @@ class Rem3DiPseudoScalarTP(torch.nn.Module):
                         stacklevel=2,
                     )
 
-    def _project_inputs(self, x):
-        if self.from_vectors:
-            a, b, c = x
-            return a, b, c
-        return self.lin_a(x), self.lin_b(x), self.lin_c(x)
-
-    def forward(self, x, invariants=None):
-        a, b, c = self._project_inputs(x)
-
-        if self.invariant_conditioned:
-            if invariants is None:
-                raise ValueError("invariant_conditioned=True requires `invariants`.")
-            mid_raw = self.tp1(a, b, self.weight_mlp1(invariants))
-            mid = self.lin_mid(mid_raw)
-            ps = self.tp2(mid, c, self.weight_mlp2(invariants))
-        else:
-            mid = self.lin_mid(self.tp1(a, b))
-            ps = self.tp2(mid, c)
-
-        if self.lin_out is not None:
-            ps = self.lin_out(ps)
-        return ps  # [..., K]
-
-
-class Rem3DiPseudoScalarTPFromVectors(Rem3DiPseudoScalarTP):
-    """From-vectors variant: ``forward((a, b, c), invariants=None)`` consumes factors
-    already projected to ``factor_a/b/c_irreps`` (no input linears created)."""
-
-    def __init__(self, *args, **kwargs):
-        kwargs["_from_vectors"] = True
-        super().__init__(*args, **kwargs)
+    def forward(self, x, invariants):
+        a, b, c = self.lin_a(x), self.lin_b(x), self.lin_c(x)
+        mid = self.lin_mid(self.tp1(a, b, self.weight_mlp1(invariants)))
+        return self.tp2(mid, c, self.weight_mlp2(invariants))  # [..., K]
 
 
 def _unique(items: list) -> list:

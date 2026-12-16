@@ -130,9 +130,6 @@ class MultitaskHeads(nn.Module):
         super().__init__()
         self.regression_head_configs = regression_head_configs
 
-        self.task_list = [conf.task_name for conf in regression_head_configs]
-        self.N_tasks = len(self.task_list)
-
         self.task_heads = nn.ModuleDict(
             {
                 conf.task_name: RegressionHead(
@@ -182,11 +179,6 @@ class MultitaskHeads(nn.Module):
         preds = torch.cat(preds, dim=-1)
 
         return preds
-
-
-class FusedMultiHeadRegression(nn.Module):
-    # A class that implements the fused calulation of regression heads by using the torch.bmm (batched matrix multiply) instead of sequentially calculating each head.
-    pass
 
 
 class MultiTaskRegressionModel(nn.Module):

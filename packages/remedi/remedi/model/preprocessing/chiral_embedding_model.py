@@ -100,43 +100,6 @@ class ChiGate(torch.nn.Module):
         return gate
 
 
-class OddMLP(torch.nn.Module):
-    """Nonlinear output head that preserves the sign flip of its input.
-
-    Every layer is bias-free and ``tanh`` is odd, so the whole map is odd:
-    ``f(-x) == -f(x)``. That is what a chiral embedding needs — reflecting a
-    molecule flips the pseudoscalars, and the embedding must flip with them.
-    The alternative head, a single bias-free ``Linear``, is odd as well; this
-    one is the expressive version of the same guarantee.
-    """
-
-    def __init__(
-        self,
-        pseudoscalar_dimension: int,
-        hidden_dimension: int,
-        chiral_embedding_dimension: int,
-        dtype=torch.float32,
-    ):
-        super().__init__()
-
-        self.pseudoscalar_dimension = pseudoscalar_dimension
-        self.hidden_dimension = hidden_dimension
-        self.chiral_embedding_dimension = chiral_embedding_dimension
-
-        self.model = torch.nn.Sequential(
-            torch.nn.Linear(
-                pseudoscalar_dimension, hidden_dimension, bias=False, dtype=dtype
-            ),
-            torch.nn.Tanh(),
-            torch.nn.Linear(
-                hidden_dimension, chiral_embedding_dimension, bias=False, dtype=dtype
-            ),
-        )
-
-    def forward(self, x):
-        return self.model(x)
-
-
 class ChiralEmbeddingModel(torch.nn.Module):
     def __init__(
         self,
@@ -145,8 +108,6 @@ class ChiralEmbeddingModel(torch.nn.Module):
         pseudoscalar_dimension: Irreps,
         chiral_embedding_dim: int,
         gated: bool = True,
-        output_head: Literal["linear", "odd_mlp"] = "linear",
-        output_head_hidden_dimension: int | None = None,
         normalization: Literal["layer_norm", "fixed_scale"] = "layer_norm",
         dtype=torch.float64,
     ):
@@ -154,7 +115,6 @@ class ChiralEmbeddingModel(torch.nn.Module):
 
         self.dtype = dtype
         self.gated = gated
-        self.output_head = output_head
 
         self.invariant_irreps = invariant_irreps
         self.equivariant_irreps = equivariant_irreps
@@ -167,7 +127,6 @@ class ChiralEmbeddingModel(torch.nn.Module):
         self.pseudoscalar_tp = Rem3DiPseudoScalarTP(
             input_irreps=self.equivariant_irreps,
             pseudoscalar_dimension=pseudoscalar_dimension,
-            invariant_conditioned=True,
             invariant_irreps=self.invariant_irreps,
             dtype=dtype,
         )
@@ -188,26 +147,10 @@ class ChiralEmbeddingModel(torch.nn.Module):
             inv_dim=self.invariant_irreps.dim, K=self.pseudoscalar_irreps.dim
         )
 
-        # Both heads are odd, so the embedding flips sign with the pseudoscalars;
-        # the odd MLP is the nonlinear one (see :class:`OddMLP`).
-        if output_head == "linear":
-            if output_head_hidden_dimension is not None:
-                raise ValueError(
-                    "output_head_hidden_dimension applies to the odd_mlp head; "
-                    "the linear head takes no hidden dimension"
-                )
-            self.head = torch.nn.Linear(
-                pseudoscalar_dimension, chiral_embedding_dim, bias=False, dtype=dtype
-            )
-        else:
-            if output_head_hidden_dimension is None:
-                raise ValueError("the odd_mlp head needs output_head_hidden_dimension")
-            self.head = OddMLP(
-                pseudoscalar_dimension=pseudoscalar_dimension,
-                hidden_dimension=output_head_hidden_dimension,
-                chiral_embedding_dimension=chiral_embedding_dim,
-                dtype=dtype,
-            )
+        # Bias-free, hence odd: the embedding flips sign with the pseudoscalars.
+        self.head = torch.nn.Linear(
+            pseudoscalar_dimension, chiral_embedding_dim, bias=False, dtype=dtype
+        )
 
     def unscaled_pseudoscalars(
         self,

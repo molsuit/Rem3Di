@@ -37,22 +37,6 @@ _.new_min_distance
 _.atom_a
 _.atom_b
 _.pair_distance_matrix
-# Pydantic Annotated type alias used in field annotations (configuration/config_utils.py).
-NumpyArrayType
-
-# --- Model and training code kept for future work (user 2026-11-01) -----------------------------
-# No caller on any branch today; alternatives and earlier research code that may come back.
-MolecularDifferenceRegressor  # model/molecule_difference_regressor.py
-FusedMultiHeadRegression  # model/regression_models.py
-chiral_difference_loss  # training/regression_training.py, enantiomer-difference losses (CMRT work)
-direct_difference_loss
-BaseMultitaskLoss
-DynamicallyWeighedMultitaskLoss
-ChiralDifferenceLoss
-cosine_matrix  # training/training_utils.py
-get_pseudoscalars_indices
-pretraining_padded_collate_fn  # training/data/sample.py
-paired_sample_collate_fn
 
 # --- Latent-space analysis helpers kept for future analyses -------------------------------------
 write_report  # remedi/latent_evaluation/mace_invariant_stats.py

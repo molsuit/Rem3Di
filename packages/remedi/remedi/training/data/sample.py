@@ -4,7 +4,6 @@ from dataclasses import dataclass, fields
 from typing import Any
 
 import torch
-from torch.nn.utils.rnn import pad_sequence
 from torch.utils.data._utils.collate import default_collate
 
 from remedi.training.data.neighbor_list import molecule_neighbor_list
@@ -26,7 +25,6 @@ class Sample:
     embeddings: torch.Tensor | None = None
     padding_mask: torch.Tensor | None = None
     regression_targets: torch.Tensor | None = None
-    regression_masks: torch.Tensor | None = None
     auxiliary_data: dict[str, Any] | None = None
     atomic_positions: torch.Tensor | None = None
     atomic_numbers: torch.Tensor | None = None
@@ -62,19 +60,6 @@ class Sample:
         )
 
 
-def pretraining_padded_collate_fn(batch: list[Sample]) -> Sample:
-    P_pad = pad_sequence([s.atomic_positions for s in batch], batch_first=True)
-    Nmax = P_pad.size(1)
-    lengths = torch.tensor([len(s) for s in batch])
-    mask = torch.arange(Nmax).expand(len(batch), Nmax) >= lengths.unsqueeze(1)
-
-    if batch[0].embeddings is not None:
-        E_pad = pad_sequence([s.embeddings for s in batch], batch_first=True)
-        return Sample(embeddings=E_pad, padding_mask=mask, atomic_positions=P_pad)
-
-    return Sample(padding_mask=mask, atomic_positions=P_pad)
-
-
 def sample_collate_fn(batch: list[Sample]) -> Sample:
     batched = {}
     for f in fields(Sample):
@@ -84,12 +69,6 @@ def sample_collate_fn(batch: list[Sample]) -> Sample:
         else:
             batched[f.name] = default_collate(vals)
     return Sample(**batched)
-
-
-def paired_sample_collate_fn(batch: list[tuple["Sample", "Sample"]]):
-    left, right = zip(*batch, strict=False)
-    batch = sample_collate_fn(list(left) + list(right))
-    return batch
 
 
 @dataclass(frozen=True)

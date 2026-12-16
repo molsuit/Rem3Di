@@ -22,7 +22,6 @@ def test_sample_collate_fn_stacks_every_field(with_auxiliary_data: bool) -> None
             embeddings=embeddings[index],
             padding_mask=torch.ones((5, 1)),
             regression_targets=torch.tensor([float(index)]),
-            regression_masks=torch.tensor([1]),
             auxiliary_data=(
                 {"foo": torch.tensor([index]), "bar": torch.tensor([2.0])}
                 if with_auxiliary_data
