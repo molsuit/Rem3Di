@@ -72,3 +72,24 @@ def test_panel_control(name: str):
         )
         == 4_653_451
     )
+
+
+def test_audit_pairs_by_task_and_flags_missing_controls(tmp_path: Path):
+    from remedi.finetuning.audit_controls import audit
+
+    for name in [
+        "full_matched_lr_3e-4_reinitialised",
+        "full_matched_lr_3e-4",
+        "rem3di_reinitialised",
+        "deep_set",
+        "molecular_representation_mlp",
+    ]:
+        directory = tmp_path / name / "example" / "benchmark"
+        directory.mkdir(parents=True)
+        (directory / "results.csv").write_text(
+            "dataset_id,target_col,metric_name,split_column,seed,n_train,n_val,n_test,metric_value\n"
+            "example,,AUROC,split__seed1,0,20,10,5,0.5\n"
+        )
+    assert audit(tmp_path, tmp_path) == 0
+    (tmp_path / "deep_set").rename(tmp_path / "incomplete")
+    assert audit(tmp_path, tmp_path) == 1
