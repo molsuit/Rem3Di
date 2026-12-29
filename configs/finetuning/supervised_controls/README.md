@@ -29,3 +29,17 @@ Figure 6 uses a subset and relative normalization. Its exact task mapping has
 not been located here. Verify that mapping and the training run provenance
 before reporting aggregate scores. The archived full panel references the
 drug_like_1m checkpoint, while the manuscript mentions GEOM-drugs alone.
+
+## DAIS campaign
+
+The repeat uses job 1232101. The two Bioavailability_Ma pilots (1232114)
+are part of the panel and excluded from the remaining 72 tasks (1232120).
+Job 1232181 audits all three arms after the arrays terminate. Check the
+Slurm status as well as the CSV files. The audit can also run on partial data.
+
+The archived repeat reference ran at 1c9d472 on a mixture of H200 and B200
+devices. The current rerun also uses both devices. All five Bioavailability_Ma
+AUROCs matched, but CYP2D6 substrate split 4 changed from 0.474919 on H200 to
+0.653441 on B200 with early stopping selecting different epochs. Job 1232182
+repeats that split on H200 under h200_check for diagnosis only. Keep the
+originally scheduled scores in the panel regardless of this check.

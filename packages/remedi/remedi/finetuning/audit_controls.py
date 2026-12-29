@@ -41,7 +41,10 @@ def scores(directory: Path, name: str) -> pd.DataFrame:
     )
     rows = rows[columns].rename(columns={"metric_value": name})
     rows[name] = pd.to_numeric(rows[name], errors="coerce")
-    return rows.set_index(KEYS, verify_integrity=True)
+    indexed = rows.set_index(KEYS)
+    if not indexed.index.is_unique:
+        raise ValueError(f"Duplicate task and split keys in {directory}")
+    return indexed
 
 
 def audit(root: Path, archive: Path) -> int:
