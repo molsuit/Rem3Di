@@ -20,8 +20,10 @@ def test_pooling_before_or_after_nonlinearity():
     counts = torch.tensor([2, 1])
     for encoder in [MolecularRepresentationMLP(1, 1), DeepSet(1, 1)]:
         with torch.no_grad():
-            encoder.transform[0].weight.fill_(1)
-            encoder.transform[0].bias.zero_()
+            linear = encoder.transform[0]
+            assert isinstance(linear, nn.Linear) and linear.bias is not None
+            linear.weight.fill_(1)
+            linear.bias.zero_()
         values = encoder(atoms, assignments, counts)
         torch.testing.assert_close(
             values, encoder(atoms.flip(0), assignments.flip(0), counts)
