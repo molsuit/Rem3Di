@@ -93,3 +93,12 @@ def test_audit_pairs_by_task_and_flags_missing_controls(tmp_path: Path):
     assert audit(tmp_path, tmp_path) == 0
     (tmp_path / "deep_set").rename(tmp_path / "incomplete")
     assert audit(tmp_path, tmp_path) == 1
+
+
+def test_gpu_metadata_uses_dataset_in_log(tmp_path: Path):
+    from remedi.finetuning.repeat_predictions import devices
+
+    (tmp_path / "run.out").write_text(
+        "NVIDIA H200, 580.196.11\nINFO|fine-tuning repeat on CYP2D6_Substrate_CarbonMangels (cuda)\n"
+    )
+    assert devices(tmp_path, "*.out") == {"CYP2D6_Substrate_CarbonMangels": "H200"}
