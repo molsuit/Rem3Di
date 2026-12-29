@@ -11,7 +11,7 @@ from remedi.finetuning.config import FinetuneConfig, LoraAdaptationConfig
 def test_a_finetune_config_refuses_what_would_break_a_run() -> None:
     base = {
         "name": "arm",
-        "model": {"name": "tiny", "directory": "run"},
+        "model": {"kind": "training_run", "name": "tiny", "directory": "run"},
         "adaptation": {"kind": "lora", "rank": 8, "alpha": 16.0},
         "data": {
             "eval_root": "datasets",
@@ -65,7 +65,10 @@ def test_a_finetune_config_refuses_what_would_break_a_run() -> None:
         ),
         # Names become fields of the predictions file names, joined by "__".
         (changed(name="lora__rank_8"), "usable name"),
-        (changed(model={"name": "a/b", "directory": "run"}), "usable name"),
+        (
+            changed(model={"kind": "training_run", "name": "a/b", "directory": "run"}),
+            "usable name",
+        ),
         (changed(data={**base["data"], "dataset_ids": ["a", "a"]}), "repeat"),
     ]:
         with pytest.raises(ValidationError, match=message):

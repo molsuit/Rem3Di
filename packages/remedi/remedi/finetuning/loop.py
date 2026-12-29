@@ -21,7 +21,7 @@ from torch import nn
 from torch.utils.data import DataLoader
 
 from remedi.finetuning.config import OptimisationConfig
-from remedi.finetuning.model import FitModel, SupervisedModel
+from remedi.finetuning.model import FitModel, SupervisedControl, SupervisedModel
 from remedi.finetuning.tasks import UnitObjective
 from remedi.model.remedi_model import REM3DIModel
 from remedi.training.pretraining import FiniteStepGuard
@@ -131,7 +131,7 @@ def check_descriptor_spread(
 
 @torch.no_grad()
 def _validation_loss(
-    model: SupervisedModel,
+    model: SupervisedModel | SupervisedControl,
     objective: UnitObjective,
     loader: DataLoader,
     device: str | torch.device,
@@ -154,7 +154,7 @@ def _validation_loss(
 
 @torch.no_grad()
 def _predict(
-    model: SupervisedModel,
+    model: SupervisedModel | SupervisedControl,
     objective: UnitObjective,
     loader: DataLoader,
     predicted: np.ndarray,
