@@ -60,7 +60,7 @@
   "identities": {}
  },
  "dataset_creation/prepare_structures.yaml": {
-  "dump_sha256": "21137f264257d7fcfff2b4498957556a9344720da5159ff52cae6cc2fc36a0ad",
+  "dump_sha256": "36e69e69f525ba4840391284f2f34da2cf8c0809d81d15dc40b10b0de2939855",
   "identities": {}
  },
  "dataset_creation/qm9or/ohecc_descriptor.yaml": {
@@ -68,7 +68,7 @@
   "identities": {}
  },
  "dataset_creation/qm9or/prepare_benchmark.yaml": {
-  "dump_sha256": "0f038f8cf004f79205aef7a458383c7cf41a94543ec504ea809eb3d43865ffdb",
+  "dump_sha256": "f80959a7f2560d82867dbbc2461585a96fa278c91817b91d2dd0a9c78c1ceae1",
   "identities": {}
  },
  "dataset_creation/select_retrieval_conformers.yaml": {
@@ -840,6 +840,24 @@
   "dump_sha256": "a45fda2eb822a64f24507bcb35442b3e8511481354a7fa706fbaf07296cc22ba",
   "identities": {
    ":learner_identity": "dd1268cef40a7d1aac3bd84d9440d9e6397fd3ae031cd6b74c60a381ad2cb9d7"
+  }
+ },
+ "finetuning/supervised_controls/deep_set.yaml": {
+  "dump_sha256": "104d2fa348bb8ed5a85de1e9665f70adde3a7f5888e667451c7f6acaef378da4",
+  "identities": {
+   ":learner_identity": "099599abe212e1de814a1bb4ac9d0e6b8ad8af71ff93290f42d02954d36a84f8"
+  }
+ },
+ "finetuning/supervised_controls/molecular_representation_mlp.yaml": {
+  "dump_sha256": "c0f164e4ee4f9f6556eadc81d0de3db5d74bbd0b145f10f17dc5140310078541",
+  "identities": {
+   ":learner_identity": "89b29873b8f2858f2d446c04a5f0b27e185f5aa7bffcddadcb44e5d9f378b774"
+  }
+ },
+ "finetuning/supervised_controls/rem3di_reinitialised.yaml": {
+  "dump_sha256": "ecf7d9dc2908d9d463b6b424992e0cc3048dcb704781dc0144dd2200f8f65a77",
+  "identities": {
+   ":learner_identity": "40c4bfa83b303f56a73ef65c0d84a38c5597d139bbe64e7e4575a126bd08fcd5"
   }
  },
  "finetuning/tmc_polymerization/drug_like_full_matched_lr_3e-4.yaml": {

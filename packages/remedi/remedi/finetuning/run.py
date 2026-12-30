@@ -222,12 +222,13 @@ def _fit_split(
             persistent_workers=False,
         )
 
-    check_descriptor_spread(
-        starting.model,
-        loader(partition.train, training=False),
-        device,
-        f"{benchmark.dataset_id} {split_column}",
-    )
+    if starting.control is None:
+        check_descriptor_spread(
+            starting.model,
+            loader(partition.train, training=False),
+            device,
+            f"{benchmark.dataset_id} {split_column}",
+        )
     covariate_values: np.ndarray | None = None
     if config.data.covariates is not None:
         covariate_values, covariate_names = covariate_table(

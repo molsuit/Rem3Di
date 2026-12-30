@@ -186,7 +186,11 @@ def config_identities(config: Any, location: str = "") -> dict[str, str]:
 
 
 @pytest.mark.usefixtures("stand_in_mace_irreps")
-def test_the_shipped_configs_resolve_to_their_recorded_dumps_and_identities() -> None:
+def test_the_shipped_configs_resolve_to_their_recorded_dumps_and_identities(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Structure preparation otherwise derives its worker count from the host CPU allocation.
+    monkeypatch.setenv("SLURM_CPUS_PER_TASK", "1")
     resolved = {}
     for path, (_, model) in CLAIMS.items():
         config = read_model(path, model)

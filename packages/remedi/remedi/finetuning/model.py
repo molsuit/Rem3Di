@@ -28,12 +28,16 @@ from remedi.finetuning.adapters import (
 )
 from remedi.finetuning.config import (
     AdaptationConfig,
+    DeepSetConfig,
     FullAdaptationConfig,
     HeadConfig,
     HeadOnlyAdaptationConfig,
     LoraAdaptationConfig,
+    ModelConfig,
+    MolecularRepresentationMLPConfig,
     TrainingRunModelConfig,
 )
+from remedi.finetuning.controls import DeepSet, MolecularRepresentationMLP
 from remedi.finetuning.covariates import Covariates
 from remedi.model.checkpoint import (
     ATOMIC_PREPROCESSOR_FILENAME,
@@ -60,10 +64,11 @@ class StartingModel:
     model: REM3DIModel
     #: The ``descriptor_identity`` of the run's predictions.
     descriptor_identity: str
+    control: DeepSetConfig | MolecularRepresentationMLPConfig | None = None
 
 
 def load_starting_model(
-    config: TrainingRunModelConfig, device: str | torch.device, seed: int
+    config: ModelConfig, device: str | torch.device, seed: int
 ) -> StartingModel:
     """The starting model of ``config`` on ``device``, in ``eval`` mode.
 
@@ -75,13 +80,19 @@ def load_starting_model(
         ValueError: if the architecture names no MACE featurizer.
         RuntimeError: if a weight file does not fit the architecture.
     """
-    reinitialised = config.encoder_weights == "reinitialised"
+    control = None if isinstance(config, TrainingRunModelConfig) else config
+    reinitialised = (
+        not isinstance(config, TrainingRunModelConfig)
+        or config.encoder_weights == "reinitialised"
+    )
     if reinitialised:
         torch.manual_seed(seed)
     architecture, model = load_encoder_model(
         config.directory,
         device,
-        featurizer_directory=config.featurizer_directory,
+        featurizer_directory=config.featurizer_directory
+        if isinstance(config, TrainingRunModelConfig)
+        else None,
         files=(
             (ATOMIC_PREPROCESSOR_FILENAME, GEOMETRIC_PREPROCESSOR_FILENAME)
             if reinitialised
@@ -89,7 +100,11 @@ def load_starting_model(
         ),
     )
     identity = checkpoint_identity(config.directory, architecture)
-    if reinitialised:
+    if control is not None:
+        identity = hashlib.sha256(
+            (identity + control.model_dump_json()).encode()
+        ).hexdigest()
+    elif reinitialised:
         identity = hashlib.sha256(
             json.dumps(
                 {
@@ -101,7 +116,10 @@ def load_starting_model(
         ).hexdigest()
     model.requires_grad_(False)
     return StartingModel(
-        architecture=architecture, model=model, descriptor_identity=identity
+        architecture=architecture,
+        model=model,
+        descriptor_identity=identity,
+        control=control,
     )
 
 
@@ -196,11 +214,47 @@ class SupervisedModel(nn.Module):
         return self.head(self.descriptor(sample), covariates)
 
 
+class SupervisedControl(nn.Module):
+    """Only the raw frozen invariants reach the two trainable layers."""
+
+    def __init__(
+        self,
+        preprocessor: PreprocessorWithAtomicEmbedding,
+        config: DeepSetConfig | MolecularRepresentationMLPConfig,
+        head: HeadConfig,
+        output_width: int,
+    ):
+        super().__init__()
+        self.preprocessor = preprocessor
+        encoder = (
+            DeepSet if isinstance(config, DeepSetConfig) else MolecularRepresentationMLP
+        )
+        self.encoder_model = encoder(config.input_width, config.hidden_width)
+        width = head.hidden_dimensions[0]
+        self.head = nn.Sequential(
+            nn.Dropout(head.dropout),
+            nn.Linear(config.hidden_width, width),
+            nn.SiLU(),
+            nn.Dropout(head.dropout),
+            nn.Linear(width, output_width),
+        )
+
+    def forward(self, sample: Sample, structure_ids: torch.Tensor) -> torch.Tensor:
+        if sample.system_index is None or sample.padding_mask is None:
+            raise ValueError(
+                "Supervised aggregation needs atom assignments and padding mask"
+            )
+        with torch.no_grad():
+            atoms = self.preprocessor.raw_invariants(sample).float()
+        counts = (~sample.padding_mask).sum(dim=1)
+        return self.head(self.encoder_model(atoms, sample.system_index, counts))
+
+
 @dataclass
 class FitModel:
     """One fit's model and what of it is trained."""
 
-    model: SupervisedModel
+    model: SupervisedModel | SupervisedControl
     #: The encoder-side parameters the optimiser holds (adapters, or the
     #: encoder and both preprocessors); empty for ``head_only``.
     encoder_groups: ParameterGroups
@@ -255,6 +309,17 @@ def fit_model(
     """
     base = starting.model
     preprocessor = base.preprocessor
+    if starting.control is not None:
+        control = SupervisedControl(
+            preprocessor, starting.control, head_config, output_width
+        ).to(next(base.encoder.parameters()).device)
+        return FitModel(
+            model=control,
+            encoder_groups=parameter_groups([control.encoder_model]),
+            head_groups=parameter_groups([control.head]),
+            head_only_epochs=0,
+            census=None,
+        )
     encoder_model = REM3DIModel(
         preprocessor=PreprocessorWithAtomicEmbedding(
             mace_featurizer=preprocessor.mace_featurizer,

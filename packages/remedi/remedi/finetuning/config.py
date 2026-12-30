@@ -58,6 +58,29 @@ class TrainingRunModelConfig(StrictModel):
     _name_is_usable = field_validator("name")(_checked_name)
 
 
+class _SupervisedControlConfig(StrictModel):
+    name: str
+    directory: Path
+    input_width: int = Field(gt=0)
+    hidden_width: int = Field(gt=0)
+
+    _name_is_usable = field_validator("name")(_checked_name)
+
+
+class DeepSetConfig(_SupervisedControlConfig):
+    kind: Literal["deep_set"] = "deep_set"
+
+
+class MolecularRepresentationMLPConfig(_SupervisedControlConfig):
+    kind: Literal["molecular_representation_mlp"] = "molecular_representation_mlp"
+
+
+ModelConfig = Annotated[
+    TrainingRunModelConfig | DeepSetConfig | MolecularRepresentationMLPConfig,
+    Field(discriminator="kind"),
+]
+
+
 class HeadOnlyAdaptationConfig(StrictModel):
     """Train the head on the untouched encoder (in ``eval`` mode): the control
     that isolates the adaptation with everything else identical."""
@@ -180,7 +203,7 @@ class OptimisationConfig(StrictModel):
 class FinetuneConfig(StrictModel):
     #: The ``learner_name`` of the predictions.
     name: str
-    model: TrainingRunModelConfig
+    model: ModelConfig
     adaptation: AdaptationConfig
     head: HeadConfig = HeadConfig()
     data: FinetuneDataConfig
@@ -200,6 +223,17 @@ class FinetuneConfig(StrictModel):
     @model_validator(mode="after")
     def _adapters_train_at_all(self) -> Self:
         adaptation = self.adaptation
+        if not isinstance(self.model, TrainingRunModelConfig):
+            if (
+                not isinstance(adaptation, FullAdaptationConfig)
+                or self.compile
+                or self.data.covariates is not None
+            ):
+                raise ValueError(
+                    "Supervised controls require full training without compilation or covariates"
+                )
+            if self.head.activation != "silu" or len(self.head.hidden_dimensions) != 1:
+                raise ValueError("Supervised controls require one SiLU head layer")
         if (
             isinstance(adaptation, LoraAdaptationConfig)
             and adaptation.head_only_epochs >= self.optimisation.epochs
