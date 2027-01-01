@@ -133,7 +133,7 @@ def export_model(
     partial.mkdir(parents=True)
     try:
         featurizer = FeaturizerReference(identity=source.identity, config=source.config)
-        write_weights(model, partial / WEIGHTS_FILENAME, source.weights)
+        write_weights(partial / WEIGHTS_FILENAME, source.weights, model=model)
         exported_architecture = ExportedArchitecture.of(architecture)
         dimensions = architecture.dimensions
         training_data = training_run / _TRAINING_DATA_FILENAME

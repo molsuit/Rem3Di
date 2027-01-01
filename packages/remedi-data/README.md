@@ -94,14 +94,19 @@ to the conversion command. The exporter checks the descriptors against the origi
 Keep the original training files for resuming training.
 
 ## Preparing the MACE featurizer for pretraining
-For new pretraining runs, `mace_config.model_path` may point to a v2 checkpoint
-or a standalone MACE directory with `featurizer.yaml` and `weights.pt`.
-To create the standalone directory, export a
-mace-torch model file (MACE-OFF23, MACE-POLAR-1) once, in the workspace (its `mace`
-dependency group holds mace-torch):
+For pretraining, set `mace_config.model_path` to a standalone MACE checkpoint
+or a full REM3DI checkpoint. Both use `model.yaml` and `weights.safetensors`.
+The YAML identifies the model as `kind: mace_featurizer` or `kind: remedi`.
+The MACE reader verifies the file checksum and loads only `featurizer.*` tensors.
+A standalone checkpoint has no REM3DI encoder.
+
+To create a standalone checkpoint from MACE-OFF23 or MACE-POLAR-1, run the
+following command with the workspace's `mace` dependency group installed.
+Existing standalone PyTorch exports need to be regenerated from the original
+MACE model in a new directory.
 
 ```bash
-uv run python scripts/export_mace_featurizer.py MACE-POLAR-1-M.model featurizers/mace_polar_1_m
+uv run python scripts/export_mace_featurizer.py models/MACE-POLAR-1-M.model models/mace-polar-1-m
 ```
 
 The export checks that the featurizer's features equal the full model's (float64).

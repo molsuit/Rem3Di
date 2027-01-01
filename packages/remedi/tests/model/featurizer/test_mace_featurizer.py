@@ -16,7 +16,6 @@ MACE-POLAR-1-M runs only with RUN_POLAR_TESTS=1.
 
 from __future__ import annotations
 
-import shutil
 from pathlib import Path
 
 import pytest
@@ -32,7 +31,8 @@ from remedi.model.featurizer import (
     pad_molecules,
     read_featurizer_export,
 )
-from remedi.model.featurizer.export_format import WEIGHTS_FILENAME
+from remedi.model.featurizer.export_format import read_featurizer_state
+from remedi.model.portable import WEIGHTS_FILENAME, write_featurizer
 from remedi.training.data.sample import MoleculeCollator, Sample
 
 # Exporting and building a featurizer take tens of seconds on the CPU
@@ -369,17 +369,18 @@ def test_loading_rejects_weights_that_do_not_fit(
     mace_off_featurizer_directory, tmp_path
 ):
     broken = tmp_path / "featurizer"
-    shutil.copytree(mace_off_featurizer_directory, broken)
-    weights = torch.load(broken / WEIGHTS_FILENAME, weights_only=True)
+    broken.mkdir()
+    source = read_featurizer_state(mace_off_featurizer_directory)
+    weights = source.weights
     weights["interactions.0.unknown"] = weights.pop("interactions.0.linear.weight")
-    torch.save(weights, broken / WEIGHTS_FILENAME)
+    write_featurizer(broken, source.config, weights)
     with pytest.raises(RuntimeError, match=r"unexpected \['interactions.0.unknown'\]"):
         _config(broken).build_featurizer()
     assert featurizer_identity(broken) != featurizer_identity(
         mace_off_featurizer_directory
     )
     (broken / WEIGHTS_FILENAME).unlink()
-    with pytest.raises(FileNotFoundError, match=r"weights\.pt"):
+    with pytest.raises(FileNotFoundError, match=r"weights\.safetensors"):
         _config(broken).build_featurizer()
 
 

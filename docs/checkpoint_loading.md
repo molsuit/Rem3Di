@@ -4,6 +4,14 @@
 
 Use one portable checkpoint for computing descriptors and starting supervised fits. A version 2 folder contains `model.yaml` and `weights.safetensors`. The latter holds frozen MACE feature layers, the atomic and geometric preprocessors and the encoder. Preserve the existing version 2 files and identities. Optimizer state, pretraining decoder weights and downstream prediction heads are outside this interface.
 
+## Canonical checkpoint layout
+
+New standalone MACE and REM3DI exports both contain `model.yaml` and `weights.safetensors`. The top-level `kind` is `mace_featurizer` or `remedi`. The two variants share the `featurizer.config` and `featurizer.identity` fields and the `featurizer.*` tensor names. Only the REM3DI variant provides a descriptor architecture and encoder. The first v2 REM3DI bundles remain readable without a kind field.
+
+Set `mace_config.model_path` to either directory. A MACE-only request verifies the checksum of the entire weights file, then materialises just the MACE tensors with `safe_open`. To regenerate an old standalone export use `uv run python scripts/export_mace_featurizer.py models/MACE-POLAR-1-M.model models/mace-polar-1-m`. This requires the original MACE model. The old standalone PyTorch format has no runtime loader.
+
+The standalone identity covers the MACE configuration and the SafeTensors file digest. A newly built REM3DI checkpoint carries that reference unchanged. The two existing release candidates retain their original identities, which were derived from the previous serialization. Comparing the tensors directly avoids mistaking a change of serialization for a change of weights.
+
 ## Inventory before consolidation
 
 All package paths below are relative to `packages/remedi/remedi/` unless stated otherwise.
@@ -25,7 +33,7 @@ External baselines such as Uni-Mol2 use third-party formats and remain independe
 ## Implemented loading path
 
 1. Place the drug and median-noise-2 TMC exports in `models/rem3di-drug-256` and `models/rem3di-tmc-256`. Paths in the presets resolve from the project root. Other variants, including median noise 4, must have their own v2 exports. The dataset, covariate and output paths in the benchmark presets still describe the DAIS campaigns. Set these to the local equivalents and choose a new output root for v2.
-2. Use `RemediCalculator.load(directory, settings)` for inference. For training, use `model.kind: remedi`, `model.model_directory` and `model.encoder_weights: pretrained` in the YAML. Both entry points call `remedi.model.portable.read_exported_model`. It validates the metadata, hashes and decodes the same SafeTensors bytes, then passes the verified MACE configuration and tensors to the existing builder. Building from this snapshot requires no further checkpoint reads.
+2. Use `RemediCalculator.load(directory, settings)` for inference. For training, use `model.kind: remedi`, `model.model_directory` and `model.encoder_weights: pretrained` in the YAML. Both entry points call `remedi.model.portable.read_exported_model`. It validates the metadata and file digest, reads the requested tensors and passes the verified MACE configuration and tensors to the existing builder. Building from this snapshot requires no further checkpoint reads.
 3. Inference disables gradients. Each supervised fit shares frozen MACE, then trains its own head, optionally with LoRA or full encoder updates. The random encoder control keeps the pretrained preprocessors. The DeepSet and MolecularRepresentationMLP configurations use the same verified checkpoint for the frozen input features.
 4. Embedding writes use the identity of the loaded snapshot. A failed refresh records a report and stops the evaluation. A resumed fine-tuning run verifies saved predictions against the checkpoint and learner identities and the split seeds before skipping work. The original DAIS runs use different identities. The historical `scripts/evaluation/december/audit.py` continues to read the old run metadata.
 5. For a trusted internal training run, run `uv run python scripts/export_model.py RUN OUTPUT --device cpu`. The conversion input may use a standalone MACE export or a v2 bundle. To relocate the source, pass `--featurizer-directory PATH` at conversion. Conversion tests the resulting descriptors on six molecules.

@@ -4,8 +4,8 @@ Development only: it needs mace-torch (the workspace's mace dependency group). T
 loaded with the fork's loader, converted to cuequivariance with mace's own converter
 (which maps e3nn's weights, the symmetric contractions included, to cuequivariance's
 layout), and its weights are renamed to those of
-``remedi.model.featurizer.MaceFeaturizer``. The directory gets ``featurizer.yaml`` and
-``weights.pt`` (float64). The export then checks that the featurizer's node features
+``remedi.model.featurizer.MaceFeaturizer``. The directory gets ``model.yaml`` and
+``weights.safetensors`` (float64). The export then checks that the featurizer's node features
 equal the model's own on a few molecules (float64, CPU; the model's derived
 constants, such as the symmetric contractions' basis, recomputed in float64, as a
 model trained in float32 stores them rounded) and refuses to finish otherwise.
@@ -33,8 +33,6 @@ from ase import Atoms
 from ase.build import molecule
 
 from remedi.model.featurizer.export_format import (
-    CONFIG_FILENAME,
-    WEIGHTS_FILENAME,
     BesselRadialBasis,
     FeaturizerExport,
     LayerConfig,
@@ -44,9 +42,9 @@ from remedi.model.featurizer.export_format import (
     SourceModel,
 )
 from remedi.model.featurizer.mace_featurizer import load_featurizer
+from remedi.model.portable import write_featurizer
 from remedi.training.data.sample import MoleculeCollator, Sample
 from remedi_data.format import sha256_of_file
-from remedi_data.yaml_io import write_model
 
 #: A mace-torch model or one of its modules: read by attribute, as mace-torch does
 #: not type its modules' attributes.
@@ -139,7 +137,7 @@ def _layer_config(
 def featurizer_config(
     model: MaceModule, converted: MaceModule, model_path: Path
 ) -> FeaturizerExport:
-    """The ``featurizer.yaml`` of ``model`` (``converted``: its cuequivariance
+    """The ``model.yaml`` of ``model`` (``converted``: its cuequivariance
     conversion, whose layers the export reads)."""
     from e3nn import o3
     from mace.tools.scripts_utils import extract_config_mace_model
@@ -415,8 +413,7 @@ def export_featurizer(model_path: Path, output_directory: Path) -> FeaturizerExp
     with tempfile.TemporaryDirectory(dir=output_directory.parent) as staging:
         staging_directory = Path(staging) / output_directory.name
         staging_directory.mkdir()
-        write_model(staging_directory / CONFIG_FILENAME, config)
-        torch.save(weights, staging_directory / WEIGHTS_FILENAME)
+        write_featurizer(staging_directory, config, weights)
         structures = [
             atoms
             for atoms in check_molecules()

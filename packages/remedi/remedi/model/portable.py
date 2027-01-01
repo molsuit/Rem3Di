@@ -1,29 +1,20 @@
-"""The exported Rem3Di model: the one directory that defines a descriptor.
+"""Portable checkpoints for standalone MACE feature extraction and REM3DI.
 
-::
-
-    <model>/
-      model.yaml            :class:`ExportedModelSpec`
-      weights.safetensors   the encoder, preprocessors and frozen MACE features
-
-The directory names no path and holds no training configuration, so it can be
-moved and handed out. ``model.yaml`` stores the model's identity, a sha256 over
-the architecture, the weights file and the featurizer; reading a directory
-verifies it. :func:`remedi.inference.export_model` writes the directory from a
-training run.
+Both kinds store one model.yaml and one weights.safetensors. The featurizer
+configuration and tensor names are identical in both kinds.
 """
 
 from __future__ import annotations
 
 import datetime
-import hashlib
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, Self
+from typing import TYPE_CHECKING, Annotated, Literal, Self
 
 import torch
-from pydantic import Field, model_validator
-from safetensors.torch import load, save_file
+from pydantic import Field, TypeAdapter, model_validator
+from safetensors import safe_open
+from safetensors.torch import save_file
 
 from remedi.configuration.architecture_config import (
     EmbeddingPreprocessConfig,
@@ -36,7 +27,8 @@ from remedi.configuration.mace_config import MaceConfig
 from remedi.model.checkpoint import encoder_components
 from remedi.model.featurizer.export_format import FeaturizerExport
 from remedi_data.config_models import StrictModel, payload_identity
-from remedi_data.yaml_io import read_model, write_model
+from remedi_data.format import sha256_of_file
+from remedi_data.yaml_io import read_yaml, write_model
 
 if TYPE_CHECKING:
     from remedi.model.remedi_model import REM3DIModel
@@ -133,6 +125,7 @@ class ExportedModelSpec(StrictModel):
     """``model.yaml``."""
 
     format_version: Literal[2]
+    kind: Literal["remedi"] = "remedi"
     name: str
     descriptor: DescriptorShape
     architecture: ExportedArchitecture
@@ -157,6 +150,20 @@ class ExportedModelSpec(StrictModel):
                 f"Descriptor shape {self.descriptor} disagrees with architecture {expected}"
             )
         return self
+
+
+class MaceFeaturizerSpec(StrictModel):
+    """The standalone checkpoint contains the same MACE block as REM3DI."""
+
+    format_version: Literal[2] = FORMAT_VERSION
+    kind: Literal["mace_featurizer"] = "mace_featurizer"
+    featurizer: FeaturizerReference
+
+
+CheckpointSpec = Annotated[
+    ExportedModelSpec | MaceFeaturizerSpec, Field(discriminator="kind")
+]
+_CHECKPOINT_SPEC = TypeAdapter(CheckpointSpec)
 
 
 def model_identity(
@@ -196,21 +203,39 @@ def checkpoint_identity(
 
 
 def write_weights(
-    model: REM3DIModel, path: Path, featurizer_weights: dict[str, torch.Tensor]
+    path: Path,
+    featurizer_weights: dict[str, torch.Tensor],
+    *,
+    model: REM3DIModel | None = None,
 ) -> None:
-    """Bundle canonical MACE tensors before runtime dtype and device conversion."""
+    """Use one namespace for the original MACE tensors in both exports."""
     tensors = {
-        f"{part}.{key}": value.detach().cpu().contiguous()
-        for part, module in encoder_components(model).items()
-        for key, value in module.state_dict().items()
+        f"{_FEATURIZER}.{key}": value.contiguous()
+        for key, value in featurizer_weights.items()
     }
-    tensors.update(
-        {
-            f"{_FEATURIZER}.{key}": value.contiguous()
-            for key, value in featurizer_weights.items()
-        }
-    )
+    if model is not None:
+        for part, module in encoder_components(model).items():
+            for key, value in module.state_dict().items():
+                tensors[f"{part}.{key}"] = value.detach().cpu().contiguous()
     save_file(tensors, str(path))
+
+
+def _featurizer_identity(config: FeaturizerExport, weights_sha256: str) -> str:
+    return payload_identity(
+        {"config": config.model_dump(mode="json"), "weights": weights_sha256}
+    )
+
+
+def write_featurizer(
+    directory: Path, config: FeaturizerExport, weights: dict[str, torch.Tensor]
+) -> None:
+    """Write the standalone checkpoint into a new staging directory."""
+    path = directory / WEIGHTS_FILENAME
+    write_weights(path, weights)
+    reference = FeaturizerReference(
+        config=config, identity=_featurizer_identity(config, sha256_of_file(path))
+    )
+    write_spec(directory, MaceFeaturizerSpec(featurizer=reference))
 
 
 @dataclass(frozen=True)
@@ -251,54 +276,80 @@ class ExportedModel:
         return model.requires_grad_(False)
 
 
-def read_spec(directory: Path) -> ExportedModelSpec:
-    """``model.yaml`` of ``directory``, without looking at the other files.
-
-    Raises:
-        FileNotFoundError: if ``directory`` is not an exported model.
-    """
+def read_checkpoint_spec(directory: Path) -> CheckpointSpec:
+    """Read model.yaml without loading weights."""
     path = Path(directory) / MODEL_FILENAME
     if not path.is_file():
         raise FileNotFoundError(
-            f"{directory} is not an exported Rem3Di model (no {MODEL_FILENAME}); "
-            "export a training run with scripts/export_model.py"
+            f"{directory} is not an exported Rem3Di model or MACE featurizer "
+            f"(no {MODEL_FILENAME}). Use scripts/export_model.py or scripts/export_mace_featurizer.py."
         )
-    return read_model(path, ExportedModelSpec)
+    content = read_yaml(path)
+    # The original v2 REM3DI exports predate the standalone kind.
+    if isinstance(content, dict) and "architecture" in content:
+        content.setdefault("kind", "remedi")
+    return _CHECKPOINT_SPEC.validate_python(content)
+
+
+def read_spec(directory: Path) -> ExportedModelSpec:
+    """Require a descriptor checkpoint for inference and adaptation."""
+    spec = read_checkpoint_spec(directory)
+    if not isinstance(spec, ExportedModelSpec):
+        raise ValueError(
+            f"{directory} contains only MACE features. A REM3DI encoder is required."
+        )
+    return spec
+
+
+def read_weights(
+    directory: Path, spec: CheckpointSpec, *, featurizer_only: bool = False
+) -> dict[str, dict[str, torch.Tensor]]:
+    """Check all bytes, then materialise only the requested SafeTensors keys."""
+    path = Path(directory) / WEIGHTS_FILENAME
+    before = path.stat()
+    digest = sha256_of_file(path)
+    if isinstance(spec, MaceFeaturizerSpec):
+        expected = spec.featurizer.identity
+        found = _featurizer_identity(spec.featurizer.config, digest)
+    else:
+        expected = spec.identity
+        found = checkpoint_identity(spec.architecture, digest, spec.featurizer)
+    if found != expected:
+        raise ValueError(
+            f"{directory} changed after the export (identity {found}, expected {expected})"
+        )
+    components: dict[str, dict[str, torch.Tensor]] = {}
+    with safe_open(path, framework="pt", device="cpu") as source:
+        for key in source.keys():
+            name, _, tensor_name = key.partition(".")
+            if not name or not tensor_name:
+                raise ValueError(f"Invalid checkpoint key {key!r}")
+            if name != _FEATURIZER:
+                if isinstance(spec, MaceFeaturizerSpec):
+                    raise ValueError(f"Unexpected standalone MACE tensor {key!r}")
+                if featurizer_only:
+                    continue
+            components.setdefault(name, {})[tensor_name] = source.get_tensor(key)
+    after = path.stat()
+    if (before.st_dev, before.st_ino, before.st_ctime_ns) != (
+        after.st_dev,
+        after.st_ino,
+        after.st_ctime_ns,
+    ):
+        raise ValueError(f"{path} changed while loading")
+    if _FEATURIZER not in components:
+        raise ValueError(f"{directory} has no MACE features")
+    return components
 
 
 def read_exported_model(directory: Path) -> ExportedModel:
-    """The exported model in ``directory``, its files checked against its identity.
-
-    Raises:
-        FileNotFoundError: if ``directory`` is not an exported model or lacks a file.
-        ValueError: if the files are not the ones the model was exported with.
-    """
+    """Verify and load a portable REM3DI checkpoint."""
     directory = Path(directory)
     spec = read_spec(directory)
-    if not (directory / WEIGHTS_FILENAME).is_file():
-        raise FileNotFoundError(
-            f"the exported model {directory} has no {WEIGHTS_FILENAME}"
-        )
-    payload = (directory / WEIGHTS_FILENAME).read_bytes()
-    found = checkpoint_identity(
-        spec.architecture, hashlib.sha256(payload).hexdigest(), spec.featurizer
+    return ExportedModel(
+        directory=directory, spec=spec, _weights=read_weights(directory, spec)
     )
-    if found != spec.identity:
-        raise ValueError(
-            f"the files of the exported model {directory} have the identity "
-            f"{found}, its {MODEL_FILENAME} records {spec.identity}: the directory "
-            "was changed after the export"
-        )
-    components: dict[str, dict[str, torch.Tensor]] = {}
-    for key, value in load(payload).items():
-        name, _, tensor_name = key.partition(".")
-        if not tensor_name:
-            raise ValueError(f"Invalid checkpoint key {key!r}")
-        components.setdefault(name, {})[tensor_name] = value
-    if _FEATURIZER not in components:
-        raise ValueError(f"{directory} has no MACE features")
-    return ExportedModel(directory=directory, spec=spec, _weights=components)
 
 
-def write_spec(directory: Path, spec: ExportedModelSpec) -> None:
+def write_spec(directory: Path, spec: CheckpointSpec) -> None:
     write_model(Path(directory) / MODEL_FILENAME, spec)

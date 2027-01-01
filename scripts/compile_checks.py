@@ -40,6 +40,7 @@ from remedi.configuration.architecture_config import (
     EncoderDecoderArchitectureConfig,
 )
 from remedi.model.pair_linear import PairLinear
+from remedi.model.portable import MODEL_FILENAME
 from remedi.training.data.sample import PreprocessedSample
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
@@ -202,7 +203,7 @@ def smoke_configs(
     architecture_path = configs_directory / "architecture_config.yaml"
     architecture_path.write_text(yaml.safe_dump(architecture, sort_keys=False))
     model_path = Path(architecture["mace_config"]["model_path"])
-    if not (model_path / "featurizer.yaml").is_file():
+    if not (model_path / MODEL_FILENAME).is_file():
         raise FileNotFoundError(
             f"exported MACE featurizer {model_path} not found: set MACE_MODEL_PATH "
             "(scripts/export_mace_featurizer.py writes one)"
