@@ -29,7 +29,7 @@ from torch.utils.data import DataLoader
 from torch.utils.data import Dataset as TorchDataset
 
 from remedi.inference.export import atoms_sample
-from remedi.inference.exported_model import (
+from remedi.model.portable import (
     ExportedModel,
     ExportedModelSpec,
     read_exported_model,
@@ -110,7 +110,7 @@ class RemediCalculator:
     """Descriptors from an exported Rem3Di model (:meth:`load`)."""
 
     def __init__(self, exported: ExportedModel, settings: InferenceSettings) -> None:
-        self.exported = exported
+        self._spec = exported.spec
         self.settings = settings
         self.device = self._resolve_device(settings.device)
         self._model = exported.build(self.device)
@@ -146,7 +146,7 @@ class RemediCalculator:
 
     @property
     def spec(self) -> ExportedModelSpec:
-        return self.exported.spec
+        return self._spec
 
     def dimension(self, output: Output = "descriptor") -> int:
         """The length of one structure's ``output`` vector."""

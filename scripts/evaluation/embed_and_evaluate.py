@@ -19,7 +19,12 @@ import argparse
 import logging
 from pathlib import Path
 
-from remedi.embedding import EmbedAndEvaluateConfig, embed, embed_and_evaluate
+from remedi.embedding import (
+    EmbedAndEvaluateConfig,
+    EmbeddingFailedError,
+    embed,
+    embed_and_evaluate,
+)
 from remedi_data.logging_setup import setup_logging
 from remedi_data.yaml_io import read_model
 
@@ -49,7 +54,10 @@ def main() -> None:
         if embedding_report.failed:
             raise SystemExit("some datasets failed; see embedding_status.yaml")
         return
-    embedding_report, run_report = embed_and_evaluate(config)
+    try:
+        embedding_report, run_report = embed_and_evaluate(config)
+    except EmbeddingFailedError as error:
+        raise SystemExit(str(error)) from error
     logger.info(
         "embedded %d, up to date %d, failed %d; eval %d/%d task(s) ok -> %s",
         len(embedding_report.written),
@@ -59,11 +67,6 @@ def main() -> None:
         run_report.n_tasks,
         config.manifest.output_root,
     )
-    if embedding_report.failed:
-        raise SystemExit(
-            f"{len(embedding_report.failed)} dataset(s) could not be embedded (see "
-            f"embedding_status.yaml); {run_report.failure_summary()}"
-        )
     if not run_report.succeeded:
         raise SystemExit(run_report.failure_summary())
 

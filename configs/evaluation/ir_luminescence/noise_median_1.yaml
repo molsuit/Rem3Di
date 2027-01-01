@@ -9,7 +9,7 @@
 embedding:
   kind: remedi
   name: tmc_noise_median_1
-  model_directory: /dais/fs/scratch/wedigs/remedi/training_runs/tmc/1-2026_12_10_17_09_13-noise_median_1/exported_model
+  model_directory: models/tmc_noise_median_1
 manifest:
   model:
     kind: precomputed

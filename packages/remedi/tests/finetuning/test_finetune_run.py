@@ -9,18 +9,30 @@ directories of a config (one per dataset) are compared as one arm.
 
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
 import torch
-from safetensors.torch import load_file
+from safetensors.torch import load_file, save_file
 
-from remedi.finetuning.config import CovariatesConfig, FinetuneConfig
+from remedi.finetuning.config import (
+    CovariatesConfig,
+    DeepSetConfig,
+    FinetuneConfig,
+    MolecularRepresentationMLPConfig,
+)
 from remedi.finetuning.covariates import COVARIATE_MEAN, Covariates, covariate_table
 from remedi.finetuning.loop import CollapsedDescriptorError
-from remedi.finetuning.model import StartingModel, fit_model, load_starting_model
+from remedi.finetuning.model import (
+    StartingCheckpoint,
+    StartingModel,
+    SupervisedModel,
+    fit_model,
+    load_starting_model,
+)
 from remedi.finetuning.run import (
     ADAPTERS_DIRECTORY,
     FINETUNE_CONFIG_FILENAME,
@@ -28,12 +40,14 @@ from remedi.finetuning.run import (
     run_dataset,
     split_column_shard,
 )
-from remedi.model.checkpoint import (
-    ENCODER_FILENAME,
+from remedi.inference.export import EXPORTED_MODEL_DIRECTORY, export_model
+from remedi.model.portable import (
+    WEIGHTS_FILENAME,
     checkpoint_identity,
-    load_encoder_model,
+    read_exported_model,
+    write_spec,
 )
-from remedi_data.format import EvalMetric, LabelColumn, TaskType
+from remedi_data.format import EvalMetric, LabelColumn, TaskType, sha256_of_file
 from remedi_eval.aggregate import BootstrapConfig, ComparisonConfig, run_comparison
 from remedi_eval.predictions import check_predictions, read_predictions
 from remedi_eval.protocol import load_benchmark
@@ -68,9 +82,11 @@ LORA = {"kind": "lora", "rank": 2, "alpha": 4.0, "dropout": 0.1}
 
 @pytest.fixture(scope="module")
 def training_run(tmp_path_factory, mace_off_featurizer_directory: Path) -> TrainingRun:
-    return write_training_run(
+    run = write_training_run(
         tmp_path_factory.mktemp("training") / "run", mace_off_featurizer_directory
     )
+    export_model(run.directory, run.directory / EXPORTED_MODEL_DIRECTORY, device="cpu")
+    return run
 
 
 @pytest.fixture(scope="module")
@@ -133,9 +149,9 @@ def _config(
         {
             "name": name,
             "model": {
-                "kind": "training_run",
+                "kind": "remedi",
                 "name": "tiny",
-                "directory": str(training_run.directory),
+                "model_directory": training_run.directory / EXPORTED_MODEL_DIRECTORY,
                 "encoder_weights": encoder_weights,
             },
             "adaptation": adaptation,
@@ -280,6 +296,10 @@ def test_a_second_call_skips_the_finished_split_columns(
     changed.optimisation.learning_rate = 1e-3
     with pytest.raises(ValueError, match="another config"):
         run_dataset(changed, "two_labels", device="cpu", starting=starting)
+    reordered = config.model_copy(deep=True)
+    reordered.data.split_columns.reverse()
+    with pytest.raises(ValueError, match="another config"):
+        run_dataset(reordered, "two_labels", device="cpu", starting=starting)
     with pytest.raises(ValueError, match="not one of the config's datasets"):
         run_dataset(config, "unknown", device="cpu")
 
@@ -485,15 +505,15 @@ def test_the_starting_model_is_the_training_runs_or_its_reinitialised_twin(
         other_twin.descriptor_identity,
     }
     assert len(identities) == 3
-    assert pretrained.descriptor_identity == checkpoint_identity(
-        training_run.directory, pretrained.architecture
-    )
+    exported = read_exported_model(pretrained_config.model.model_directory)
+    assert pretrained.descriptor_identity == exported.spec.identity
     assert not any(
         parameter.requires_grad for parameter in pretrained.model.parameters()
     )
 
     # A fit's model shares the frozen featurizer and copies everything trained.
     fit = fit_model(pretrained, pretrained_config.adaptation, pretrained_config.head, 1)
+    assert isinstance(fit.model, SupervisedModel)
     fitted = fit.model.encoder_model
     assert (
         fitted.preprocessor.mace_featurizer
@@ -508,46 +528,113 @@ def test_the_starting_model_is_the_training_runs_or_its_reinitialised_twin(
     assert fitted.encoder.training and not fitted.preprocessor.mace_featurizer.training
 
 
-def test_a_checkpoint_that_does_not_fit_its_architecture_is_refused(
-    tmp_path: Path, training_run: TrainingRun
+def test_supervised_controls_have_distinct_path_independent_identities(
+    training_run: TrainingRun, tmp_path: Path, starting: StartingModel
 ) -> None:
-    def copy_with_encoder(name: str, state: dict[str, torch.Tensor]) -> Path:
-        directory = tmp_path / name
-        directory.mkdir()
-        for path in training_run.directory.iterdir():
-            if path.name != ENCODER_FILENAME:
-                (directory / path.name).write_bytes(path.read_bytes())
-        torch.save(state, directory / ENCODER_FILENAME)
-        return directory
+    directory = training_run.directory / EXPORTED_MODEL_DIRECTORY
+    deep_set = DeepSetConfig(
+        name="control", model_directory=directory, input_width=512, hidden_width=16
+    )
+    multilayer = MolecularRepresentationMLPConfig(
+        name="control", model_directory=directory, input_width=512, hidden_width=16
+    )
+    identity = StartingCheckpoint.read(deep_set, seed=3).descriptor_identity
+    assert identity != starting.descriptor_identity
+    assert identity != StartingCheckpoint.read(multilayer, seed=3).descriptor_identity
+    deep_set.model_directory = shutil.copytree(directory, tmp_path / "moved")
+    assert identity == StartingCheckpoint.read(deep_set, seed=3).descriptor_identity
+    deep_set.hidden_width += 1
+    assert identity != StartingCheckpoint.read(deep_set, seed=3).descriptor_identity
 
-    state = torch.load(training_run.directory / ENCODER_FILENAME, weights_only=True)
-    missing = dict(state)
-    del missing["input_projection.weight"]
+
+def _write_variant(
+    original: Path, destination: Path, weights: dict[str, torch.Tensor]
+) -> None:
+    """Write a different, integrity-checked export for validation and resume tests."""
+    spec = read_exported_model(original).spec
+    destination.mkdir(exist_ok=True)
+    file = destination / WEIGHTS_FILENAME
+    save_file(weights, file)
+    identity = checkpoint_identity(
+        spec.architecture, sha256_of_file(file), spec.featurizer
+    )
+    write_spec(destination, spec.model_copy(update={"identity": identity}))
+
+
+def test_a_checkpoint_that_does_not_fit_its_architecture_is_refused(
+    tmp_path: Path, training_run: TrainingRun, eval_root: Path
+) -> None:
+    config = _config(training_run, eval_root, tmp_path, "invalid", LORA)
+    original = config.model.model_directory
+    config.model.model_directory = training_run.directory
+    with pytest.raises(FileNotFoundError, match="export"):
+        load_starting_model(config.model, "cpu", config.seed)
+    config.model.model_directory = tmp_path / "variant"
+    weights = load_file(original / WEIGHTS_FILENAME)
+    missing = dict(weights)
+    del missing["encoder.input_projection.weight"]
+    _write_variant(original, config.model.model_directory, missing)
     with pytest.raises(RuntimeError, match=r"Missing key.*input_projection\.weight"):
-        load_encoder_model(copy_with_encoder("missing", missing), "cpu")
-    unexpected = {**state, "layers.0.surplus.weight": torch.zeros(2)}
+        load_starting_model(config.model, "cpu", config.seed)
+    unexpected = {**weights, "encoder.layers.0.surplus.weight": torch.zeros(2)}
+    _write_variant(original, config.model.model_directory, unexpected)
     with pytest.raises(RuntimeError, match=r"Unexpected key.*surplus"):
-        load_encoder_model(copy_with_encoder("unexpected", unexpected), "cpu")
-    with pytest.raises(FileNotFoundError, match="post_training_architecture"):
-        load_encoder_model(tmp_path / "nothing", "cpu")
-    with pytest.raises(ValueError, match="no part for the weight files"):
-        load_encoder_model(training_run.directory, "cpu", files=["decoder.pth"])
+        load_starting_model(config.model, "cpu", config.seed)
+
+
+def test_resume_verifies_the_export_even_for_completed_or_disjoint_shards(
+    tmp_path: Path,
+    training_run: TrainingRun,
+    eval_root: Path,
+    starting: StartingModel,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = _config(training_run, eval_root, tmp_path, "resumed", LORA)
+    original = config.model.model_directory
+    directory = tmp_path / "current"
+    config.model.model_directory = directory
+    shutil.copytree(original, directory)
+    run_dataset(
+        config,
+        "two_labels",
+        device="cpu",
+        starting=starting,
+        split_columns=SPLIT_COLUMNS[:1],
+    )
+
+    def fail_build(*args, **kwargs):
+        pytest.fail("A completed fold or a stale run should not build MACE")
+
+    monkeypatch.setattr("remedi.finetuning.model.StartingCheckpoint.build", fail_build)
+    run_dataset(config, "two_labels", device="cpu", split_columns=SPLIT_COLUMNS[:1])
+
+    # The same path now names a different, valid export.
+    weights = load_file(original / WEIGHTS_FILENAME)
+    weights["encoder.input_projection.weight"].zero_()
+    _write_variant(original, directory, weights)
+    for split_column in SPLIT_COLUMNS:
+        with pytest.raises(ValueError, match=r"another checkpoint.*output_root"):
+            run_dataset(
+                config, "two_labels", device="cpu", split_columns=[split_column]
+            )
+
+    # A corrupted export must also fail before skipping a completed fold.
+    (directory / WEIGHTS_FILENAME).write_bytes(b"corrupted weights")
+    with pytest.raises(ValueError, match="identity"):
+        run_dataset(config, "two_labels", device="cpu", split_columns=SPLIT_COLUMNS[:1])
 
 
 def test_a_collapsed_starting_model_is_refused(
     tmp_path: Path, training_run: TrainingRun, eval_root: Path
 ) -> None:
     """A descriptor that is the same for every molecule carries nothing to fit."""
-    directory = tmp_path / "collapsed"
-    directory.mkdir()
-    for path in training_run.directory.iterdir():
-        (directory / path.name).write_bytes(path.read_bytes())
-    state = torch.load(directory / ENCODER_FILENAME, weights_only=True)
-    # The pooled output of the PMA aggregator: seeds + W_O(...), nothing else.
-    state["aggregator.W_O.weight"] = torch.zeros_like(state["aggregator.W_O.weight"])
-    torch.save(state, directory / ENCODER_FILENAME)
     config = _config(training_run, eval_root, tmp_path, "collapsed_arm", LORA)
-    config.model.directory = directory
+    original = config.model.model_directory
+    config.model.model_directory = tmp_path / "collapsed"
+    weights = load_file(original / WEIGHTS_FILENAME)
+    # The pooled output of the PMA aggregator: seeds + W_O(...), nothing else.
+    weights["encoder.aggregator.W_O.weight"].zero_()
+    _write_variant(original, config.model.model_directory, weights)
 
     with pytest.raises(CollapsedDescriptorError, match="median"):
         run_dataset(config, "two_targets", device="cpu")

@@ -26,10 +26,9 @@ import torch
 from torch import nn
 
 from remedi.model.featurizer.export_format import (
-    WEIGHTS_FILENAME,
     FeaturizerExport,
     RealAgnosticResidualNonlinearLayer,
-    read_featurizer_export,
+    read_featurizer_state,
 )
 from remedi.model.featurizer.layers import (
     COMPUTE_LAYOUT,
@@ -266,12 +265,29 @@ def load_featurizer(
         FileNotFoundError: if ``directory`` is not an exported featurizer.
         RuntimeError: if its weights do not fit its configuration.
     """
-    config = read_featurizer_export(directory)
+    source = read_featurizer_state(directory)
+    return build_featurizer(
+        source.config,
+        source.weights,
+        device=device,
+        dtype=dtype,
+        use_kernels=use_kernels,
+        layout=layout,
+    )
+
+
+def build_featurizer(
+    config: FeaturizerExport,
+    weights: dict[str, torch.Tensor],
+    *,
+    device: torch.device,
+    dtype: torch.dtype,
+    use_kernels: bool,
+    layout: FeatureLayout = COMPUTE_LAYOUT,
+) -> MaceFeaturizer:
+    """Build frozen MACE directly from the supplied model state."""
     featurizer = MaceFeaturizer(
         config, device=device, dtype=dtype, use_kernels=use_kernels, layout=layout
-    )
-    weights = torch.load(
-        Path(directory) / WEIGHTS_FILENAME, map_location=device, weights_only=True
     )
     unexpected = sorted(set(weights) - set(featurizer.state_dict()))
     # The operations' own buffers (constants of the method they run) are built,
@@ -281,7 +297,7 @@ def load_featurizer(
     )
     if unexpected or missing:
         raise RuntimeError(
-            f"the weights of {directory} do not fit its configuration: "
+            "the MACE weights do not fit its configuration: "
             f"unexpected {unexpected}, missing {missing}"
         )
     featurizer.load_state_dict(

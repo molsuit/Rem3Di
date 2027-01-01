@@ -26,6 +26,7 @@ analysis_output/
 # Benchmark inputs and outputs (raw downloads, prepared bundles, curated data).
 # Published separately; see preparers/README.md.
 /benchmark_data/
+/models/
 .coverage
 
 # Exploratory experiments: scripts, batch files and small results, not part of the packages.

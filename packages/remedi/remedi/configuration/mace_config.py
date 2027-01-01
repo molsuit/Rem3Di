@@ -9,7 +9,9 @@ from pydantic import PrivateAttr
 
 from remedi.model.featurizer.export_format import (
     FeaturizerExport,
+    FeaturizerState,
     read_featurizer_export,
+    read_featurizer_state,
 )
 from remedi.utils.model_utils import irreps_from_text
 from remedi_data.config_models import StrictModel
@@ -21,8 +23,8 @@ if TYPE_CHECKING:
 class MaceConfig(StrictModel):
     """The MACE model whose node features describe the atoms, and how to run it.
 
-    `model_path` is an exported featurizer directory (`featurizer.yaml` and
-    `weights.pt`, written by `scripts/export_mace_featurizer.py`). Its cutoff and
+    `model_path` points to a portable REM3DI model or a standalone MACE
+    featurizer prepared for pretraining. Its cutoff and
     irreps are read from the yaml without loading weights; `build_featurizer`
     loads the weights on `device`, so `device` may still be changed after
     validation (e.g. to run a checkpoint on another machine). `enable_cueq`:
@@ -38,6 +40,20 @@ class MaceConfig(StrictModel):
     enable_cueq: bool = True
 
     _export: FeaturizerExport | None = PrivateAttr(default=None)
+
+    @classmethod
+    def from_export(
+        cls,
+        directory: Path,
+        config: FeaturizerExport,
+        *,
+        device: torch.device,
+        dtype: Literal["float32", "float64"],
+    ) -> MaceConfig:
+        """Use previously validated MACE metadata from a portable model."""
+        result = cls(model_path=directory, device=str(device), dtype=dtype)
+        result._export = config
+        return result
 
     @property
     def torch_dtype(self) -> torch.dtype:
@@ -67,13 +83,28 @@ class MaceConfig(StrictModel):
         for consumers that use a subset of the layers."""
         return [irreps_from_text(irreps) for irreps in self.export.per_layer_irreps]
 
-    def build_featurizer(self) -> MaceFeaturizer:
+    def read_source(self) -> FeaturizerState:
+        """Load a pretraining source once and reuse its metadata during assembly."""
+        source = read_featurizer_state(self.model_path)
+        if self._export is not None and self._export != source.config:
+            raise ValueError(
+                f"The MACE configuration in {self.model_path} changed after validation"
+            )
+        self._export = source.config
+        return source
+
+    def build_featurizer(
+        self, *, weights: dict[str, torch.Tensor] | None = None
+    ) -> MaceFeaturizer:
         """The node-feature model (``remedi.model.featurizer``) on ``device``,
         eager (``compile_features`` compiles it)."""
-        from remedi.model.featurizer import load_featurizer
+        from remedi.model.featurizer.mace_featurizer import build_featurizer
 
-        return load_featurizer(
-            self.model_path,
+        if weights is None:
+            weights = self.read_source().weights
+        return build_featurizer(
+            self.export,
+            weights,
             device=torch.device(self.device),
             dtype=self.torch_dtype,
             use_kernels=self.uses_kernels,

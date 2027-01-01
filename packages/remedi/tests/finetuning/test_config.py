@@ -11,7 +11,7 @@ from remedi.finetuning.config import FinetuneConfig, LoraAdaptationConfig
 def test_a_finetune_config_refuses_what_would_break_a_run() -> None:
     base = {
         "name": "arm",
-        "model": {"kind": "training_run", "name": "tiny", "directory": "run"},
+        "model": {"kind": "remedi", "name": "tiny", "model_directory": "run"},
         "adaptation": {"kind": "lora", "rank": 8, "alpha": 16.0},
         "data": {
             "eval_root": "datasets",
@@ -43,6 +43,14 @@ def test_a_finetune_config_refuses_what_would_break_a_run() -> None:
         return {**base, **update}
 
     for invalid, message in [
+        (
+            changed(model={**base["model"], "featurizer_directory": "mace"}),
+            "featurizer_directory",
+        ),
+        (
+            changed(model={"kind": "training_run", "name": "tiny", "directory": "run"}),
+            "training_run",
+        ),
         # The adapters of a run labelled lora would never train.
         (
             changed(adaptation={**base["adaptation"], "head_only_epochs": 4}),
@@ -66,7 +74,7 @@ def test_a_finetune_config_refuses_what_would_break_a_run() -> None:
         # Names become fields of the predictions file names, joined by "__".
         (changed(name="lora__rank_8"), "usable name"),
         (
-            changed(model={"kind": "training_run", "name": "a/b", "directory": "run"}),
+            changed(model={"kind": "remedi", "name": "a/b", "model_directory": "run"}),
             "usable name",
         ),
         (changed(data={**base["data"], "dataset_ids": ["a", "a"]}), "repeat"),

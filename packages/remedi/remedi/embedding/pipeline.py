@@ -13,7 +13,6 @@ One GPU job runs both halves; ``remedi_eval`` itself never sees the model.
 
 from __future__ import annotations
 
-import logging
 from pathlib import Path
 
 from pydantic import model_validator
@@ -30,13 +29,20 @@ from remedi_eval.descriptor_analysis import (
 from remedi_eval.descriptors import DescriptorConfig, PrecomputedEmbeddingsConfig
 from remedi_eval.framework import EvalManifest, run_manifest
 
-logger = logging.getLogger(__name__)
-
 EMBEDDING_REPORT_FILENAME = "embedding_status.yaml"
 
 
 class EmbeddingFailedError(RuntimeError):
-    """The dataset a descriptor analysis reads could not be embedded."""
+    """An evaluation input could not be refreshed for the requested model."""
+
+
+def _require_complete(report: EmbeddingReport) -> None:
+    # A previous checkpoint's embeddings can still exist after a failed refresh.
+    if report.failed:
+        names = ", ".join(failure.dataset_id for failure in report.failed)
+        raise EmbeddingFailedError(
+            f"Could not embed {names}. See {EMBEDDING_REPORT_FILENAME} for details."
+        )
 
 
 def _reads_the_embeddings(
@@ -117,12 +123,7 @@ def embed_and_evaluate(
 ) -> tuple[EmbeddingReport, RunReport]:
     """Write the embeddings, record what happened, then run the manifest."""
     embedding_report = embed(config)
-    if embedding_report.failed:
-        logger.warning(
-            "%d dataset(s) could not be embedded; the panel records them as failures "
-            "in status.yaml",
-            len(embedding_report.failed),
-        )
+    _require_complete(embedding_report)
     return embedding_report, run_manifest(config.manifest)
 
 
@@ -165,9 +166,5 @@ def embed_and_analyse(
             descriptor.embeddings_root,
             Path(config.analysis.output_root),
         )
-        if embedding_report.failed:
-            raise EmbeddingFailedError(
-                f"{config.analysis.dataset_path} could not be embedded: "
-                f"{embedding_report.failed}; see {EMBEDDING_REPORT_FILENAME}"
-            )
+        _require_complete(embedding_report)
     return embedding_report, run_descriptor_analysis(config.analysis)

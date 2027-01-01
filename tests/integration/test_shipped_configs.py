@@ -133,7 +133,14 @@ def stand_in_mace_irreps(monkeypatch: pytest.MonkeyPatch) -> None:
     ids=[str(path.relative_to(CONFIGS)) for path in CLAIMS],
 )
 def test_the_shipped_config_parses(path: Path, model: Any) -> None:
-    read_model(path, model)
+    config = read_model(path, model)
+    if isinstance(config, FinetuneConfig):
+        assert config.model.model_directory in {
+            Path("models/rem3di-drug-256"),
+            Path("models/rem3di-tmc-256"),
+        }
+    elif isinstance(config, EmbedAndAnalyseConfig | EmbedAndEvaluateConfig):
+        assert config.embedding.model_directory.parent == Path("models")
 
 
 #: What every shipped config resolves to, recorded before the refactor of

@@ -2,7 +2,7 @@ name: deep_set
 model:
   kind: deep_set
   name: mace_polar_layer1_deep_set
-  directory: /dais/fs/scratch/wedigs/remedi/training_runs/drug_like_1m/0-2026_11_20_14_27_34-per_atom_256
+  model_directory: models/rem3di-drug-256
   input_width: 512
   hidden_width: 1915
 adaptation:

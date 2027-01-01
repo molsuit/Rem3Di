@@ -1,7 +1,7 @@
 """Export a training run as an exported Rem3Di model directory.
 
-The exported model (``model.yaml``, ``weights.safetensors``, ``featurizer/``) is
-what every descriptor inference loads (:mod:`remedi.inference`). The export
+The exported model (``model.yaml``, ``weights.safetensors``) is
+used for inference and fine-tuning. The export
 loads the result back and refuses to finish unless it reproduces the training
 model's descriptors on a fixed set of molecules. Pretraining writes
 ``<run>/exported_model`` itself at the end of a run; this script exports earlier
@@ -33,8 +33,8 @@ def main() -> None:
     parser.add_argument(
         "--featurizer-directory",
         type=Path,
-        help="the exported MACE featurizer, if not at the path the run's "
-        "architecture names",
+        help="a standalone MACE featurizer or an exported REM3DI model "
+        "containing the same MACE features as the training run",
     )
     parser.add_argument(
         "--device",

@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import TYPE_CHECKING, Annotated, Literal, Self
 
+import torch
 import torch.nn as nn
 from e3nn.o3 import Irreps
 from pydantic import ConfigDict, Field, model_validator
@@ -11,10 +12,15 @@ from remedi.configuration.mace_config import MaceConfig
 from remedi.model.pooling import AttnPool, MeanPool, PMAAggregator
 from remedi.model.preprocessing.radial_basis_functions import GaussianBasisFunctions
 from remedi.training.data.sample import MoleculeCollator
-from remedi.utils.model_utils import concatenate_irreps, get_invariant_indices
+from remedi.utils.model_utils import (
+    concatenate_irreps,
+    get_invariant_indices,
+    irreps_from_text,
+)
 from remedi_data.config_models import StrictModel
 
 if TYPE_CHECKING:
+    from remedi.model.pair_encoder import TransformerPairEncoder
     from remedi.model.preprocessing.atomic_descriptor_preprocessor import (
         AtomicDescriptorPreprocessor,
         PrecomputedInvariantNormalization,
@@ -89,7 +95,7 @@ class EncoderConfig(StrictModel):
 
     def build(
         self, global_aggregator: nn.Module, dimensions: ModelDimensions
-    ) -> nn.Module:
+    ) -> "TransformerPairEncoder":
         from remedi.model.pair_encoder import TransformerPairEncoder
 
         return TransformerPairEncoder(self, global_aggregator, dimensions)
@@ -347,10 +353,10 @@ class EmbeddingPreprocessConfig(StrictModel):
         # chiral embedding. The e3nn tuples are (l, parity): (0, 1) = 0e,
         # (0, -1) = 0o. MACE's l>=1 channels are consumed internally by the
         # chiral embedding model.
-        even_invariants = Irreps([(self.selected_invariant_dimension, (0, 1))])
-        if not self.pseudoscalars:
-            return even_invariants
-        return even_invariants + Irreps([(self.chiral_embedding_dimension, (0, -1))])
+        output = f"{self.selected_invariant_dimension}x0e"
+        if self.pseudoscalars:
+            output += f"+{self.chiral_embedding_dimension}x0o"
+        return irreps_from_text(output)
 
     @property
     def output_irreps_dim(self) -> int:
@@ -631,7 +637,9 @@ class _BaseArchitectureConfig(StrictModel):
             with_regression_targets=with_regression_targets,
         )
 
-    def _build_preprocessor(self) -> "PreprocessorWithAtomicEmbedding":
+    def _build_preprocessor(
+        self, *, featurizer_weights: dict[str, torch.Tensor] | None = None
+    ) -> "PreprocessorWithAtomicEmbedding":
         """Atomic and geometric preprocessors in float32; the MACE featurizer in
         the dtype its MaceConfig asks for.
 
@@ -648,19 +656,21 @@ class _BaseArchitectureConfig(StrictModel):
                 "preprocessor computes the atoms' MACE features itself."
             )
         return PreprocessorWithAtomicEmbedding(
-            mace_featurizer=self.mace_config.build_featurizer(),
+            mace_featurizer=self.mace_config.build_featurizer(
+                weights=featurizer_weights
+            ),
             atomic_preprocessor=self.embedding_preprocess_config.build().float(),
             geometric_preprocessor=self.positional_encoding_config.build().float(),
         )
 
-    def _build_encoder(self) -> nn.Module:
+    def _build_encoder(self) -> "TransformerPairEncoder":
         dimensions = self.dimensions
         aggregator = self.global_aggregator_config.build(dimensions)
         return self.encoder_config.build(aggregator, dimensions).float()
 
     def _build_preprocessor_and_encoder(
         self,
-    ) -> tuple["PreprocessorWithAtomicEmbedding", nn.Module]:
+    ) -> tuple["PreprocessorWithAtomicEmbedding", "TransformerPairEncoder"]:
         """What every architecture builds: the preprocessor and the encoder.
 
         Raises:
@@ -672,11 +682,17 @@ class _BaseArchitectureConfig(StrictModel):
 class EncoderOnlyArchitectureConfig(_BaseArchitectureConfig):
     kind: Literal["encoder_only"] = "encoder_only"
 
-    def build(self) -> "REM3DIModel":
+    def build(
+        self, *, featurizer_weights: dict[str, torch.Tensor] | None = None
+    ) -> "REM3DIModel":
         from remedi.model.remedi_model import REM3DIModel
 
-        preprocessor, encoder = self._build_preprocessor_and_encoder()
-        return REM3DIModel(preprocessor=preprocessor, encoder=encoder)
+        return REM3DIModel(
+            preprocessor=self._build_preprocessor(
+                featurizer_weights=featurizer_weights
+            ),
+            encoder=self._build_encoder(),
+        )
 
 
 class EncoderDecoderArchitectureConfig(_BaseArchitectureConfig):

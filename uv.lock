@@ -28,6 +28,7 @@ constraints = [{ name = "rdkit", specifier = "==2026.3.6" }]
 [manifest.dependency-groups]
 dev = [
     { name = "deptry" },
+    { name = "molecular-mpnn", git = "https://github.com/steffen-wedig/molecular_mpnn.git?rev=f65b3c8537113537869122acc8950273f7a2f957" },
     { name = "pre-commit", specifier = ">=4.5.1" },
     { name = "pytest" },
     { name = "pytest-cov" },

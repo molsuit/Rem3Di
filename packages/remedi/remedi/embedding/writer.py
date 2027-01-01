@@ -4,8 +4,8 @@ One embeddings pair per dataset (``BENCHMARK_DATA_FORMAT.md`` §7.5), read by
 ``remedi_eval``'s ``precomputed`` descriptor. Each pair goes through
 :func:`~remedi_eval.descriptors.embeddings_file.ensure_embeddings`, so a dataset
 whose pair already matches its structures and the descriptor identity is
-skipped. One dataset failing is recorded and the rest are still embedded; the
-evaluation then reports the missing embeddings for that dataset.
+skipped. A failed dataset is recorded and the rest are still embedded.
+Consumers must check the report before reading any existing cache.
 """
 
 from __future__ import annotations
@@ -47,11 +47,11 @@ def embed_datasets(
         FileNotFoundError: if the model directory is not an exported model.
         ValueError: if its files do not match its recorded identity.
     """
-    descriptor_identity = config.identity()
+    embedder = config.build()
+    descriptor_identity = embedder.descriptor_identity
     report = EmbeddingReport(
         descriptor_name=config.name, descriptor_identity=descriptor_identity
     )
-    embedder = config.build()
     producer = producer_record("remedi")
     for dataset_dir in dataset_dirs:
         dataset_dir = Path(dataset_dir)

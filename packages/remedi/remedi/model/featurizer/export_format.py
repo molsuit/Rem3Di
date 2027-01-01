@@ -10,9 +10,11 @@ directory from a mace-torch model file.
 from __future__ import annotations
 
 import hashlib
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Literal
 
+import torch
 from pydantic import Field
 
 from remedi_data.config_models import StrictModel
@@ -120,6 +122,12 @@ class FeaturizerExport(StrictModel):
         return [layer.hidden_irreps for layer in self.layers]
 
 
+def _is_bundled(directory: Path) -> bool:
+    from remedi.model.portable import MODEL_FILENAME
+
+    return (directory / MODEL_FILENAME).is_file()
+
+
 def read_featurizer_export(directory: Path) -> FeaturizerExport:
     """The configuration of the exported featurizer in ``directory``.
 
@@ -128,6 +136,14 @@ def read_featurizer_export(directory: Path) -> FeaturizerExport:
             ``weights.pt``.
     """
     directory = Path(directory)
+    if _is_bundled(directory):
+        from remedi.model.portable import read_spec
+
+        return read_spec(directory).featurizer.config
+    return _standalone_config(directory)
+
+
+def _standalone_config(directory: Path) -> FeaturizerExport:
     for filename in (CONFIG_FILENAME, WEIGHTS_FILENAME):
         if not (directory / filename).is_file():
             raise FileNotFoundError(
@@ -146,6 +162,14 @@ def featurizer_identity(directory: Path) -> str:
             ``weights.pt``.
     """
     directory = Path(directory)
+    if _is_bundled(directory):
+        from remedi.model.portable import read_exported_model
+
+        return read_exported_model(directory).spec.featurizer.identity
+    return _standalone_identity(directory)
+
+
+def _standalone_identity(directory: Path) -> str:
     for filename in (CONFIG_FILENAME, WEIGHTS_FILENAME):
         if not (directory / filename).is_file():
             raise FileNotFoundError(
@@ -155,3 +179,28 @@ def featurizer_identity(directory: Path) -> str:
     for filename in (CONFIG_FILENAME, WEIGHTS_FILENAME):
         digest.update(f"{filename}:{sha256_of_file(directory / filename)}\n".encode())
     return digest.hexdigest()
+
+
+@dataclass(frozen=True)
+class FeaturizerState:
+    config: FeaturizerExport
+    identity: str
+    weights: dict[str, torch.Tensor]
+
+
+def read_featurizer_state(directory: Path) -> FeaturizerState:
+    """Load a frozen MACE source for pretraining or conversion."""
+    directory = Path(directory)
+    if _is_bundled(directory):
+        from remedi.model.portable import read_exported_model
+
+        model = read_exported_model(directory)
+        reference = model.spec.featurizer
+        return FeaturizerState(
+            reference.config, reference.identity, model.featurizer_weights
+        )
+    return FeaturizerState(
+        _standalone_config(directory),
+        _standalone_identity(directory),
+        torch.load(directory / WEIGHTS_FILENAME, map_location="cpu", weights_only=True),
+    )

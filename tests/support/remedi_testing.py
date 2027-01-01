@@ -15,7 +15,15 @@ from ase.build import molecule
 
 from remedi.configuration.architecture_config import EncoderOnlyArchitectureConfig
 from remedi.inference.export import atoms_sample
-from remedi.inference.exported_model import (
+from remedi.model.checkpoint import ARCHITECTURE_FILENAME, save_checkpoint
+from remedi.model.featurizer.export_format import (
+    BesselRadialBasis,
+    FeaturizerExport,
+    SourceModel,
+)
+from remedi.model.pair_block import PairTransition
+from remedi.model.portable import (
+    FORMAT_VERSION,
     DescriptorShape,
     ExportedArchitecture,
     ExportedModelSpec,
@@ -23,8 +31,6 @@ from remedi.inference.exported_model import (
     Provenance,
     write_spec,
 )
-from remedi.model.checkpoint import ARCHITECTURE_FILENAME, save_checkpoint
-from remedi.model.pair_block import PairTransition
 from remedi.model.preprocessing.invariant_statistics import (
     ensure_invariant_statistics,
 )
@@ -105,8 +111,9 @@ def write_training_run(
     # The pair bias and the pair transition output are zero-initialised;
     # randomise them so the pair representation reaches the descriptor.
     for module in model.modules():
-        if hasattr(module, "pair2bias"):
-            torch.nn.init.normal_(module.pair2bias.weight)
+        pair_bias = getattr(module, "pair2bias", None)
+        if isinstance(pair_bias, torch.nn.Linear):
+            torch.nn.init.normal_(pair_bias.weight)
         if isinstance(module, PairTransition):
             torch.nn.init.normal_(module.proj_out.weight)
     directory.mkdir(parents=True)
@@ -140,6 +147,7 @@ def write_stand_in_exported_model(
     write_spec(
         directory,
         ExportedModelSpec(
+            format_version=FORMAT_VERSION,
             name=directory.name,
             descriptor=DescriptorShape(
                 tokens=dimensions.descriptor_sequence_length,
@@ -149,7 +157,27 @@ def write_stand_in_exported_model(
             architecture=ExportedArchitecture.model_validate(
                 {"featurizer_dtype": "float32", **data}
             ),
-            featurizer=FeaturizerReference(identity=featurizer_identity, cutoff=5.0),
+            featurizer=FeaturizerReference(
+                identity=featurizer_identity,
+                config=FeaturizerExport(
+                    source=SourceModel(
+                        file_name="stand_in", sha256="test", model_class="MACE"
+                    ),
+                    r_max=5.0,
+                    atomic_numbers=[1, 6],
+                    edge_vector_order="xyz",
+                    spherical_harmonics_max_degree=1,
+                    radial=BesselRadialBasis(
+                        number_of_functions=2,
+                        polynomial_cutoff_power=5,
+                        cutoff_in_radial_features=True,
+                    ),
+                    correlation=1,
+                    reduced_clebsch_gordan_basis=False,
+                    element_agnostic_product=False,
+                    layers=[],
+                ),
+            ),
             provenance=Provenance(
                 training_run="stand_in", exported=datetime.date(2026, 1, 1)
             ),

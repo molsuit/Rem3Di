@@ -6,7 +6,7 @@ import pytest
 import torch
 from torch import nn
 
-from remedi.finetuning.config import FinetuneConfig, TrainingRunModelConfig
+from remedi.finetuning.config import FinetuneConfig, RemediModelConfig
 from remedi.finetuning.controls import DeepSet, MolecularRepresentationMLP
 from remedi.finetuning.model import SupervisedControl
 from remedi.model.preprocessing.preprocessing import PreprocessorWithAtomicEmbedding
@@ -55,7 +55,7 @@ def test_panel_control(name: str):
     assert config.optimisation == reference.optimisation
     assert config.seed == reference.seed
     assert config.model.kind == name
-    assert not isinstance(config.model, TrainingRunModelConfig)
+    assert not isinstance(config.model, RemediModelConfig)
     features = FrozenFeatures()
     model = SupervisedControl(features, config.model, config.head, 1)
     sample = Sample(

@@ -13,7 +13,7 @@ from remedi.inference.export import (
     ExportMismatchError,
     export_model,
 )
-from remedi.inference.exported_model import (
+from remedi.model.portable import (
     ExportedModel,
     ExportedModelSpec,
     read_exported_model,

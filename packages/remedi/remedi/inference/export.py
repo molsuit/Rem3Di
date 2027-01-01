@@ -3,7 +3,7 @@
 The one place that still reads a training run for inference: it takes the
 encoder half of the run's architecture and its weights, copies the MACE
 featurizer the run was trained on, and writes the directory of
-:mod:`remedi.inference.exported_model`. Before the directory gets its final
+:mod:`remedi.model.portable`. Before the directory gets its final
 name, the exported model is loaded back and must give the training model's
 descriptors on a fixed set of molecules.
 """
@@ -13,6 +13,7 @@ from __future__ import annotations
 import datetime
 import logging
 import shutil
+from dataclasses import replace
 from pathlib import Path
 from typing import Literal
 
@@ -21,8 +22,9 @@ import torch
 from ase import Atoms
 from ase.build import molecule
 
-from remedi.inference.exported_model import (
-    FEATURIZER_DIRECTORY,
+from remedi.model.checkpoint import load_checkpoint, read_export_source
+from remedi.model.portable import (
+    FORMAT_VERSION,
     WEIGHTS_FILENAME,
     DescriptorShape,
     ExportedArchitecture,
@@ -30,13 +32,11 @@ from remedi.inference.exported_model import (
     ExportedModelSpec,
     FeaturizerReference,
     Provenance,
-    directory_identity,
+    checkpoint_identity,
     read_exported_model,
     write_spec,
     write_weights,
 )
-from remedi.model.checkpoint import load_encoder_model
-from remedi.model.featurizer.export_format import featurizer_identity
 from remedi.model.remedi_model import REM3DIModel
 from remedi.training.data.sample import Sample
 from remedi_data.format import sha256_of_file
@@ -119,24 +119,26 @@ def export_model(
     torch_device = torch.device(
         device or ("cuda" if torch.cuda.is_available() else "cpu")
     )
-    architecture, model = load_encoder_model(
+    architecture, source = read_export_source(
         training_run, torch_device, featurizer_directory=featurizer_directory
     )
-    assert architecture.mace_config is not None  # checked by load_encoder_model
+    model = (
+        architecture.build(featurizer_weights=source.weights).to(torch_device).eval()
+    )
+    load_checkpoint(model, training_run, map_location=torch_device)
 
     partial = output_directory.with_name(f"{output_directory.name}.partial")
     if partial.exists():
         shutil.rmtree(partial)
     partial.mkdir(parents=True)
     try:
-        shutil.copytree(
-            architecture.mace_config.model_path, partial / FEATURIZER_DIRECTORY
-        )
-        write_weights(model, partial / WEIGHTS_FILENAME)
+        featurizer = FeaturizerReference(identity=source.identity, config=source.config)
+        write_weights(model, partial / WEIGHTS_FILENAME, source.weights)
         exported_architecture = ExportedArchitecture.of(architecture)
         dimensions = architecture.dimensions
         training_data = training_run / _TRAINING_DATA_FILENAME
         spec = ExportedModelSpec(
+            format_version=FORMAT_VERSION,
             name=name or training_run.name,
             descriptor=DescriptorShape(
                 tokens=dimensions.descriptor_sequence_length,
@@ -144,10 +146,7 @@ def export_model(
                 dimension=dimensions.descriptor_flat_dimension,
             ),
             architecture=exported_architecture,
-            featurizer=FeaturizerReference(
-                identity=featurizer_identity(partial / FEATURIZER_DIRECTORY),
-                cutoff=architecture.mace_config.r_max,
-            ),
+            featurizer=featurizer,
             provenance=Provenance(
                 training_run=training_run.name,
                 training_data_sha256=(
@@ -156,14 +155,17 @@ def export_model(
                 code_commit=producer_record("remedi").git_sha,
                 exported=datetime.date.today(),
             ),
-            identity=directory_identity(partial, exported_architecture),
+            identity=checkpoint_identity(
+                exported_architecture,
+                sha256_of_file(partial / WEIGHTS_FILENAME),
+                featurizer,
+            ),
         )
         write_spec(partial, spec)
 
         expected = _descriptors(model, torch_device)
-        found = _descriptors(
-            read_exported_model(partial).build(torch_device), torch_device
-        )
+        verified = read_exported_model(partial)
+        found = _descriptors(verified.build(torch_device), torch_device)
         if not torch.allclose(
             found, expected, rtol=_RELATIVE_TOLERANCE, atol=_ABSOLUTE_TOLERANCE
         ):
@@ -179,4 +181,4 @@ def export_model(
     logger.info(
         "exported %s as %s (identity %s)", training_run, output_directory, spec.identity
     )
-    return read_exported_model(output_directory)
+    return replace(verified, directory=output_directory)

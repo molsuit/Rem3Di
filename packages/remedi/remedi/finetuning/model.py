@@ -8,8 +8,6 @@ MACE featurizer is shared) with the adaptation applied.
 from __future__ import annotations
 
 import copy
-import hashlib
-import json
 from collections.abc import Callable
 from dataclasses import dataclass
 from itertools import pairwise
@@ -35,22 +33,18 @@ from remedi.finetuning.config import (
     LoraAdaptationConfig,
     ModelConfig,
     MolecularRepresentationMLPConfig,
-    TrainingRunModelConfig,
+    RemediModelConfig,
 )
 from remedi.finetuning.controls import DeepSet, MolecularRepresentationMLP
 from remedi.finetuning.covariates import Covariates
-from remedi.model.checkpoint import (
-    ATOMIC_PREPROCESSOR_FILENAME,
-    GEOMETRIC_PREPROCESSOR_FILENAME,
-    checkpoint_identity,
-    load_encoder_model,
-)
 from remedi.model.molecular_descriptor import MolecularDescriptor
+from remedi.model.portable import ExportedModel, read_exported_model
 from remedi.model.preprocessing.preprocessing import PreprocessorWithAtomicEmbedding
 from remedi.model.regression_models import FullyConnectedBlock
 from remedi.model.remedi_model import REM3DIModel
 from remedi.training.data.sample import Sample
 from remedi.training.optimization import ParameterGroups, parameter_groups
+from remedi_data.config_models import payload_identity
 
 #: Graphs torch keeps per compiled function, as in pretraining.
 DYNAMO_CACHE_SIZE_LIMIT = 16
@@ -67,60 +61,64 @@ class StartingModel:
     control: DeepSetConfig | MolecularRepresentationMLPConfig | None = None
 
 
-def load_starting_model(
-    config: ModelConfig, device: str | torch.device, seed: int
-) -> StartingModel:
-    """The starting model of ``config`` on ``device``, in ``eval`` mode.
+@dataclass(frozen=True)
+class StartingCheckpoint:
+    """Verify the export before resuming, but only build MACE if fits remain."""
 
-    ``encoder_weights: reinitialised`` seeds torch with ``seed``, builds the
-    architecture and loads only the run's preprocessors.
+    exported: ExportedModel
+    config: ModelConfig
+    seed: int
 
-    Raises:
-        FileNotFoundError: if the run lacks its architecture or a weight file.
-        ValueError: if the architecture names no MACE featurizer.
-        RuntimeError: if a weight file does not fit the architecture.
-    """
-    control = None if isinstance(config, TrainingRunModelConfig) else config
-    reinitialised = (
-        not isinstance(config, TrainingRunModelConfig)
-        or config.encoder_weights == "reinitialised"
-    )
-    if reinitialised:
-        torch.manual_seed(seed)
-    architecture, model = load_encoder_model(
-        config.directory,
-        device,
-        featurizer_directory=config.featurizer_directory
-        if isinstance(config, TrainingRunModelConfig)
-        else None,
-        files=(
-            (ATOMIC_PREPROCESSOR_FILENAME, GEOMETRIC_PREPROCESSOR_FILENAME)
-            if reinitialised
-            else None
-        ),
-    )
-    identity = checkpoint_identity(config.directory, architecture)
-    if control is not None:
-        identity = hashlib.sha256(
-            (identity + control.model_dump_json()).encode()
-        ).hexdigest()
-    elif reinitialised:
-        identity = hashlib.sha256(
-            json.dumps(
+    @classmethod
+    def read(cls, config: ModelConfig, seed: int) -> StartingCheckpoint:
+        return cls(read_exported_model(config.model_directory), config, seed)
+
+    @property
+    def descriptor_identity(self) -> str:
+        identity = self.exported.spec.identity
+        if not isinstance(self.config, RemediModelConfig):
+            return payload_identity(
+                {
+                    "checkpoint": identity,
+                    "control": self.config.model_dump(
+                        mode="json", exclude={"model_directory", "name"}
+                    ),
+                }
+            )
+        if self.config.encoder_weights == "reinitialised":
+            return payload_identity(
                 {
                     "checkpoint": identity,
                     "encoder_weights": "reinitialised",
-                    "seed": seed,
+                    "seed": self.seed,
                 }
-            ).encode()
-        ).hexdigest()
-    model.requires_grad_(False)
-    return StartingModel(
-        architecture=architecture,
-        model=model,
-        descriptor_identity=identity,
-        control=control,
-    )
+            )
+        return identity
+
+    def build(self, device: str | torch.device) -> StartingModel:
+        control = None if isinstance(self.config, RemediModelConfig) else self.config
+        reinitialised = (
+            not isinstance(self.config, RemediModelConfig)
+            or self.config.encoder_weights == "reinitialised"
+        )
+        if reinitialised:
+            torch.manual_seed(self.seed)
+        architecture, model = self.exported.load_encoder(
+            torch.device(device), reinitialise_encoder=reinitialised
+        )
+        return StartingModel(
+            architecture=architecture,
+            model=model.requires_grad_(False),
+            descriptor_identity=self.descriptor_identity,
+            control=control,
+        )
+
+
+def load_starting_model(
+    config: ModelConfig, device: str | torch.device, seed: int
+) -> StartingModel:
+    """Load a verified exported model for reuse across fits."""
+    return StartingCheckpoint.read(config, seed).build(device)
 
 
 def compile_featurizer(starting: StartingModel) -> None:

@@ -1,7 +1,7 @@
 """The descriptors an embedding run can write, as yaml configs.
 
 Each config names an exported Rem3Di model
-(:mod:`remedi.inference.exported_model`) and builds a :class:`DatasetEmbedder`:
+(:mod:`remedi.model.portable`) and builds a :class:`DatasetEmbedder`:
 the calculator of that model with the output the descriptor is made of.
 ``remedi_eval`` never imports this module; Rem3Di enters the evaluation as
 precomputed embeddings (``BENCHMARK_DATA_FORMAT.md`` §7.5).
@@ -19,6 +19,7 @@ from pydantic import Field
 
 from remedi.embedding.projection import PooledProjection
 from remedi.inference import (
+    ExportedModelSpec,
     InferenceSettings,
     Output,
     RemediCalculator,
@@ -36,6 +37,7 @@ class DatasetEmbedder:
 
     calculator: RemediCalculator
     output: Output
+    descriptor_identity: str
     projection: PooledProjection | None = None
 
     def embed_dataset(self, dataset: Dataset) -> np.ndarray:
@@ -62,6 +64,13 @@ class _ModelEmbeddingConfig(StrictModel):
     def _projection(self) -> PooledProjection | None:
         return None
 
+    def identity(self) -> str:
+        """Read the recorded descriptor identity without loading any weights."""
+        return self._identity(read_spec(self.model_directory))
+
+    def _identity(self, spec: ExportedModelSpec) -> str:
+        return spec.identity
+
     def build(self) -> DatasetEmbedder:
         """Load the model and its calculator.
 
@@ -69,9 +78,11 @@ class _ModelEmbeddingConfig(StrictModel):
             FileNotFoundError: if ``model_directory`` is not an exported model.
             ValueError: if its files do not match its recorded identity.
         """
+        calculator = RemediCalculator.load(self.model_directory, self.settings)
         return DatasetEmbedder(
-            calculator=RemediCalculator.load(self.model_directory, self.settings),
+            calculator=calculator,
             output=self.output,
+            descriptor_identity=self._identity(calculator.spec),
             projection=self._projection(),
         )
 
@@ -83,16 +94,10 @@ class RemediConfig(_ModelEmbeddingConfig):
 
     kind: Literal["remedi"] = "remedi"
 
-    def identity(self) -> str:
-        """The exported model's identity: its architecture, weights and
-        featurizer. ``settings`` change nothing about the matrix."""
-        return read_spec(self.model_directory).identity
 
-
-def _mace_mean_identity(model_directory: Path) -> str:
+def _mace_mean_identity(spec: ExportedModelSpec) -> str:
     """sha256 over the featurizer and the layer selection: the encoder weights
     do not enter the mean-pooled descriptors."""
-    spec = read_spec(model_directory)
     content = {
         "descriptor": "mace_mean",
         "featurizer": spec.featurizer.identity,
@@ -111,8 +116,8 @@ class MaceMeanConfig(_ModelEmbeddingConfig):
 
     kind: Literal["mace_mean"] = "mace_mean"
 
-    def identity(self) -> str:
-        return _mace_mean_identity(self.model_directory)
+    def _identity(self, spec: ExportedModelSpec) -> str:
+        return _mace_mean_identity(spec)
 
 
 class MaceMeanProjectionConfig(_ModelEmbeddingConfig):
@@ -124,9 +129,9 @@ class MaceMeanProjectionConfig(_ModelEmbeddingConfig):
     kind: Literal["mace_mean_projection"] = "mace_mean_projection"
     projection_path: Path
 
-    def identity(self) -> str:
+    def _identity(self, spec: ExportedModelSpec) -> str:
         """The mean-pooled identity plus the projection file's sha256."""
-        digest = hashlib.sha256(_mace_mean_identity(self.model_directory).encode())
+        digest = hashlib.sha256(_mace_mean_identity(spec).encode())
         digest.update(f"projection:{sha256_of_file(self.projection_path)}\n".encode())
         return digest.hexdigest()
 

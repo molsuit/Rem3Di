@@ -22,6 +22,7 @@ constraint-dependencies = ["rdkit==2026.3.6"]
 
 [tool.uv.sources]
 mace-torch = { git = "https://github.com/steffen-wedig/mace.git", rev = "3b7adce92a8499efd50b3cf578031f73d3fecc3c" }
+molecular-mpnn = { git = "https://github.com/steffen-wedig/molecular_mpnn.git", rev = "f65b3c8537113537869122acc8950273f7a2f957" }
 
 [[tool.uv.index]]
 # CUDA 13.2 build: torch >= 2.15 ships only cu13x wheels, and these carry sm_100 for the B200
@@ -80,6 +81,8 @@ relaxation = [
     "prism-pruner>=0.1.2,<0.2",
 ]
 dev = [
+    # Computing the shipped graph baseline identities requires the D-MPNN weights.
+    "molecular-mpnn",
     # Declared vs imported dependencies of every member (tests/integration/test_declared_dependencies.py).
     "deptry",
     "pre-commit>=4.5.1",

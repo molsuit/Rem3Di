@@ -10,12 +10,11 @@ column, written as a run that reads like a benchmark panel run::
       <split_column>/<unit>/training_losses.yaml
 
 One predictions file per split column holds all target columns: the fits of a
-dataset's units are stacked before it is written. A split column whose file
-exists is skipped, so a run that hit its time limit continues when it is
-started again. Several processes may fit disjoint shards of the split columns
-into the same run directory at once (:func:`split_column_shard`): the tables
-all of them rewrite (``fits.csv``, ``results.csv``) are written under a file
-lock.
+dataset's units are stacked before it is written. A resumed run skips completed folds
+only if their predictions match the verified starting model. Several processes
+may fit disjoint shards of the split columns into the same run directory at
+once (:func:`split_column_shard`). Shared tables (``fits.csv``, ``results.csv``)
+are written under a file lock.
 """
 
 from __future__ import annotations
@@ -47,10 +46,10 @@ from remedi.finetuning.loop import (
     fit_unit,
 )
 from remedi.finetuning.model import (
+    StartingCheckpoint,
     StartingModel,
     compile_featurizer,
     fit_model,
-    load_starting_model,
 )
 from remedi.finetuning.tasks import (
     TARGET_MEAN,
@@ -74,6 +73,7 @@ from remedi_eval.predictions import (
     PREDICTIONS_DIRECTORY,
     CellPredictions,
     PredictionsMetadata,
+    find_predictions,
 )
 from remedi_eval.protocol import Benchmark, Partition, load_benchmark
 
@@ -134,6 +134,41 @@ def _check_snapshot(run_directory: Path, config: FinetuneConfig) -> None:
             f"{run_directory} holds a run of another config ({path}); give the "
             "changed config its own output_root"
         )
+
+
+def _completed_splits(
+    run_directory: Path, config: FinetuneConfig, descriptor_identity: str
+) -> set[str]:
+    """Check all shards, including those outside the current selection."""
+    try:
+        existing = find_predictions(run_directory)
+    except FileNotFoundError:
+        return set()
+    completed = set()
+    learner_identity = config.learner_identity()
+    expected_seeds = {
+        column: config.seed + index
+        for index, column in enumerate(config.data.split_columns)
+    }
+    for stored in existing:
+        metadata = stored.metadata
+        if metadata.descriptor_identity != descriptor_identity:
+            raise ValueError(
+                f"{stored.path} was produced by another checkpoint "
+                f"({metadata.descriptor_identity}, expected {descriptor_identity}). "
+                "Restore the original exported model or use a new output_root."
+            )
+        if (
+            metadata.descriptor_name != config.model.name
+            or expected_seeds.get(metadata.split_column) != metadata.seed
+            or metadata.learner_name != config.name
+            or metadata.learner_identity != learner_identity
+        ):
+            raise ValueError(
+                f"{stored.path} belongs to another config. Use a new output_root."
+            )
+        completed.add(metadata.split_column)
+    return completed
 
 
 def _metadata(
@@ -371,7 +406,7 @@ def run_dataset(
     ``starting`` is the config's starting model on ``device``, for a caller
     that runs several datasets in one process and loads it once
     (:func:`load_starting_model` with ``config.model`` and ``config.seed``); it
-    is read from the training run otherwise. No fit changes it.
+    is read from the exported model otherwise. No fit changes it.
 
     Raises:
         ValueError: if ``dataset_id`` is not one of the config's datasets,
@@ -403,30 +438,18 @@ def run_dataset(
     units = supervised_units(benchmark)
     run_directory = config.output_root / dataset_id
     (run_directory / PREDICTIONS_DIRECTORY).mkdir(parents=True, exist_ok=True)
+    source = (
+        starting
+        if starting is not None
+        else StartingCheckpoint.read(config.model, config.seed)
+    )
     _check_snapshot(run_directory, config)
-
-    def cell(split_column: str, seed: int, identity: str) -> PredictionsMetadata:
-        return _metadata(config, benchmark, units, identity, split_column, seed)
-
-    def is_fitted(split_column: str, seed: int) -> bool:
-        partition = benchmark.partition(split_column)
-        metadata = cell(split_column, seed, "unknown")
-        placeholder = CellPredictions.from_partition(
-            metadata,
-            partition,
-            np.zeros(
-                (
-                    len(partition.valid) + len(partition.test),
-                    len(metadata.prediction_columns),
-                )
-            ),
-        )
-        return (run_directory / placeholder.file_name).is_file()
+    completed = _completed_splits(run_directory, config, source.descriptor_identity)
 
     pending = [
         (split_column, config.seed + index)
         for index, split_column in enumerate(config.data.split_columns)
-        if split_column in chosen and not is_fitted(split_column, config.seed + index)
+        if split_column in chosen and split_column not in completed
     ]
     logger.info(
         "%s: %d of %d split columns to fit",
@@ -438,8 +461,7 @@ def run_dataset(
         with _tables_lock(run_directory):
             return write_run_tables(run_directory, benchmark)
 
-    if starting is None:
-        starting = load_starting_model(config.model, device, config.seed)
+    starting = source if isinstance(source, StartingModel) else source.build(device)
     if config.compile:
         compile_featurizer(starting)
     # Every sample carries its structure id as the "target": the labels are
@@ -450,7 +472,9 @@ def run_dataset(
     )
     for split_column, seed in pending:
         partition = benchmark.partition(split_column)
-        metadata = cell(split_column, seed, starting.descriptor_identity)
+        metadata = _metadata(
+            config, benchmark, units, starting.descriptor_identity, split_column, seed
+        )
         stacked, rows = _fit_split(
             config,
             benchmark,
@@ -462,10 +486,15 @@ def run_dataset(
             run_directory,
             device,
         )
-        _write_predictions(
-            run_directory, CellPredictions.from_partition(metadata, partition, stacked)
-        )
         with _tables_lock(run_directory):
+            # A concurrent shard may have published the first fold during this fit.
+            if not completed:
+                _completed_splits(run_directory, config, starting.descriptor_identity)
+            _write_predictions(
+                run_directory,
+                CellPredictions.from_partition(metadata, partition, stacked),
+            )
+            completed.add(split_column)
             _append_fit_rows(run_directory, split_column, rows)
             results = write_run_tables(run_directory, benchmark)
         scored = results[results["split_column"] == split_column]
@@ -476,4 +505,4 @@ def run_dataset(
             scored["metric_name"].iloc[0],
             ", ".join(f"{value:.4f}" for value in scored["metric_value"]),
         )
-    return write_run_tables(run_directory, benchmark)
+    return results

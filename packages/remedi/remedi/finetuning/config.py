@@ -38,33 +38,25 @@ def _checked_name(name: str) -> str:
     return name
 
 
-class TrainingRunModelConfig(StrictModel):
-    """Start from a training run's checkpoint directory
-    (:mod:`remedi.model.checkpoint`)."""
+class _ModelConfig(StrictModel):
+    """Use a verified export including its frozen MACE weights."""
 
-    kind: Literal["training_run"] = "training_run"
-    #: The ``descriptor_name`` of the predictions; what pairs a fine-tuned arm
-    #: with the frozen panel arm of the same model.
     name: str
-    directory: Path
-    #: ``reinitialised`` keeps the run's architecture, preprocessors and
-    #: normalisation statistics and draws a new random encoder (from the
-    #: config's ``seed``): the random-initialisation twin of an arm.
-    encoder_weights: Literal["pretrained", "reinitialised"] = "pretrained"
-    #: Replaces the exported MACE featurizer the run's architecture names (an
-    #: absolute path of the machine it was trained on).
-    featurizer_directory: Path | None = None
+    model_directory: Path
 
     _name_is_usable = field_validator("name")(_checked_name)
 
 
-class _SupervisedControlConfig(StrictModel):
-    name: str
-    directory: Path
+class RemediModelConfig(_ModelConfig):
+    kind: Literal["remedi"] = "remedi"
+    #: The random twin keeps both preprocessors and normalisation statistics
+    #: and draws a new encoder using the fine-tuning seed.
+    encoder_weights: Literal["pretrained", "reinitialised"] = "pretrained"
+
+
+class _SupervisedControlConfig(_ModelConfig):
     input_width: int = Field(gt=0)
     hidden_width: int = Field(gt=0)
-
-    _name_is_usable = field_validator("name")(_checked_name)
 
 
 class DeepSetConfig(_SupervisedControlConfig):
@@ -76,7 +68,7 @@ class MolecularRepresentationMLPConfig(_SupervisedControlConfig):
 
 
 ModelConfig = Annotated[
-    TrainingRunModelConfig | DeepSetConfig | MolecularRepresentationMLPConfig,
+    RemediModelConfig | DeepSetConfig | MolecularRepresentationMLPConfig,
     Field(discriminator="kind"),
 ]
 
@@ -223,7 +215,7 @@ class FinetuneConfig(StrictModel):
     @model_validator(mode="after")
     def _adapters_train_at_all(self) -> Self:
         adaptation = self.adaptation
-        if not isinstance(self.model, TrainingRunModelConfig):
+        if not isinstance(self.model, RemediModelConfig):
             if (
                 not isinstance(adaptation, FullAdaptationConfig)
                 or self.compile

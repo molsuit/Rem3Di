@@ -17,6 +17,7 @@ from pydantic import ValidationError
 from remedi.embedding import (
     EmbedAndAnalyseConfig,
     EmbedAndEvaluateConfig,
+    EmbeddingFailedError,
     EmbeddingReport,
     MaceMeanConfig,
     RemediConfig,
@@ -24,7 +25,7 @@ from remedi.embedding import (
     embed_and_evaluate,
     embed_datasets,
 )
-from remedi.inference import InferenceSettings
+from remedi.inference import InferenceSettings, RemediCalculator, read_spec
 from remedi_data.dataset import Dataset
 from remedi_data.format import EvalMetric, LabelColumn, TaskType
 from remedi_data.yaml_io import read_model
@@ -40,7 +41,11 @@ class _EcfpStandIn:
 
     calls: list[str] = []  # noqa: RUF012 - shared on purpose, reset per test
 
-    def embed_dataset(self, dataset: Dataset) -> np.ndarray:
+    def __init__(self, path: Path, settings: InferenceSettings) -> None:
+        self.spec = read_spec(path)
+
+    def embed_dataset(self, dataset: Dataset, *, output: str) -> np.ndarray:
+        assert output in {"descriptor", "mace_mean"}
         _EcfpStandIn.calls.append(Path(dataset.path).name)
         return EcfpConfig(name="ecfp_128", fingerprint_size=128).calculate(dataset)
 
@@ -48,7 +53,7 @@ class _EcfpStandIn:
 @pytest.fixture
 def stub_encoder(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     _EcfpStandIn.calls = []
-    monkeypatch.setattr(RemediConfig, "build", lambda self: _EcfpStandIn())
+    monkeypatch.setattr(RemediCalculator, "load", _EcfpStandIn)
     return _EcfpStandIn.calls
 
 
@@ -111,6 +116,22 @@ def test_a_new_model_under_the_same_name_is_re_embedded(
     metadata = read_metadata(tmp_path / "emb", "toy_a", "remedi_test")
     assert metadata is not None
     assert metadata.descriptor_identity == "retrained-identity"
+
+
+def test_embedding_uses_loaded_spec_without_reopening_yaml(
+    tmp_path: Path, stub_encoder: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    model_directory = _model(tmp_path)
+    config = MaceMeanConfig(name="mace", model_directory=model_directory)
+    expected = config.identity()
+
+    def unexpected_read(path: Path) -> None:
+        pytest.fail(f"Read the checkpoint twice at {path}")
+
+    monkeypatch.setattr("remedi.embedding.configs.read_spec", unexpected_read)
+    report = embed_datasets(config, _datasets(tmp_path, ["toy"]), tmp_path / "emb")
+    assert report.descriptor_identity == expected
+    assert report.written == ["toy"]
 
 
 def test_one_failing_dataset_is_recorded_and_the_rest_are_embedded(
@@ -208,6 +229,32 @@ def test_the_pipeline_refuses_a_manifest_that_reads_other_embeddings(
     ecfp_model["manifest"]["model"] = {"kind": "ecfp", "name": "ecfp"}
     with pytest.raises(ValidationError, match="precomputed"):
         EmbedAndEvaluateConfig.model_validate(ecfp_model)
+
+
+def test_failed_refresh_cannot_score_previous_embeddings(
+    tmp_path: Path, stub_encoder: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    datasets = _datasets(tmp_path, ["toy_a"])
+    previous = RemediConfig(name="remedi_test", model_directory=_model(tmp_path))
+    cached = embed_datasets(previous, datasets, tmp_path / "emb")
+    assert cached.written == ["toy_a"]
+    replacement = _model(tmp_path, "replacement", identity="replacement")
+    config = EmbedAndEvaluateConfig.model_validate(
+        _pipeline_config(tmp_path, replacement)
+    )
+
+    def fail_refresh(*args, **kwargs) -> None:
+        raise RuntimeError("Simulated inference failure")
+
+    monkeypatch.setattr(_EcfpStandIn, "embed_dataset", fail_refresh)
+    with pytest.raises(EmbeddingFailedError, match="toy_a"):
+        embed_and_evaluate(config)
+    status = read_model(
+        tmp_path / "eval_out" / "embedding_status.yaml", EmbeddingReport
+    )
+    assert status.descriptor_identity == "replacement"
+    assert [failure.dataset_id for failure in status.failed] == ["toy_a"]
+    assert not (tmp_path / "eval_out" / "benchmark" / "results.csv").exists()
 
 
 def test_the_pipeline_embeds_only_the_selected_datasets(tmp_path: Path) -> None:

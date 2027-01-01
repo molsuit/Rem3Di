@@ -17,23 +17,44 @@ from remedi.inference import (
     ExportMismatchError,
     export_model,
     read_exported_model,
+    read_spec,
 )
 from remedi.inference import export as export_module
-from remedi.inference.exported_model import (
-    FEATURIZER_DIRECTORY,
+from remedi.model.portable import (
+    FORMAT_VERSION,
     MODEL_FILENAME,
     WEIGHTS_FILENAME,
     model_identity,
+    write_spec,
 )
-from remedi_testing import TrainingRun, write_training_run
+from remedi_testing import (
+    TrainingRun,
+    write_stand_in_exported_model,
+    write_training_run,
+)
 
 # The featurizer of MACE-OFF23 medium takes tens of seconds to build on the CPU.
 pytestmark = pytest.mark.slow
 
 
+def test_descriptor_shape_must_match_architecture(tmp_path: Path) -> None:
+    directory = write_stand_in_exported_model(tmp_path / "stand-in")
+    spec = read_spec(directory)
+    changed = spec.descriptor.model_copy(
+        update={"dimension": spec.descriptor.dimension + 1}
+    )
+    write_spec(directory, spec.model_copy(update={"descriptor": changed}))
+    with pytest.raises(ValueError, match="Descriptor shape"):
+        read_spec(directory)
+
+
 def test_the_directory_is_self_contained(exported: ExportedModel) -> None:
     files = {path.name for path in exported.directory.iterdir()}
-    assert files == {MODEL_FILENAME, WEIGHTS_FILENAME, FEATURIZER_DIRECTORY}
+    assert files == {MODEL_FILENAME, WEIGHTS_FILENAME}
+    assert any(
+        key.startswith("featurizer.")
+        for key in load_file(str(exported.directory / WEIGHTS_FILENAME))
+    )
     spec = exported.spec
     assert spec.name == "tiny"
     assert (spec.descriptor.tokens, spec.descriptor.width) == (3, 16)
@@ -45,6 +66,19 @@ def test_the_directory_is_self_contained(exported: ExportedModel) -> None:
     )
 
 
+def test_finetuning_loads_the_exported_encoder(exported: ExportedModel) -> None:
+    from remedi.finetuning.config import RemediModelConfig
+    from remedi.finetuning.model import load_starting_model
+
+    config = RemediModelConfig(name="tiny", model_directory=exported.directory)
+    starting = load_starting_model(config, "cpu", seed=1)
+    assert starting.descriptor_identity == exported.spec.identity
+    expected = exported.build(torch.device("cpu"))
+    state = expected.state_dict()
+    for name, value in starting.model.state_dict().items():
+        torch.testing.assert_close(value, state[name], rtol=0, atol=0)
+
+
 def test_a_moved_directory_is_the_same_model(
     exported: ExportedModel, tmp_path: Path
 ) -> None:
@@ -53,8 +87,29 @@ def test_a_moved_directory_is_the_same_model(
     assert read_exported_model(moved).spec.identity == exported.spec.identity
 
 
-def test_the_built_model_has_no_training_state(exported: ExportedModel) -> None:
-    model = exported.build(torch.device("cpu"))
+def test_export_accepts_bundled_mace_source(
+    exported: ExportedModel, training_run: TrainingRun, tmp_path: Path
+) -> None:
+    second = export_model(
+        training_run.directory,
+        tmp_path / "bundled",
+        featurizer_directory=exported.directory,
+        device="cpu",
+    )
+    assert second.spec.identity == exported.spec.identity
+    torch.testing.assert_close(
+        second.featurizer_weights, exported.featurizer_weights, rtol=0, atol=0
+    )
+
+
+def test_build_uses_only_the_verified_snapshot(
+    exported: ExportedModel, tmp_path: Path
+) -> None:
+    source = tmp_path / "source"
+    shutil.copytree(exported.directory, source)
+    snapshot = read_exported_model(source)
+    source.rename(tmp_path / "moved")
+    model = snapshot.build(torch.device("cpu"))
     assert not model.training
     assert not any(parameter.requires_grad for parameter in model.parameters())
 
@@ -76,7 +131,7 @@ def test_an_absent_frozen_pseudoscalar_target_leaves_the_identity_unchanged(
         "pseudoscalar_normalization_config"
     ) == {"kind": "layer_norm"}
     content = {
-        "format_version": 1,
+        "format_version": FORMAT_VERSION,
         "architecture": dumped,
         "weights": "weights",
         "featurizer": "featurizer",

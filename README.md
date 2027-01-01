@@ -47,9 +47,56 @@ pip install remedi
 
 See the [installation docs](https://molsuit.github.io/Rem3Di/) for extras, GPU builds, and full detail.
 
-## The MACE featurizer
-Rem3Di reads the atoms' MACE node features from an exported MACE model: a directory
-with `featurizer.yaml` and `weights.pt` that `mace_config.model_path` names. Export a
+## Using a pretrained REM3DI checkpoint
+
+Use the same directory for inference and fine-tuning. The benchmark presets
+look for `models/rem3di-drug-256` or `models/rem3di-tmc-256` relative to the
+working directory. Version 2 packages contain `model.yaml` and `weights.safetensors`. The latter
+includes the frozen MACE feature layers, the atomic and geometric preprocessors
+and the encoder. No separate MACE download or featurizer override is needed.
+The package generates descriptors and does not include MACE energy or force heads.
+
+This example computes a 256-dimensional descriptor for benzene on CPU.
+
+```python
+from pathlib import Path
+
+from ase.build import molecule
+from remedi.inference import InferenceSettings, RemediCalculator
+
+settings = InferenceSettings(device="cpu", compile=False, loader_workers=0)
+calculator = RemediCalculator.load(Path("models/rem3di-drug-256"), settings)
+descriptors = calculator.embed_atoms([molecule("C6H6")])
+```
+
+For supervised training, use this block in a fine-tuning preset.
+
+```yaml
+model:
+  kind: remedi
+  name: drug_like_1m_per_atom_256
+  model_directory: models/rem3di-drug-256
+  encoder_weights: pretrained
+```
+
+Choose head-only training, LoRA or full fine-tuning under `adaptation`.
+All three keep MACE frozen. To repeat the random encoder control, set
+`encoder_weights: reinitialised`. This retains the pretrained preprocessors.
+The `deep_set` and `molecular_representation_mlp` controls also take a
+`model_directory`. Before running an existing DAIS preset, set the dataset
+and output paths to local locations and use a fresh output directory for v2.
+Exploratory checkpoints such as the other TMC noise levels need separate exports.
+
+To convert an internal pretraining run, use
+`uv run python scripts/export_model.py RUN OUTPUT --device cpu`.
+If the run's source MACE directory moved, add `--featurizer-directory PATH`
+to the conversion command. The exporter checks the descriptors against the original run on six molecules.
+Keep the original training files for resuming training.
+
+## Preparing the MACE featurizer for pretraining
+For new pretraining runs, `mace_config.model_path` may point to a v2 checkpoint
+or a standalone MACE directory with `featurizer.yaml` and `weights.pt`.
+To create the standalone directory, export a
 mace-torch model file (MACE-OFF23, MACE-POLAR-1) once, in the workspace (its `mace`
 dependency group holds mace-torch):
 
@@ -95,17 +142,13 @@ Every corpus has a preparer under `packages/remedi-data/remedi_data/preparation/
 Training reads structures through `TrainingMoleculeDataset` (`remedi/training/data/training_dataset.py`): each dataloader worker opens its own `StructureFile` on `structures.atp` and reads every sample from disk when it is asked for.
 
 
-## Using Pretrained Model
+## Embedding a dataset
 
-A training run is used through its exported model directory, written by `uv run python scripts/export_model.py <training run> <model directory>`.
+Use the calculator above with a prepared REM3DI dataset.
 
 ```python
-from pathlib import Path
-
-from remedi.inference import RemediCalculator
 from remedi_data.dataset import Dataset
 
-calculator = RemediCalculator.load(Path(model_directory))
 dataset = Dataset.open(dataset_path)
 descriptors = calculator.embed_dataset(dataset)  # (structures, descriptor length)
 ```

@@ -8,9 +8,9 @@
 # Submit with scripts/finetuning/submit_tmc_finetune.sh ir_luminescence.
 name: full_matched_lr_3e-4_reinitialised
 model:
-  kind: training_run
+  kind: remedi
   name: tmc_tmqm_and_benchmark_conformers
-  directory: /dais/fs/scratch/wedigs/remedi/training_runs/tmc/0-2026_12_10_17_09_13-tmqm_and_benchmark_conformers
+  model_directory: models/rem3di-tmc-256
   encoder_weights: reinitialised
 adaptation:
   kind: full

@@ -188,7 +188,11 @@ def _finetune_config(tmp_path: Path, learning_rate: float = 3e-4) -> Path:
     config = FinetuneConfig.model_validate(
         {
             "name": "lora_rank_8",
-            "model": {"name": "tiny", "directory": str(tmp_path / "training_run")},
+            "model": {
+                "kind": "remedi",
+                "name": "tiny",
+                "model_directory": str(tmp_path / "checkpoint"),
+            },
             "adaptation": {"kind": "lora", "rank": 8, "alpha": 16.0},
             "data": {
                 "eval_root": str(tmp_path / "datasets"),

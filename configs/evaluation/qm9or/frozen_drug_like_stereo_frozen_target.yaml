@@ -6,7 +6,7 @@
 embedding:
   kind: remedi
   name: drug_like_stereo_frozen_target
-  model_directory: /dais/fs/scratch/wedigs/remedi/models/drug_like_stereo_frozen_target
+  model_directory: models/drug_like_stereo_frozen_target
 manifest:
   model:
     kind: precomputed

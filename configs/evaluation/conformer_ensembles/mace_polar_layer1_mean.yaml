@@ -7,7 +7,7 @@
 embedding:
   kind: mace_mean
   name: mace_polar_layer1_mean_benchmark_ensembles
-  model_directory: /dais/fs/scratch/wedigs/remedi/models/drug_like_1m_per_atom_256
+  model_directory: models/rem3di-drug-256
 manifest:
   model:
     kind: precomputed

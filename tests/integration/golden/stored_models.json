@@ -1,26 +1,10 @@
 {
- "drug_like_1m_per_atom_256": {
+ "rem3di-drug-256": {
   "featurizer_identity": "50a2b118951f6efc90b8a7299dec3e95b4ba38863bcd200f56bb8995b6c90a19",
-  "identity": "eaca2c007d1bc40b40634a9a46cac30ebf1331c4361f49629202017fb3b2b276"
+  "identity": "c2d2bafa1fb052a20d80904dd498f52ddb3be73e9c9f3706a182621921bfae4e"
  },
- "drug_like_ensembles_weight_05": {
+ "rem3di-tmc-256": {
   "featurizer_identity": "50a2b118951f6efc90b8a7299dec3e95b4ba38863bcd200f56bb8995b6c90a19",
-  "identity": "93f3c815ef8557713f6d875ed9d42d8dd42ce8d97263e4fce784ad81e79ae957"
- },
- "drug_like_stereo_frozen_target": {
-  "featurizer_identity": "50a2b118951f6efc90b8a7299dec3e95b4ba38863bcd200f56bb8995b6c90a19",
-  "identity": "ba41317e702dfdeaa788d7f4b3fd6d3a789d7a9c2d79b4bcc95a1e2d77d81e1a"
- },
- "drug_like_stereo_frozen_target_weight_8": {
-  "featurizer_identity": "50a2b118951f6efc90b8a7299dec3e95b4ba38863bcd200f56bb8995b6c90a19",
-  "identity": "02d49fd77c57c845562402c9c8ad9c9b5a2de02cc8a35d9f9922762523e211c6"
- },
- "drug_like_stereo_frozen_target_weight_8_fixed_scale": {
-  "featurizer_identity": "50a2b118951f6efc90b8a7299dec3e95b4ba38863bcd200f56bb8995b6c90a19",
-  "identity": "2f2fde1d2023297f4a16d54351f54f8d21200dcc7bf2af6444f62a1fed7ca471"
- },
- "drug_like_stereo_input_only": {
-  "featurizer_identity": "50a2b118951f6efc90b8a7299dec3e95b4ba38863bcd200f56bb8995b6c90a19",
-  "identity": "046acf51aed697f8bc964f590ee738960ea93ae5845e75646df0062847c2ac54"
+  "identity": "dcabc4ca92ddb014c7dc9b7d6b0af3e0d48154feba604e19e1a3b13603efd099"
  }
 }

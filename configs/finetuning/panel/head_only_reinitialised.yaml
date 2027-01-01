@@ -9,9 +9,9 @@
 # queue, not the GPU time, is what this campaign waits on.
 name: head_only_reinitialised
 model:
-  kind: training_run
+  kind: remedi
   name: drug_like_1m_per_atom_256
-  directory: /dais/fs/scratch/wedigs/remedi/training_runs/drug_like_1m/0-2026_11_20_14_27_34-per_atom_256
+  model_directory: models/rem3di-drug-256
   encoder_weights: reinitialised
 adaptation:
   kind: head_only

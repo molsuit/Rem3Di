@@ -4,8 +4,9 @@ import argparse
 from pathlib import Path
 
 import pandas as pd
-import yaml
 from pydantic import BaseModel, FiniteFloat
+
+from remedi_data.yaml_io import read_yaml
 
 KEYS = ["dataset_id", "target_col", "metric_name", "split_column", "seed"]
 SIZES = ["n_train", "n_val", "n_test"]
@@ -20,9 +21,7 @@ class EpochLoss(BaseModel):
 
 def loss_changes(path: Path, best_epoch: int) -> dict[str, float]:
     """Report within-curve changes because the training loss includes dropout."""
-    history = [
-        EpochLoss.model_validate(row) for row in yaml.safe_load(path.read_text())
-    ]
+    history = [EpochLoss.model_validate(row) for row in read_yaml(path)]
     best = next(row for row in history if row.epoch == best_epoch)
     last = history[-1]
     return {
