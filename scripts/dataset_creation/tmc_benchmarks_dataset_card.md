@@ -67,7 +67,7 @@ REM3DI evaluation framework reads. Run the following command from a REM3DI check
 to download and verify both releases.
 
 ```bash
-uv run --package remedi-data --no-default-groups python scripts/dataset_creation/fetch_release_datasets.py \
+uv run --package remedi-data python scripts/dataset_creation/fetch_release_datasets.py \
     --output benchmarks --datasets tmc_polymerization ir_luminescence
 ```
 

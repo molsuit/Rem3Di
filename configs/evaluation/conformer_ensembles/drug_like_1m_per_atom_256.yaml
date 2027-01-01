@@ -8,7 +8,7 @@
 embedding:
   kind: remedi
   name: drug_like_1m_per_atom_256_benchmark_ensembles
-  model_directory: models/rem3di-drug-256
+  model_directory: models/rem3di/drug-like
 manifest:
   model:
     kind: precomputed

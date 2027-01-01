@@ -2,7 +2,7 @@ name: rem3di_reinitialised
 model:
   kind: remedi
   name: drug_like_1m_per_atom_256
-  model_directory: models/rem3di-drug-256
+  model_directory: models/rem3di/drug-like
   encoder_weights: reinitialised
 adaptation:
   kind: full

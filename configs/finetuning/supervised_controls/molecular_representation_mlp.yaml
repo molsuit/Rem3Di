@@ -2,7 +2,7 @@ name: molecular_representation_mlp
 model:
   kind: molecular_representation_mlp
   name: mace_polar_layer1_molecular_representation_mlp
-  model_directory: models/rem3di-drug-256
+  model_directory: models/rem3di/drug-like
   input_width: 512
   hidden_width: 1915
 adaptation:

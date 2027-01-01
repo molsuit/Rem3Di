@@ -1,6 +1,6 @@
 """Fetch the native REM3DI benchmarks from the four pinned Hub revisions.
 
-    uv run --package remedi-data --no-default-groups python scripts/dataset_creation/fetch_release_datasets.py --output benchmarks
+    uv run --package remedi-data python scripts/dataset_creation/fetch_release_datasets.py --output benchmarks
 
 Use the printed eval_root in evaluation and fine-tuning configurations.
 A verified existing dataset is reused offline. Choose a new output directory
@@ -27,20 +27,20 @@ class BenchmarkRelease(BaseModel, frozen=True):
 
 RELEASES = {
     "chiralcat": BenchmarkRelease(
-        revision="f35502d266634f4f1107bf3787622d2c66cf8568",
-        manifest_sha256="b0a2c9d113a278c82e79f3339ac6935e68b8ad06812e559a940a8d6d046f9a76",
+        revision="2387b72c7fa92b5f5f2075b419637a3eb8965f4a",
+        manifest_sha256="e9e39238799efc34ad6fc47433176f402a1be9e7f70167797400fe5f82f5dd50",
     ),
     "tmc_polymerization": BenchmarkRelease(
-        revision="b214c57c8295c9b5dd180b3f4c9648f840c565b4",
-        manifest_sha256="c666d20aeca1c6819d14c2ec776f267345843a8437223ae8cefdf4b9395b3ffb",
+        revision="d1962d8ea481d8c1ff14ce82a4de2f6c8550c8a2",
+        manifest_sha256="e54b3429cd175e39c9fcf6353a06deb4d7fd0fa39b931afa9383e46c4f652002",
     ),
     "ir_luminescence": BenchmarkRelease(
-        revision="61e1127193e6fadc34d7ba3fe460309cc1b464dc",
-        manifest_sha256="8b97008713d2605dce7668788ac8565a604c140203f698576c9cc298c2a0b109",
+        revision="e117e0ac099ef860e58883582b2e6422cd3b2126",
+        manifest_sha256="1f2c86d64fa77a901fa3eb25b80f8237172f66adba4ae8cf305f63a9ff606422",
     ),
     "qm9or": BenchmarkRelease(
-        revision="45c6348c1d7ba7fd463651d92c77ca3cfef45c12",
-        manifest_sha256="546a16acaa87731f460ff168a98968ac5dd2871afbf15cd375b38dbd192ab87d",
+        revision="4ee3c2b59dd1649fad16072c7f89c14379965156",
+        manifest_sha256="3c7def4803e9a2083f313f52f30e94ebb23f505792e9e3686503ce5424c0decc",
     ),
 }
 FILES = ("dataset.yaml", "provenance.yaml", "table.parquet", "structures.atp")

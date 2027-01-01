@@ -7,7 +7,7 @@
 embedding:
   kind: mace_mean
   name: mace_polar_layer1_mean_benchmark_ensembles
-  model_directory: models/rem3di-drug-256
+  model_directory: models/rem3di/drug-like
 manifest:
   model:
     kind: precomputed

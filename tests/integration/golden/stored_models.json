@@ -1,9 +1,9 @@
 {
- "rem3di-drug-256": {
+ "rem3di/drug-like": {
   "featurizer_identity": "50a2b118951f6efc90b8a7299dec3e95b4ba38863bcd200f56bb8995b6c90a19",
   "identity": "c2d2bafa1fb052a20d80904dd498f52ddb3be73e9c9f3706a182621921bfae4e"
  },
- "rem3di-tmc-256": {
+ "rem3di/tmc": {
   "featurizer_identity": "50a2b118951f6efc90b8a7299dec3e95b4ba38863bcd200f56bb8995b6c90a19",
   "identity": "dcabc4ca92ddb014c7dc9b7d6b0af3e0d48154feba604e19e1a3b13603efd099"
  }

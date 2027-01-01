@@ -109,6 +109,7 @@ def _claims() -> dict[Path, tuple[str, Any]]:
 
 
 CLAIMS = _claims()
+RELEASE_DIRECTORIES = {Path("models/rem3di/drug-like"), Path("models/rem3di/tmc")}
 
 
 @pytest.fixture
@@ -135,12 +136,14 @@ def stand_in_mace_irreps(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_the_shipped_config_parses(path: Path, model: Any) -> None:
     config = read_model(path, model)
     if isinstance(config, FinetuneConfig):
-        assert config.model.model_directory in {
-            Path("models/rem3di-drug-256"),
-            Path("models/rem3di-tmc-256"),
-        }
+        assert config.model.model_directory in RELEASE_DIRECTORIES
     elif isinstance(config, EmbedAndAnalyseConfig | EmbedAndEvaluateConfig):
-        assert config.embedding.model_directory.parent == Path("models")
+        directory = config.embedding.model_directory
+        if directory.name.startswith(("drug_like_", "tmc_")):
+            # Separate research checkpoints are not part of the two-model release.
+            assert directory.parent == Path("models")
+        else:
+            assert directory in RELEASE_DIRECTORIES
 
 
 #: What every shipped config resolves to, recorded before the refactor of

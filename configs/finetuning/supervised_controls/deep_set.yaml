@@ -2,7 +2,7 @@ name: deep_set
 model:
   kind: deep_set
   name: mace_polar_layer1_deep_set
-  model_directory: models/rem3di-drug-256
+  model_directory: models/rem3di/drug-like
   input_width: 512
   hidden_width: 1915
 adaptation:

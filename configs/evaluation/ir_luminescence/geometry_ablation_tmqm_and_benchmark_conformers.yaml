@@ -8,7 +8,7 @@
 embedding:
   kind: remedi
   name: tmc_tmqm_and_benchmark_conformers
-  model_directory: models/rem3di-tmc-256
+  model_directory: models/rem3di/tmc
 manifest:
   model:
     kind: precomputed

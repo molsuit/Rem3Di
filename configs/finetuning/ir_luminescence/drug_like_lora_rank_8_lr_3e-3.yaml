@@ -10,7 +10,7 @@ name: lora_rank_8_lr_3e-3
 model:
   kind: remedi
   name: drug_like_1m_per_atom_256
-  model_directory: models/rem3di-drug-256
+  model_directory: models/rem3di/drug-like
   encoder_weights: pretrained
 adaptation:
   kind: lora

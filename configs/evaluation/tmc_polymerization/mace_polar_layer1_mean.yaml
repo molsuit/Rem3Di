@@ -13,7 +13,7 @@
 embedding:
   kind: mace_mean
   name: mace_polar_layer1_mean
-  model_directory: models/rem3di-tmc-256
+  model_directory: models/rem3di/tmc
 manifest:
   model:
     kind: precomputed

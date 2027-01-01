@@ -191,7 +191,7 @@
   }
  },
  "evaluation/conformer_ensembles/drug_like_1m_per_atom_256.yaml": {
-  "dump_sha256": "dfafe918efdf24fbca176eb889630ea2d9efd8abcb5cbda9e31d5ff0ce526726",
+  "dump_sha256": "3be76d2e46c4b692b61d9fa72bf7efd12c675d0d2034cd78f8ed3af7653ffb57",
   "identities": {
    "manifest.model:identity": "d3090c23fe331fe9854f83b32571d7a8d1e53ba27c72203de08b516055d3083a",
    "manifest.tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
@@ -245,7 +245,7 @@
   }
  },
  "evaluation/conformer_ensembles/mace_polar_layer1_mean.yaml": {
-  "dump_sha256": "d4ef55f0e2a2a80aac832395a157afab2167aec83dedda38ce9162da7a7a5592",
+  "dump_sha256": "45a718b5a85a4c106e0df02de73b212c8b4c44526f006cd2900cefae058270d3",
   "identities": {
    "manifest.model:identity": "7351edc2809eb72a4f769b8790d48c5f9438432d303fc02d9de6b1290711e0fe",
    "manifest.tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
@@ -272,7 +272,7 @@
   }
  },
  "evaluation/descriptor_analysis/tmqm_drug_like_1m_per_atom_256.yaml": {
-  "dump_sha256": "cbd7f254d87b853c03e2da5bc79c6205027efbf91c610a757ccb426a223b3c78",
+  "dump_sha256": "0fda4e048641770fc1373370935a832dd4747764028f0971a3af53f73cad6d37",
   "identities": {
    "analysis.descriptor:identity": "d474c635210bed4c0ea5d80772b95bf6737f0eb0ccad18aea7afc3ed9255b50b"
   }
@@ -284,7 +284,7 @@
   }
  },
  "evaluation/descriptor_analysis/tmqm_mace_polar_layer1_mean.yaml": {
-  "dump_sha256": "3fab7c7cc4baa1725ce0bd86172c62704483420404f9fea472953e8e74cb2429",
+  "dump_sha256": "83eb307e36966fb94497576045c082b02317d09912bb48ef3288625cde25d88e",
   "identities": {
    "analysis.descriptor:identity": "06fdfd540fc4a9c3d10943d61781fdc4c84e2630702e564d4369502c589e6c5f"
   }
@@ -302,13 +302,13 @@
   }
  },
  "evaluation/descriptor_analysis/tmqm_tmqm_and_benchmark_conformers.yaml": {
-  "dump_sha256": "9de74aa43dd9e236ad3465a3bafd57aac23f28394679df916f48bf371ec26361",
+  "dump_sha256": "98450ea748a95c4f2bcc3279799086fe3b31d93979382796db29de898d554d67",
   "identities": {
    "analysis.descriptor:identity": "859097f510da547b1a6f14bb42bb1f30b6b351b6a078992ae0d4f029f9dddc3f"
   }
  },
  "evaluation/drug_like_1m/mace_polar_layer1_mean.yaml": {
-  "dump_sha256": "e12cd11b08cc5c52c0a2f73e038f43a0bbd7d522b408d8b3270fa80295806499",
+  "dump_sha256": "0779bfb7b69a7dedead576236261943bbf0384d257c43ffc06144d6b9d17d4ce",
   "identities": {
    "manifest.model:identity": "06fdfd540fc4a9c3d10943d61781fdc4c84e2630702e564d4369502c589e6c5f",
    "manifest.tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
@@ -405,7 +405,7 @@
   }
  },
  "evaluation/ir_luminescence/drug_like_1m_per_atom_256.yaml": {
-  "dump_sha256": "5e1585fcfe54b8aac60f2513a58770c5a1028a6f4138a54b7c60db437e05d52d",
+  "dump_sha256": "4679df971a835df5ed37f2e9f0d975b84219305078092242f859d5c281f5e94b",
   "identities": {
    "manifest.model:identity": "d474c635210bed4c0ea5d80772b95bf6737f0eb0ccad18aea7afc3ed9255b50b",
    "manifest.tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
@@ -431,7 +431,7 @@
   }
  },
  "evaluation/ir_luminescence/geometry_ablation_drug_like_1m_per_atom_256.yaml": {
-  "dump_sha256": "213fddb2321186c0c932148ef057ff469e2aff4884e62ef69f5988fc2399a9f8",
+  "dump_sha256": "5c9c6c91d0bf9dd24434025f5d19ad6d849ba4d4f034f3f3b1172ec404937735",
   "identities": {
    "manifest.model:identity": "d474c635210bed4c0ea5d80772b95bf6737f0eb0ccad18aea7afc3ed9255b50b",
    "manifest.tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
@@ -441,7 +441,7 @@
   }
  },
  "evaluation/ir_luminescence/geometry_ablation_mace_polar_layer1_mean.yaml": {
-  "dump_sha256": "0e138ad98dbd6dc19e0906a484fc2673917e97dfc433c72a092de08ea7989529",
+  "dump_sha256": "3d392e79154fa7981b37f0f5a0b4dfa935516fe02899b746f4444a66cd5af603",
   "identities": {
    "manifest.model:identity": "06fdfd540fc4a9c3d10943d61781fdc4c84e2630702e564d4369502c589e6c5f",
    "manifest.tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
@@ -451,7 +451,7 @@
   }
  },
  "evaluation/ir_luminescence/geometry_ablation_tmqm_and_benchmark_conformers.yaml": {
-  "dump_sha256": "7b10cc3f242bfd900015235c4df25521b210db6b46b02f6c4fcde3c813d1a83c",
+  "dump_sha256": "5e82d483207f2d9a53d10e9774daec0af24d443897f3a1c4a490cae5f7110d45",
   "identities": {
    "manifest.model:identity": "859097f510da547b1a6f14bb42bb1f30b6b351b6a078992ae0d4f029f9dddc3f",
    "manifest.tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
@@ -461,7 +461,7 @@
   }
  },
  "evaluation/ir_luminescence/mace_polar_layer1_mean.yaml": {
-  "dump_sha256": "46cbd583088fdeb199f632742f0ed83349f7bae1f34af2d4f5672dc8f97f5cfd",
+  "dump_sha256": "35ca77265eeb7a75b442f5ccfe89648ada0e19c4b6a46b4c7d750441c43fcd2d",
   "identities": {
    "manifest.model:identity": "06fdfd540fc4a9c3d10943d61781fdc4c84e2630702e564d4369502c589e6c5f",
    "manifest.tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
@@ -500,7 +500,7 @@
   }
  },
  "evaluation/ir_luminescence/tmqm_and_benchmark_conformers.yaml": {
-  "dump_sha256": "a69478fec717651cfb7e688bf31d05aa64fcfe426913681870cf135adc3868c7",
+  "dump_sha256": "85a2857a5bf29c2f74100f6e2e55887f19fd13e148ee3a82dddf3bc9823aee08",
   "identities": {
    "manifest.model:identity": "859097f510da547b1a6f14bb42bb1f30b6b351b6a078992ae0d4f029f9dddc3f",
    "manifest.tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
@@ -529,7 +529,7 @@
   }
  },
  "evaluation/molnet_random_splits/drug_like_1m_per_atom_256.yaml": {
-  "dump_sha256": "87693bf1336411eae8a3a4b55e4da22f11416afcd807920e1c060a9745a3400a",
+  "dump_sha256": "7bd3b3650d9b235e32c4b398e2464e7871e39dd901ddfcda675e231087a6c612",
   "identities": {
    "manifest.model:identity": "1b11182c016a264f0ecd40854c8fbab61a6b8669d0ef3aecd743e50473ea32dc",
    "manifest.tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
@@ -671,7 +671,7 @@
   }
  },
  "evaluation/tmc_polymerization/drug_like_1m_per_atom_256.yaml": {
-  "dump_sha256": "0f216dab1615ee5ebf6d659a67924d69a33f454ad8a640ea43f7b5e4bb7b3ed4",
+  "dump_sha256": "ed4fb8aff872cf1ae5463a60106a1c0a2bc6aab263aefc46893a913d122d2e88",
   "identities": {
    "manifest.model:identity": "d474c635210bed4c0ea5d80772b95bf6737f0eb0ccad18aea7afc3ed9255b50b",
    "manifest.tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
@@ -697,7 +697,7 @@
   }
  },
  "evaluation/tmc_polymerization/mace_polar_layer1_mean.yaml": {
-  "dump_sha256": "9ee0248c8dfcc18bd61c063bd683f755dfb38f844d891401c65c568fe232bdd4",
+  "dump_sha256": "1bb0b318c0f833b27f5f3d23f7a361c04cd88d111d98b224e4f26efbb6d922df",
   "identities": {
    "manifest.model:identity": "06fdfd540fc4a9c3d10943d61781fdc4c84e2630702e564d4369502c589e6c5f",
    "manifest.tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
@@ -736,7 +736,7 @@
   }
  },
  "evaluation/tmc_polymerization/tmqm_and_benchmark_conformers.yaml": {
-  "dump_sha256": "9d1bb15caf37b32c468327292f33154a804f139d80434235a01207f9a6066fa8",
+  "dump_sha256": "ef10bcc8d19163f230d4079bc557d75e86ff0521f4ba36caa55783c9d5a50642",
   "identities": {
    "manifest.model:identity": "859097f510da547b1a6f14bb42bb1f30b6b351b6a078992ae0d4f029f9dddc3f",
    "manifest.tasks[0]:learner[lightgbm]": "f76508c1303f9f17029e8db0d2e1d851bd2f2737b7e6e52d9b5fb660c02439c6",
@@ -765,145 +765,145 @@
   }
  },
  "finetuning/ir_luminescence/drug_like_full_matched_lr_3e-4.yaml": {
-  "dump_sha256": "6e35c1a7aea7f2f7f247a2f69ca70c400cc567bb3889583587e761afaac7e169",
+  "dump_sha256": "4635cefc7ece56bdb349b168495c04d1a790bb666dd501512fc43b636c7214cc",
   "identities": {
    ":learner_identity": "4ffb7af57a5452bf377b6fb0eebdd8678ff794e9896b0812aac85c6c00d06fb5"
   }
  },
  "finetuning/ir_luminescence/drug_like_full_matched_lr_3e-4_reinitialised.yaml": {
-  "dump_sha256": "1da156e77f5d6c0ebccefb90cc3486adf95464927a99395a8c28c4c49a493497",
+  "dump_sha256": "a906e17b4bdc80f64c82d67eebf1e21c71aca03df56829839677aae1de0403e2",
   "identities": {
    ":learner_identity": "9c216fddab84a71a1f7c3509c2a0cc1181f8158c7be685748ea1dfbd61bcec56"
   }
  },
  "finetuning/ir_luminescence/drug_like_head_only.yaml": {
-  "dump_sha256": "6431176a8fac01e60aa58d8e51bc455f02627ff687593afabbc780b7de725308",
+  "dump_sha256": "9a93d18b39b95a249e1544ab1f232422ab06953c38b5206e01da9b9aecac71ac",
   "identities": {
    ":learner_identity": "c7032c32db37731e1c4c98b7ccc42eb1921820041b1946b150978f978b38d7b0"
   }
  },
  "finetuning/ir_luminescence/drug_like_lora_rank_8_lr_3e-3.yaml": {
-  "dump_sha256": "d14c7e5a565e22e2ed8fa860e16fe2025cb9c9c95d8c2d6ac1fb19d90ee8a5c1",
+  "dump_sha256": "071600efac8e45bcb501b49db79ae216d5e8da56b01103653102c6e395091ea0",
   "identities": {
    ":learner_identity": "a71daf0cac5184c5af75ecc7537a5170fc0361b546b49943efe12f356fd6ed9b"
   }
  },
  "finetuning/ir_luminescence/tmc_pretrained_full_matched_lr_3e-4.yaml": {
-  "dump_sha256": "c4cebdc552e03aaf5d5c473d0d58cdd2050c72ac506f99a4190bc116b10bd7f4",
+  "dump_sha256": "81d8aa5e85546ec8d4fdf1f8277b1860abeb9c99ee3044bffc8495d92847463b",
   "identities": {
    ":learner_identity": "4ffb7af57a5452bf377b6fb0eebdd8678ff794e9896b0812aac85c6c00d06fb5"
   }
  },
  "finetuning/ir_luminescence/tmc_pretrained_full_matched_lr_3e-4_reinitialised.yaml": {
-  "dump_sha256": "4a8cf5c08a75035f10f7fe1a011c0efbfcbad1dffa9f9142135b447343f9fe8c",
+  "dump_sha256": "b11e964122fcfb666e6cd594018e419ddfd3e15fec71662ecf11ea0b65432f50",
   "identities": {
    ":learner_identity": "9c216fddab84a71a1f7c3509c2a0cc1181f8158c7be685748ea1dfbd61bcec56"
   }
  },
  "finetuning/ir_luminescence/tmc_pretrained_head_only.yaml": {
-  "dump_sha256": "231a769aa377dd55e2370a5bea295b18b757f5a19dab793dd53d2183b50b3838",
+  "dump_sha256": "8d96a9c4eb2bc5bd6801c71d08938c57856accad4d98e2f00a0d4ca8f13ce83b",
   "identities": {
    ":learner_identity": "c7032c32db37731e1c4c98b7ccc42eb1921820041b1946b150978f978b38d7b0"
   }
  },
  "finetuning/ir_luminescence/tmc_pretrained_lora_rank_8_lr_3e-3.yaml": {
-  "dump_sha256": "c2f91997804b37369fadb02cee0338db6042172bcbff4dde689ce46668e9e4be",
+  "dump_sha256": "e416353188a4f25d8438974cb9764d9f32e2d07c9f90245700085bed3e359276",
   "identities": {
    ":learner_identity": "a71daf0cac5184c5af75ecc7537a5170fc0361b546b49943efe12f356fd6ed9b"
   }
  },
  "finetuning/molnet_random/full_matched_lr_3e-4.yaml": {
-  "dump_sha256": "5bba5fdf58f71d71b23ed8181367fe3b5d416f751bf1d3008c89dea2628caa5b",
+  "dump_sha256": "1b3a00efe8cd48f258edb15ec0a72a31ca4b5192a7de5ec86de6c3759934c5d1",
   "identities": {
    ":learner_identity": "679d3b193e9b726eca344baa46b03ee0e76faccb4167ad22542cf6a51791a319"
   }
  },
  "finetuning/panel/full_matched_lr_3e-4.yaml": {
-  "dump_sha256": "39a49af8b931f1497b42b3aaf7033a6e49233ba5124240198a0286104c93b7b3",
+  "dump_sha256": "e65eaa12531e717d1d2fceb852fad72ef993eb808d37064f876e73908014a1c1",
   "identities": {
    ":learner_identity": "679d3b193e9b726eca344baa46b03ee0e76faccb4167ad22542cf6a51791a319"
   }
  },
  "finetuning/panel/full_matched_lr_3e-4_reinitialised.yaml": {
-  "dump_sha256": "37b993b9552ba6c38c9f6acfc212fc625c92b7431bcf8757e1aa9015099b7192",
+  "dump_sha256": "60ad958b0d62fd5ae7f2d655225a10fcd4ba5c236e362c5d4f707d1ab11a54b8",
   "identities": {
    ":learner_identity": "00dd19e57f9bbf49c6230ddd42fe4bb16f097c0bc5085d080536e5e6d1ecbeaf"
   }
  },
  "finetuning/panel/head_only.yaml": {
-  "dump_sha256": "c1e022b4af030659ec371429a01cbae3fed257506c75117d9a71fd46884db65e",
+  "dump_sha256": "e2939e5c66de9b441775b9fa41df1847ae19baeebe2edf20cf889660f25814d2",
   "identities": {
    ":learner_identity": "8928adf0c6bbc44d58ae0bceea69c670f97cacf8ea818a6a78ac67dae83f4397"
   }
  },
  "finetuning/panel/head_only_reinitialised.yaml": {
-  "dump_sha256": "6465b609a4dd685ecfa5e95acdb604f3c6f4648299b4364b3654abab07a99afc",
+  "dump_sha256": "84332774f192e4ca493628605e542781d3d0c37430408077f4b93b467e27a087",
   "identities": {
    ":learner_identity": "dd1268cef40a7d1aac3bd84d9440d9e6397fd3ae031cd6b74c60a381ad2cb9d7"
   }
  },
  "finetuning/supervised_controls/deep_set.yaml": {
-  "dump_sha256": "d02f3ef3fa4eba79cf1534e87311f2f099e209d901c586161cde1025cd7ba619",
+  "dump_sha256": "23cc952c35f6689bd622dcabf0b85d6be84d0f9a87709c16dad75ed3c07b82ff",
   "identities": {
    ":learner_identity": "099599abe212e1de814a1bb4ac9d0e6b8ad8af71ff93290f42d02954d36a84f8"
   }
  },
  "finetuning/supervised_controls/molecular_representation_mlp.yaml": {
-  "dump_sha256": "e303f50b074a03efb529c61e5f8b78ac88c9ab516b66ed79db4c227243d9d7d2",
+  "dump_sha256": "2308649c04165fc4a283d6a14912a8e981720fe5c0dd2618ce0c3fe51b07e002",
   "identities": {
    ":learner_identity": "89b29873b8f2858f2d446c04a5f0b27e185f5aa7bffcddadcb44e5d9f378b774"
   }
  },
  "finetuning/supervised_controls/rem3di_reinitialised.yaml": {
-  "dump_sha256": "2657ff386d46a613f8fa3f5272508f0b9d7adb97f3bdae90d836dd0ba6d365dd",
+  "dump_sha256": "e77c269ab6e9457cd2b4e8f69c5670dcd0ab4389900ff20cdb6397a440b8c515",
   "identities": {
    ":learner_identity": "40c4bfa83b303f56a73ef65c0d84a38c5597d139bbe64e7e4575a126bd08fcd5"
   }
  },
  "finetuning/tmc_polymerization/drug_like_full_matched_lr_3e-4.yaml": {
-  "dump_sha256": "f255de44b14473b00186b428d0d860141b601877ad6765dfe465c12e3aefbaca",
+  "dump_sha256": "be947995df03b59b65b91b0640bfd5f95edb260f98ef740b4806e8327e69e178",
   "identities": {
    ":learner_identity": "3f0fde303f256f378517cdffd4b411c26241e7e83364fb0ec4e2d6a138829884"
   }
  },
  "finetuning/tmc_polymerization/drug_like_full_matched_lr_3e-4_reinitialised.yaml": {
-  "dump_sha256": "9a0dd59fb785fc2071359153a6a1cb30c0a463471d12ae150aac3efc2882aa60",
+  "dump_sha256": "b4be889d1bbdbf88c20ca9d4f7d7c6807a3a25d49c3601f252a5bef7244c2331",
   "identities": {
    ":learner_identity": "aee2cad02d26a7e1a0d38a2c8d859c73b390749889ecaf8e007e3db82cd65d24"
   }
  },
  "finetuning/tmc_polymerization/drug_like_head_only.yaml": {
-  "dump_sha256": "8cf907a3a06943e5e461635abfdb33a6c6669dd08e63047c95a43328608e6b6c",
+  "dump_sha256": "32d89e435e14c60b26047a66f395399fc204f488442f5616268b7eec70466a5e",
   "identities": {
    ":learner_identity": "3ad560bf03ffe09e7c3d4b82cd9278f7abe0bf12ce2600172900b19ccce5ab42"
   }
  },
  "finetuning/tmc_polymerization/drug_like_lora_rank_8_lr_3e-3.yaml": {
-  "dump_sha256": "07f1df6fb04c49db5dff76e50811b2fc6535630acb469ae615bc4275caf80a6d",
+  "dump_sha256": "abaf9d5b94d8c8d33a39521bd0e401145b1fb38a2056625caf4080543c2d41bd",
   "identities": {
    ":learner_identity": "f222959e6f079bb401679f0073d739afcf568e9d28f27f90c20b7c8ea3bc5935"
   }
  },
  "finetuning/tmc_polymerization/tmc_pretrained_full_matched_lr_3e-4.yaml": {
-  "dump_sha256": "31aa10d63d213eeec8b2dbb2415d52237281c5a27b32a0fe88ae3cea8486983d",
+  "dump_sha256": "49dc87e855edda024c52e580b5206c544eb4c2396d9c4fac55647bf5aed57b09",
   "identities": {
    ":learner_identity": "3f0fde303f256f378517cdffd4b411c26241e7e83364fb0ec4e2d6a138829884"
   }
  },
  "finetuning/tmc_polymerization/tmc_pretrained_full_matched_lr_3e-4_reinitialised.yaml": {
-  "dump_sha256": "a440816570c460a9aa13a6fb77b30a9d734df02b8e15a3e2ff4765426e3866e5",
+  "dump_sha256": "b955609e2904bff95f3f29beebf0a06d3f7bff19f10470a62c8f8282e760b55c",
   "identities": {
    ":learner_identity": "aee2cad02d26a7e1a0d38a2c8d859c73b390749889ecaf8e007e3db82cd65d24"
   }
  },
  "finetuning/tmc_polymerization/tmc_pretrained_head_only.yaml": {
-  "dump_sha256": "712e2783edd5452ff780e626228987f28f84ef2f64c0fc484c790f61e5a7866d",
+  "dump_sha256": "12e57a35c990e42639788f0e0bc03280a51e6fc35e0d56268a8d7170194c94fa",
   "identities": {
    ":learner_identity": "3ad560bf03ffe09e7c3d4b82cd9278f7abe0bf12ce2600172900b19ccce5ab42"
   }
  },
  "finetuning/tmc_polymerization/tmc_pretrained_lora_rank_8_lr_3e-3.yaml": {
-  "dump_sha256": "4228d534083606241349b430ab13539c506a00578a9dd17d5ba2c22dd74da4ac",
+  "dump_sha256": "6e8654b46e8d278c1d662623a310394599b2ac4bef1dfa970faea6d32dbfc8d2",
   "identities": {
    ":learner_identity": "f222959e6f079bb401679f0073d739afcf568e9d28f27f90c20b7c8ea3bc5935"
   }
