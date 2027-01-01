@@ -111,6 +111,23 @@ uv run python scripts/export_mace_featurizer.py models/MACE-POLAR-1-M.model mode
 
 The export checks that the featurizer's features equal the full model's (float64).
 
+## Download the REM3DI benchmarks
+
+From a checkout, download QM9-OR, ChiralCat, TMC polymerization and iridium
+luminescence with their structures, labels and splits. For private datasets,
+sign in to Hugging Face with an account that has access.
+
+```bash
+uv run --package remedi-data --no-default-groups python scripts/dataset_creation/fetch_release_datasets.py --output benchmarks
+```
+
+Append `--datasets tmc_polymerization ir_luminescence` to fetch only the two
+metal complex benchmarks. The other dataset names are `qm9or` and `chiralcat`.
+Use the printed `eval_root` for evaluation or fine-tuning. The downloader
+checks each pinned release before installing it and verifies existing files
+offline. If verification fails, use a fresh output directory to keep the
+original files intact.
+
 ## Raw dataset download
 We work with a number of different datasets for benchmarking Rem3Di.
 

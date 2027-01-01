@@ -5,8 +5,8 @@ Collects, per benchmark, the label table and the cross-validation splits in long
 extended XYZ from the datasets repository) and the excluded complexes with reasons.
 Every file is checked against the label table before it is copied; nothing is uploaded.
 The Rem3Di dataset directories are added unchanged under ``remedi/``, which the
-evaluation framework reads as an ``eval_root``
-(``fetch_tmc_benchmarks_from_hub.py``).
+evaluation framework reads as an ``eval_root``. To download the released
+benchmarks instead, use ``fetch_release_datasets.py``.
 
     uv run --no-sync python scripts/dataset_creation/stage_tmc_benchmarks_for_hub.py \
         --output /dais/fs/scratch/$USER/remedi/hub_staging/tmc-property-benchmarks

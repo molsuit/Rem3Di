@@ -46,23 +46,15 @@ Each configuration is a directory with the same files:
 | `structures.extxyz` | The benchmark structure of every complex (lowest-energy intact conformer) |
 | `excluded.csv` | Complexes of the source that are not in the benchmark, with the reason |
 
-Rows of every file are matched by `complex_id`, which is also in the comment line of
-every frame of the structure files. `SHA256SUMS` lists the checksums.
+This directory is an intermediate archive. Download the current benchmarks
+from [polymerization](https://huggingface.co/datasets/steffen-wedig/rem3di-tmc-polymerization)
+and [iridium luminescence](https://huggingface.co/datasets/steffen-wedig/rem3di-ir-luminescence).
+Both releases include coordinates in the structure table and separate XYZ files.
 
 ```python
 from datasets import load_dataset
-from huggingface_hub import hf_hub_download
-from ase.io import read
 
-table = load_dataset("steffen-wedig/tmc-property-benchmarks", "ir_luminescence")[
-    "train"
-]
-path = hf_hub_download(
-    "steffen-wedig/tmc-property-benchmarks",
-    "ir_luminescence/structures.extxyz",
-    repo_type="dataset",
-)
-structures = read(path, index=":")
+table = load_dataset("steffen-wedig/rem3di-ir-luminescence", split="structures")
 ```
 
 ## Use with Rem3Di
@@ -71,14 +63,16 @@ structures = read(path, index=":")
 (`dataset.yaml`, `table.parquet` with the splits as 45 columns
 `split__<family>__r<repeat>f<fold>`, `structures.atp`, `provenance.yaml`). It holds the
 same complexes, labels, structures and splits as the files above, in the layout the
-Rem3Di evaluation framework reads. In a checkout of Rem3Di:
+REM3DI evaluation framework reads. Run the following command from a REM3DI checkout
+to download and verify both releases.
 
 ```bash
-uv run python scripts/dataset_creation/fetch_tmc_benchmarks_from_hub.py --output <directory>
+uv run --package remedi-data --no-default-groups python scripts/dataset_creation/fetch_release_datasets.py \
+    --output benchmarks --datasets tmc_polymerization ir_luminescence
 ```
 
-downloads it, verifies the hashes, and prints the directory to set as `eval_root` in an
-evaluation or fine-tuning config.
+Set `eval_root` in the evaluation or fine-tuning configuration to the printed
+path of the `benchmarks` directory.
 
 ## Labels and covariates
 
